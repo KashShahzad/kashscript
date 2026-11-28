@@ -1,0 +1,196 @@
+{
+  "id": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN/rule/host-guide",
+  "version": 1,
+  "author": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN",
+  "title": "Guides: the host standard (practice)",
+  "purpose": "A host lists guided days in a door when it meets this standard: each condition on the service in its own word, and one thing someone else answers for: a guide's licence from the body that licenses guides, where one exists, or clients who accepted its receipts for guided days. The places a guide takes visitors stay what they are: the guide's service is this door's, and the place is not. Some places never carry a door: a place that holds people who could be harmed by being found (a shelter, residential or addiction rehabilitation, a therapy room, a home for children or for old people) and a prison. A person at the listing desk refuses a host whose place is one of them. A civic place is never a condition here, and nothing in this standard scores, ranks or marks a host.",
+  "visibility": "public",
+  "parameters": {
+    "window": {
+      "type": "years and months duration",
+      "value": "P24M",
+      "bounds": { "min": "P12M", "max": "P36M" }
+    },
+    "minReceipts": {
+      "type": "number",
+      "value": 3,
+      "bounds": { "min": 1, "max": 10 }
+    },
+    "minRemaining": {
+      "type": "days and time duration",
+      "value": "P30D",
+      "bounds": { "min": "P0D", "max": "P180D" }
+    }
+  },
+  "dates": {
+    "published": "2026-11-28T00:00:00Z",
+    "renewBy": "2027-11-27T00:00:00Z",
+    "endsAt": "2028-11-27T00:00:00Z"
+  },
+  "decider": { "role": "Listing desk" },
+  "outcome": {
+    "grants": "A place for this host's guided days in the door that decides under this standard, for as long as the decision receipt lasts.",
+    "binds": false,
+    "sensitive": false,
+    "automaticYes": true
+  },
+  "reasons": [
+    { "code": "meets-the-standard", "outcome": "yes", "text": "Every condition is met: the host's own word on each, and one thing someone else answers for. The host may list in this door." },
+    { "code": "something-missing", "outcome": "not-yet", "text": "Not everything is shown yet. The list says what is missing, and who may supply it." },
+    { "code": "evidence-not-read", "outcome": "no", "text": "A person at the listing desk finds that what was shown does not show a condition, for the reason they give with the row they read." },
+    { "code": "never-a-door", "outcome": "no", "text": "A person at the listing desk finds the place is one that never carries a door: it holds people who could be harmed by being found, or it is a prison." },
+    { "code": "listed-in-part", "outcome": "partial", "text": "A person at the listing desk admits part of what the host offers, for the reason they give." }
+  ],
+  "contest": {
+    "windowDays": 30,
+    "answerDays": 14,
+    "how": "Contest a decision from its receipt, or write to the desk that decided, at the address on its door's page. A person who did not decide answers first."
+  },
+  "anotherWay": "Bring the papers to the listing desk at the address on the door's page: the guide's licence, or clients' written sign-offs, with the host's own word on paper. A person reads them and decides the same way.",
+  "address": {
+    "sector": { "classification": "ISIC", "revision": "5", "code": "79" },
+    "anchorFamily": "movement",
+    "authority": { "kind": "standard", "name": "Indorania's host standards (practice)" },
+    "journey": "move",
+    "givens": {
+      "area": {
+        "text": "Written for Pakistan's provinces and territories first; any community may adopt it with its own values.",
+        "countries": ["PK"]
+      },
+      "spaces": {
+        "text": "The guide's own service. The places it takes visitors stay what they are; a civic place or a heritage site is never this door's condition (INDORANIA.md §14.1).",
+        "kinds": ["public-space", "site"]
+      },
+      "capitals": {
+        "text": "A person at the listing desk to read paper and to decide every no; the licensing body's records and the hosts' books; and what a guide carries on a day out.",
+        "needs": [
+          { "kind": "people", "what": "A person at the listing desk" },
+          { "kind": "systems", "what": "The licensing body's own signed records, and the hosts' books" },
+          { "kind": "resources", "what": "A first-aid kit on every day out" }
+        ]
+      },
+      "culture": {
+        "text": "Written once and openly by Indorania as open data (CC BY 4.0): any community may adopt it with its own values, or fork it. Following it is voluntary, and a host that does not list still trades. Quality shows as what someone answers for, never as a mark, a score or a rank.",
+        "codes": [{ "title": "Indorania's host standards (practice)" }]
+      },
+      "economy": {
+        "text": "Following it costs nothing: the standard reads no payment and asks no fee.",
+        "level": "tertiary"
+      },
+      "time": {
+        "text": "A decision lasts a year. The standard is reviewed yearly, and ends after two years unless renewed.",
+        "lasts": "P1Y",
+        "renews": "P1Y"
+      },
+      "relations": {
+        "text": "Reads guide licences from the issuer this rule names, and clients' accepted receipts from any host's book."
+      }
+    }
+  },
+  "criteria": [
+    {
+      "id": "offers-here",
+      "subject": "organisation",
+      "label": "What you list is what you offer",
+      "purpose": "A door lists offers a traveller can book. The host says, in its own word, that it offers what it lists itself, under its own name, at the places its listings name, and that each is a kind of service this door carries.",
+      "answer": {
+        "by": "own-word",
+        "statement": "What I list in this door I offer myself, under my own name, at the places my listings name; each is a guided day or walk that I lead.",
+        "fields": { "offersHere": "boolean" }
+      },
+      "condition": { "feel": "offersHere = true", "types": {} }
+    },
+    {
+      "id": "lawful",
+      "subject": "organisation",
+      "label": "What the law asks, held",
+      "purpose": "The law differs by province and by kind of host, so the standard does not repeat it; this rulebook's page says what each province asks, with its sources. The host answers for it in its own word.",
+      "answer": {
+        "by": "own-word",
+        "statement": "My service holds every registration, licence and permit the law asks of it where I guide.",
+        "fields": { "lawful": "boolean" }
+      },
+      "condition": { "feel": "lawful = true", "types": {} }
+    },
+    {
+      "id": "terms-in-writing",
+      "subject": "organisation",
+      "label": "Price and terms in writing",
+      "purpose": "A visitor should know what they will pay, and what happens if plans change, before they pay anything.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Every booking states its price and its cancellation terms in writing before anyone pays.",
+        "fields": { "termsInWriting": "boolean" }
+      },
+      "condition": { "feel": "termsInWriting = true", "types": {} }
+    },
+    {
+      "id": "plan-agreed",
+      "subject": "organisation",
+      "label": "A plan agreed in writing",
+      "purpose": "In mountains and remote places, a plan agreed before setting out is what keeps a hard day safe.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Each day out has a plan agreed in writing before it starts: the route, the return time, and when to turn back.",
+        "fields": { "planAgreed": "boolean" }
+      },
+      "condition": { "feel": "planAgreed = true", "types": {} }
+    },
+    {
+      "id": "first-aid-carried",
+      "subject": "organisation",
+      "label": "A first-aid kit carried",
+      "purpose": "On a trail, help is far away, so the guide carries the first response.",
+      "answer": {
+        "by": "own-word",
+        "statement": "I carry a first-aid kit on every day out, and know how to use it.",
+        "fields": { "firstAidCarried": "boolean" }
+      },
+      "condition": { "feel": "firstAidCarried = true", "types": {} }
+    },
+    {
+      "id": "answered-by-another",
+      "subject": "organisation",
+      "label": "A guide's licence, or clients who were guided",
+      "purpose": "The host's own word is the weakest answer, so one condition rests on someone else: a guide's licence in force from the body that licenses guides, where one exists, or clients who accepted its receipts for guided days.",
+      "answer": {
+        "by": "receipts",
+        "query": [
+          {
+            "id": "answered-by-another_accredited-body",
+            "format": "dc+sd-jwt",
+            "meta": { "vct_values": ["https://practice.invalid/vct/guide-licence/1"] },
+            "trusted_authorities": [{ "type": "kash_issuer", "values": ["did:kash:JaWSA5K7ZvTMo4HcJmPNpeE12E3kx2qfyeJ1rHYnqr9"] }],
+            "claims": [
+              { "id": "kind", "path": ["vct"] },
+              { "id": "dated", "path": ["validUntil"] }
+            ]
+          },
+          {
+            "id": "answered-by-another_counterparty",
+            "format": "kash-artifact",
+            "multiple": true,
+            "meta": {
+              "dst_values": ["application/vnd.oreoasis.work-record+json"],
+              "attestation": "countersigned",
+              "holder_path": ["actor", "id"]
+            },
+            "claims": [
+              { "id": "kind", "path": ["shape"], "values": ["accepted"] },
+              { "id": "profile", "path": ["meta", "profile"], "values": ["booking.delivered/1", "oreoasis-milestone/1", "oreoasis-milestone/2"] },
+              { "id": "dated", "path": ["timestamp"] }
+            ]
+          }
+        ],
+        "names": {
+          "did:kash:JaWSA5K7ZvTMo4HcJmPNpeE12E3kx2qfyeJ1rHYnqr9": "a body that licenses guides (practice)"
+        }
+      },
+      "condition": {
+        "feel": "count(receipts[kind = \"accepted\" and dated >= asOf - window]) >= minReceipts or (some r in receipts satisfies (r.kind != \"accepted\" and r.dated >= asOf + minRemaining))",
+        "types": { "kind": "string", "dated": "date and time" }
+      }
+    }
+  ],
+  "practice": true
+}

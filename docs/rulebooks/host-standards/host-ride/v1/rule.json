@@ -1,0 +1,182 @@
+{
+  "id": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN/rule/host-ride",
+  "version": 1,
+  "author": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN",
+  "title": "Rides and transfers: the host standard (practice)",
+  "purpose": "A host lists rides, transfers and vehicles for hire in a door when it meets this standard: each condition on the vehicles and the service in its own word, and one thing someone else answers for: a route permit from a transport authority, or insurance in force from an insurer. It is a booking door, never dispatch: nothing watches a driver or shows a live map. Some places never carry a door: a place that holds people who could be harmed by being found (a shelter, residential or addiction rehabilitation, a therapy room, a home for children or for old people) and a prison. A person at the listing desk refuses a host whose place is one of them. A civic place is never a condition here, and nothing in this standard scores, ranks or marks a host.",
+  "visibility": "public",
+  "parameters": {
+    "minRemaining": {
+      "type": "days and time duration",
+      "value": "P30D",
+      "bounds": { "min": "P0D", "max": "P180D" }
+    }
+  },
+  "dates": {
+    "published": "2026-11-28T00:00:00Z",
+    "renewBy": "2027-11-27T00:00:00Z",
+    "endsAt": "2028-11-27T00:00:00Z"
+  },
+  "decider": { "role": "Listing desk" },
+  "outcome": {
+    "grants": "A place for this host's rides and vehicles in the door that decides under this standard, for as long as the decision receipt lasts.",
+    "binds": false,
+    "sensitive": false,
+    "automaticYes": true
+  },
+  "reasons": [
+    { "code": "meets-the-standard", "outcome": "yes", "text": "Every condition is met: the host's own word on each, and one thing someone else answers for. The host may list in this door." },
+    { "code": "something-missing", "outcome": "not-yet", "text": "Not everything is shown yet. The list says what is missing, and who may supply it." },
+    { "code": "evidence-not-read", "outcome": "no", "text": "A person at the listing desk finds that what was shown does not show a condition, for the reason they give with the row they read." },
+    { "code": "never-a-door", "outcome": "no", "text": "A person at the listing desk finds the place is one that never carries a door: it holds people who could be harmed by being found, or it is a prison." },
+    { "code": "listed-in-part", "outcome": "partial", "text": "A person at the listing desk admits part of what the host offers, for the reason they give." }
+  ],
+  "contest": {
+    "windowDays": 30,
+    "answerDays": 14,
+    "how": "Contest a decision from its receipt, or write to the desk that decided, at the address on its door's page. A person who did not decide answers first."
+  },
+  "anotherWay": "Bring the papers to the listing desk at the address on the door's page: the route permit or the insurance certificate, with the host's own word on paper. A person reads them and decides the same way.",
+  "address": {
+    "sector": { "classification": "ISIC", "revision": "5", "code": "49" },
+    "anchorFamily": "movement",
+    "authority": { "kind": "standard", "name": "Indorania's host standards (practice)" },
+    "journey": "move",
+    "givens": {
+      "area": {
+        "text": "Written for Pakistan's provinces and territories first; any community may adopt it with its own values.",
+        "countries": ["PK"]
+      },
+      "spaces": {
+        "text": "Vehicles, and the stands they leave from: liminal places (INDORANIA.md §14.1).",
+        "kinds": ["vehicle"]
+      },
+      "capitals": {
+        "text": "A person at the listing desk to read paper and to decide every no; the issuers' own records; and what each vehicle carries for its passengers.",
+        "needs": [
+          { "kind": "people", "what": "A person at the listing desk" },
+          { "kind": "systems", "what": "The transport authorities' and insurers' own signed records" },
+          { "kind": "resources", "what": "Seat belts, a first-aid kit and a fire extinguisher in each vehicle" }
+        ]
+      },
+      "culture": {
+        "text": "Written once and openly by Indorania as open data (CC BY 4.0): any community may adopt it with its own values, or fork it. Following it is voluntary, and a host that does not list still trades. Quality shows as what someone answers for, never as a mark, a score or a rank.",
+        "codes": [{ "title": "Indorania's host standards (practice)" }]
+      },
+      "economy": {
+        "text": "Following it costs nothing: the standard reads no payment and asks no fee.",
+        "level": "tertiary"
+      },
+      "time": {
+        "text": "A permit or a policy in force for the time the rule sets; a decision lasts a year. The standard is reviewed yearly, and ends after two years unless renewed.",
+        "lasts": "P1Y",
+        "renews": "P1Y"
+      },
+      "relations": {
+        "text": "Reads route permits and insurance policies from the issuers this rule names."
+      }
+    }
+  },
+  "criteria": [
+    {
+      "id": "offers-here",
+      "subject": "organisation",
+      "label": "What you list is what you offer",
+      "purpose": "A door lists offers a traveller can book. The host says, in its own word, that it offers what it lists itself, under its own name, at the places its listings name, and that each is a kind of service this door carries.",
+      "answer": {
+        "by": "own-word",
+        "statement": "What I list in this door I offer myself, under my own name, at the places my listings name; each is a ride, a transfer or a vehicle for hire.",
+        "fields": { "offersHere": "boolean" }
+      },
+      "condition": { "feel": "offersHere = true", "types": {} }
+    },
+    {
+      "id": "lawful",
+      "subject": "organisation",
+      "label": "What the law asks, held",
+      "purpose": "The law differs by province and by kind of host, so the standard does not repeat it; this rulebook's page says what each province asks, with its sources. The host answers for it in its own word.",
+      "answer": {
+        "by": "own-word",
+        "statement": "My vehicles and my service hold every registration, licence and permit the law asks of them where they run.",
+        "fields": { "lawful": "boolean" }
+      },
+      "condition": { "feel": "lawful = true", "types": {} }
+    },
+    {
+      "id": "terms-in-writing",
+      "subject": "organisation",
+      "label": "Price and terms in writing",
+      "purpose": "A passenger should know what they will pay, and what happens if plans change, before they pay anything.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Every booking states its price and its cancellation terms in writing before anyone pays.",
+        "fields": { "termsInWriting": "boolean" }
+      },
+      "condition": { "feel": "termsInWriting = true", "types": {} }
+    },
+    {
+      "id": "belts-and-kit",
+      "subject": "product",
+      "label": "Seat belts, a first-aid kit and a fire extinguisher",
+      "purpose": "On a long road, a seat belt and what the vehicle carries are what a passenger has until help arrives.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Every passenger seat has a working seat belt, and each vehicle carries a first-aid kit and a fire extinguisher.",
+        "fields": { "beltsAndKit": "boolean" }
+      },
+      "condition": { "feel": "beltsAndKit = true", "types": {} }
+    },
+    {
+      "id": "licensed-drivers",
+      "subject": "organisation",
+      "label": "Drivers licensed for the vehicle",
+      "purpose": "A passenger relies on whoever drives holding the licence the law asks for that kind of vehicle.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Everyone who drives for me holds a licence for that kind of vehicle.",
+        "fields": { "licensedDrivers": "boolean" }
+      },
+      "condition": { "feel": "licensedDrivers = true", "types": {} }
+    },
+    {
+      "id": "answered-by-another",
+      "subject": "organisation",
+      "label": "A route permit, or insurance in force",
+      "purpose": "The host's own word is the weakest answer, so one condition rests on someone else: a route permit in force from a transport authority, or insurance in force from an insurer, each valid for at least the time the rule sets.",
+      "answer": {
+        "by": "receipts",
+        "query": [
+          {
+            "id": "answered-by-another_accredited-body",
+            "format": "dc+sd-jwt",
+            "meta": { "vct_values": ["https://practice.invalid/vct/route-permit/1"] },
+            "trusted_authorities": [{ "type": "kash_issuer", "values": ["did:kash:HbPJhw9mgnxnr1xTVbmHh3Eex47aiznvvh5bKwsT8Ysd"] }],
+            "claims": [
+              { "id": "kind", "path": ["vct"] },
+              { "id": "dated", "path": ["validUntil"] }
+            ]
+          },
+          {
+            "id": "answered-by-another_insurer",
+            "format": "dc+sd-jwt",
+            "meta": { "vct_values": ["https://practice.invalid/vct/insurance-policy/1"] },
+            "trusted_authorities": [{ "type": "kash_issuer", "values": ["did:kash:65JJdd1UmTSfgCkj31c1AGahRxtdLg1Lepnb6Zaq1cpH"] }],
+            "claims": [
+              { "id": "kind", "path": ["vct"] },
+              { "id": "dated", "path": ["validUntil"] }
+            ]
+          }
+        ],
+        "names": {
+          "did:kash:HbPJhw9mgnxnr1xTVbmHh3Eex47aiznvvh5bKwsT8Ysd": "a transport authority (practice)",
+          "did:kash:65JJdd1UmTSfgCkj31c1AGahRxtdLg1Lepnb6Zaq1cpH": "an insurer (practice)"
+        }
+      },
+      "condition": {
+        "feel": "some r in receipts satisfies r.dated >= asOf + minRemaining",
+        "types": { "dated": "date and time" }
+      }
+    }
+  ],
+  "practice": true
+}

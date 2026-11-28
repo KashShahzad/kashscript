@@ -1,0 +1,220 @@
+{
+  "id": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN/rule/host-stay",
+  "version": 1,
+  "author": "did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN",
+  "title": "A place to stay: the host standard (practice)",
+  "purpose": "A host lists stays in a door when it meets this standard: each condition on the place and the service in its own word, and one thing someone else answers for: guests who accepted its receipts for delivered stays, the body that registers stays where the place stands, or an independent assessor. A stay is an inn, a guest house, a camp, or a home its owner opens as a stay. Some places never carry a door: a place that holds people who could be harmed by being found (a shelter, residential or addiction rehabilitation, a therapy room, a home for children or for old people) and a prison. A person at the listing desk refuses a host whose place is one of them. A civic place is never a condition here, and nothing in this standard scores, ranks or marks a host.",
+  "visibility": "public",
+  "parameters": {
+    "window": {
+      "type": "years and months duration",
+      "value": "P24M",
+      "bounds": { "min": "P12M", "max": "P36M" }
+    },
+    "minReceipts": {
+      "type": "number",
+      "value": 3,
+      "bounds": { "min": 1, "max": 10 }
+    },
+    "minRemaining": {
+      "type": "days and time duration",
+      "value": "P30D",
+      "bounds": { "min": "P0D", "max": "P180D" }
+    }
+  },
+  "dates": {
+    "published": "2026-11-28T00:00:00Z",
+    "renewBy": "2027-11-27T00:00:00Z",
+    "endsAt": "2028-11-27T00:00:00Z"
+  },
+  "decider": { "role": "Listing desk" },
+  "outcome": {
+    "grants": "A place for this host's stays in the door that decides under this standard, for as long as the decision receipt lasts.",
+    "binds": false,
+    "sensitive": false,
+    "automaticYes": true
+  },
+  "reasons": [
+    { "code": "meets-the-standard", "outcome": "yes", "text": "Every condition is met: the host's own word on each, and one thing someone else answers for. The host may list in this door." },
+    { "code": "something-missing", "outcome": "not-yet", "text": "Not everything is shown yet. The list says what is missing, and who may supply it." },
+    { "code": "evidence-not-read", "outcome": "no", "text": "A person at the listing desk finds that what was shown does not show a condition, for the reason they give with the row they read." },
+    { "code": "never-a-door", "outcome": "no", "text": "A person at the listing desk finds the place is one that never carries a door: it holds people who could be harmed by being found, or it is a prison." },
+    { "code": "listed-in-part", "outcome": "partial", "text": "A person at the listing desk admits part of what the host offers, for the reason they give." }
+  ],
+  "contest": {
+    "windowDays": 30,
+    "answerDays": 14,
+    "how": "Contest a decision from its receipt, or write to the desk that decided, at the address on its door's page. A person who did not decide answers first."
+  },
+  "anotherWay": "Bring the papers to the listing desk at the address on the door's page: the registration certificate, an assessor's report, or guests' written sign-offs, with the host's own word on paper. A person reads them and decides the same way.",
+  "address": {
+    "sector": { "classification": "ISIC", "revision": "5", "code": "55" },
+    "anchorFamily": "movement",
+    "authority": { "kind": "standard", "name": "Indorania's host standards (practice)" },
+    "journey": "move",
+    "givens": {
+      "area": {
+        "text": "Written for Pakistan's provinces and territories first; any community may adopt it with its own values.",
+        "countries": ["PK"]
+      },
+      "spaces": {
+        "text": "Inns, guest houses, camps, and homes their owners open as stays: liminal places, and a first place only as a stay (INDORANIA.md §14.1).",
+        "kinds": ["premises", "site", "home"]
+      },
+      "capitals": {
+        "text": "A person at the listing desk to read paper and to decide every no; the hosts' books and the issuers' own records; and what the place keeps for its guests.",
+        "needs": [
+          { "kind": "people", "what": "A person at the listing desk" },
+          { "kind": "systems", "what": "The hosts' books, and the issuers' own signed records" },
+          { "kind": "resources", "what": "Safe water, light when the power fails, a first-aid kit and a fire extinguisher" }
+        ]
+      },
+      "culture": {
+        "text": "Written once and openly by Indorania as open data (CC BY 4.0): any community may adopt it with its own values, or fork it. Following it is voluntary, and a host that does not list still trades. Quality shows as what someone answers for, never as a mark, a score or a rank.",
+        "codes": [{ "title": "Indorania's host standards (practice)" }]
+      },
+      "economy": {
+        "text": "Following it costs nothing: the standard reads no payment and asks no fee.",
+        "level": "tertiary"
+      },
+      "time": {
+        "text": "A decision lasts a year. The standard is reviewed yearly, and ends after two years unless renewed.",
+        "lasts": "P1Y",
+        "renews": "P1Y"
+      },
+      "relations": {
+        "text": "Reads guests' accepted receipts from any host's book, and registrations and assessors' assurances from the issuers this rule names."
+      }
+    }
+  },
+  "criteria": [
+    {
+      "id": "offers-here",
+      "subject": "organisation",
+      "label": "What you list is what you offer",
+      "purpose": "A door lists offers a traveller can book. The host says, in its own word, that it offers what it lists itself, under its own name, at the places its listings name, and that each is a kind of place this door carries.",
+      "answer": {
+        "by": "own-word",
+        "statement": "What I list in this door I offer myself, under my own name, at the places my listings name; each is an inn, a guest house, a camp, or a home I open as a stay.",
+        "fields": { "offersHere": "boolean" }
+      },
+      "condition": { "feel": "offersHere = true", "types": {} }
+    },
+    {
+      "id": "lawful",
+      "subject": "organisation",
+      "label": "What the law asks, held",
+      "purpose": "The law differs by province and by kind of host, so the standard does not repeat it; this rulebook's page says what each province asks, with its sources. The host answers for it in its own word.",
+      "answer": {
+        "by": "own-word",
+        "statement": "My place and my service hold every registration, licence and permit the law asks of them where they stand.",
+        "fields": { "lawful": "boolean" }
+      },
+      "condition": { "feel": "lawful = true", "types": {} }
+    },
+    {
+      "id": "terms-in-writing",
+      "subject": "organisation",
+      "label": "Price and terms in writing",
+      "purpose": "A guest should know what they will pay, and what happens if plans change, before they pay anything.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Every booking states its price and its cancellation terms in writing before anyone pays.",
+        "fields": { "termsInWriting": "boolean" }
+      },
+      "condition": { "feel": "termsInWriting = true", "types": {} }
+    },
+    {
+      "id": "drinking-water",
+      "subject": "place",
+      "label": "Safe drinking water",
+      "purpose": "Water is the first thing a guest needs and the one thing they cannot check for themselves. The host says what makes it safe.",
+      "answer": {
+        "by": "own-word",
+        "statement": "Guests can get safe drinking water here: boiled, filtered or sealed.",
+        "fields": { "drinkingWater": "boolean" }
+      },
+      "condition": { "feel": "drinkingWater = true", "types": {} }
+    },
+    {
+      "id": "light-and-way-out",
+      "subject": "place",
+      "label": "Light, and a way out, when the power fails",
+      "purpose": "Power cuts are common. A guest must be able to see the way out at night, whatever the grid does.",
+      "answer": {
+        "by": "own-word",
+        "statement": "When the power fails there is light enough to reach the way out, and every room has a way out guests can find in the dark.",
+        "fields": { "lightAndWayOut": "boolean" }
+      },
+      "condition": { "feel": "lightAndWayOut = true", "types": {} }
+    },
+    {
+      "id": "first-aid-and-fire",
+      "subject": "place",
+      "label": "A first-aid kit and a fire extinguisher",
+      "purpose": "A small accident or a small fire is met first by what is at hand, before any help arrives.",
+      "answer": {
+        "by": "own-word",
+        "statement": "A first-aid kit and a working fire extinguisher are kept where guests sleep and where food is cooked.",
+        "fields": { "firstAidAndFire": "boolean" }
+      },
+      "condition": { "feel": "firstAidAndFire = true", "types": {} }
+    },
+    {
+      "id": "answered-by-another",
+      "subject": "organisation",
+      "label": "Guests who stayed, the registering body, or an assessor",
+      "purpose": "The host's own word is the weakest answer, so one condition rests on someone else: guests who accepted its receipts for delivered stays, the body that registers stays where the place stands, or an independent assessor who checked the place against this standard.",
+      "answer": {
+        "by": "receipts",
+        "query": [
+          {
+            "id": "answered-by-another_counterparty",
+            "format": "kash-artifact",
+            "multiple": true,
+            "meta": {
+              "dst_values": ["application/vnd.oreoasis.work-record+json"],
+              "attestation": "countersigned",
+              "holder_path": ["actor", "id"]
+            },
+            "claims": [
+              { "id": "kind", "path": ["shape"], "values": ["accepted"] },
+              { "id": "profile", "path": ["meta", "profile"], "values": ["booking.delivered/1", "oreoasis-milestone/1", "oreoasis-milestone/2"] },
+              { "id": "dated", "path": ["timestamp"] }
+            ]
+          },
+          {
+            "id": "answered-by-another_accredited-body",
+            "format": "dc+sd-jwt",
+            "meta": { "vct_values": ["https://practice.invalid/vct/stay-registration/1"] },
+            "trusted_authorities": [{ "type": "kash_issuer", "values": ["did:kash:HyRqYov7waUmgLZzyK5w4nSYwm43RJAEWMyhXY4UEjf5"] }],
+            "claims": [
+              { "id": "kind", "path": ["vct"] },
+              { "id": "dated", "path": ["validUntil"] }
+            ]
+          },
+          {
+            "id": "answered-by-another_assessor",
+            "format": "dc+sd-jwt",
+            "meta": { "vct_values": ["https://practice.invalid/vct/assurance/1"] },
+            "trusted_authorities": [{ "type": "kash_issuer", "values": ["did:kash:2kLJw5z54voW6RhAxJ4dJkV6MJNbHYymKNiovz5eDxrW"] }],
+            "claims": [
+              { "id": "kind", "path": ["vct"] },
+              { "id": "standard", "path": ["standard", "id"], "values": ["did:kash:6T5NWstArnUdecNHVUvGkjFCaomWi6CNr9TB1WACkNdN/rule/host-stay"] },
+              { "id": "dated", "path": ["validUntil"] }
+            ]
+          }
+        ],
+        "names": {
+          "did:kash:HyRqYov7waUmgLZzyK5w4nSYwm43RJAEWMyhXY4UEjf5": "a body that registers stays, where the law has one (practice)",
+          "did:kash:2kLJw5z54voW6RhAxJ4dJkV6MJNbHYymKNiovz5eDxrW": "an independent assessor (practice)"
+        }
+      },
+      "condition": {
+        "feel": "count(receipts[kind = \"accepted\" and dated >= asOf - window]) >= minReceipts or (some r in receipts satisfies (r.kind != \"accepted\" and r.dated >= asOf + minRemaining))",
+        "types": { "kind": "string", "dated": "date and time" }
+      }
+    }
+  ],
+  "practice": true
+}
