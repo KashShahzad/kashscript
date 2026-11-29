@@ -21,6 +21,7 @@ describe("the decision's published JSON Schema stays in step with predicate (its
       "kash.rule@1.1.0",
       "kash.rule@1.2.0",
       "kash.rule@1.3.0",
+      "kash.rule@1.4.0",
       "kash.adoption@1.0.0",
       "kash.adoption@1.1.0",
     ]);

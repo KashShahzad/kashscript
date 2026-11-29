@@ -4,7 +4,21 @@ import { join } from "node:path";
 import { getSchemaDefinition, validateBody } from "../src/engine";
 import { LexiconRegistry } from "../src/registry";
 import { validate } from "../src/schema";
-import { DOOR_LEXICONS, KASH_ADOPTION_1_1_ID, KASH_ADOPTION_ID, KASH_RULE_1_1_BODY_SCHEMA, KASH_RULE_1_1_ID, KASH_RULE_1_2_ID, KASH_RULE_1_3_ID, KASH_RULE_BODY_SCHEMA, KASH_RULE_ID } from "../src/extensions/door";
+import {
+  DOOR_LEXICONS,
+  KASH_ADOPTION_1_1_ID,
+  KASH_ADOPTION_ID,
+  KASH_RULE_1_1_BODY_SCHEMA,
+  KASH_RULE_1_1_ID,
+  KASH_RULE_1_2_BODY_SCHEMA,
+  KASH_RULE_1_2_ID,
+  KASH_RULE_1_3_ID,
+  KASH_RULE_1_4_ID,
+  KASH_RULE_BODY_SCHEMA,
+  KASH_RULE_ID,
+  SPACE_KINDS,
+  SPACE_KINDS_1_1,
+} from "../src/extensions/door";
 
 const registry = new LexiconRegistry().registerAll(DOOR_LEXICONS);
 const SPECS = join(import.meta.dir, "..", "..", "..", "specs", "schemas");
@@ -129,6 +143,44 @@ describe("kash.rule@1.2.0 — the countersigner as holder (KS-Q11)", () => {
   });
 });
 
+describe("kash.rule@1.4.0 — the spaces given takes INDORANIA.md §14.1's twelve kinds (PD-3, d101(e))", () => {
+  const TWELVE = ["first", "second", "third", "third-half", "fourth", "virtual", "liminal", "non-place", "civic", "heterotopia", "sanctuary", "works"];
+  const EIGHT = ["premises", "workplace", "campus", "site", "vehicle", "home", "public-space", "online"];
+  const withKinds = (kinds: unknown) => ({ ...rule, address: { ...address, givens: { ...address.givens, spaces: { text: "Where the service is delivered.", kinds } } } });
+
+  test("the two lists: §14.1's twelve, in its order and with its keys, and the eight 1.1.0 to 1.3.0 named", () => {
+    expect([...SPACE_KINDS] as readonly string[]).toEqual(TWELVE);
+    expect([...SPACE_KINDS_1_1] as readonly string[]).toEqual(EIGHT);
+  });
+  test("every 1.3.0 body is a 1.4.0 body: a rule naming the eight still has the shape", () => {
+    expect(ok(KASH_RULE_1_3_ID, withKinds(EIGHT))).toEqual([]);
+    expect(ok(KASH_RULE_1_4_ID, rule)).toEqual([]);
+    expect(ok(KASH_RULE_1_4_ID, { ...rule, address, criteria: [{ ...rule.criteria[0], subject: "person" }] })).toEqual([]);
+    for (const k of EIGHT) expect(ok(KASH_RULE_1_4_ID, withKinds([k]))).toEqual([]);
+    expect(ok(KASH_RULE_1_4_ID, withKinds(EIGHT))).toEqual([]);
+  });
+  test("each of §14.1's kinds has the shape, alone and all twelve together", () => {
+    for (const k of TWELVE) expect(ok(KASH_RULE_1_4_ID, withKinds([k]))).toEqual([]);
+    expect(ok(KASH_RULE_1_4_ID, withKinds(["liminal", "first"]))).toEqual([]);
+    expect(ok(KASH_RULE_1_4_ID, withKinds(TWELVE))).toEqual([]);
+  });
+  test("one list or the other, never both, and nothing outside them", () => {
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds(["premises", "third"]), registry).ok).toBe(false);
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds(["liminal", "vehicle"]), registry).ok).toBe(false);
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds(["kasbah"]), registry).ok).toBe(false);
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds(["First"]), registry).ok).toBe(false);
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds([]), registry).ok).toBe(false);
+    expect(validateBody(KASH_RULE_1_4_ID, withKinds([...TWELVE, "first"]), registry).ok).toBe(false);
+  });
+  // The frozen shapes are read directly, as a reader on an earlier lexicons reads its own copy of them.
+  test("the 1.1.0 to 1.3.0 shapes read the eight and refuse the twelve", () => {
+    for (const schema of [KASH_RULE_1_1_BODY_SCHEMA, KASH_RULE_1_2_BODY_SCHEMA]) {
+      expect(validate(schema, withKinds(["workplace", "online"])).ok).toBe(true);
+      expect(validate(schema, withKinds(["second", "virtual"])).ok).toBe(false);
+    }
+  });
+});
+
 describe("kash.adoption@1.0.0", () => {
   test("a well-formed adoption has the shape", () => expect(ok(KASH_ADOPTION_ID, adoption)).toEqual([]));
   test("it has no field for a person", () => {
@@ -142,8 +194,8 @@ describe("kash.adoption@1.0.0", () => {
 });
 
 describe("the published JSON Schemas stay in step with the lexicons", () => {
-  // The published schema is each kind's newest version — since RW-19 B, the versions whose author is a standard method.
-  for (const [id, file] of [[KASH_RULE_1_3_ID, "rule.schema.json"], [KASH_ADOPTION_1_1_ID, "adoption.schema.json"]] as const) {
+  // The published schema is each kind's newest version — the rule's since PD-3 is 1.4.0, the adoption's RW-19 B's 1.1.0.
+  for (const [id, file] of [[KASH_RULE_1_4_ID, "rule.schema.json"], [KASH_ADOPTION_1_1_ID, "adoption.schema.json"]] as const) {
     test(file, () => {
       const generated = getSchemaDefinition(id, registry);
       const published = JSON.parse(readFileSync(join(SPECS, file), "utf8"));

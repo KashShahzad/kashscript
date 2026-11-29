@@ -1,7 +1,7 @@
 /**
  * @kashscript/predicate — the rule engine for doors (ECOSYSTEM d59, d84).
  *
- *   rule      → a door's published rule (`kash.rule@1.2.0`; 1.1.0 and 1.0.0 still read):
+ *   rule      → a door's published rule (`kash.rule@1.4.0`; 1.3.0 to 1.0.0 still read):
  *               validated against the floor, hashed, signed by its author,
  *               sent as a request — with its address (ISIC Rev 5, the anchor
  *               family, the authority, the journey, the seven givens) and the

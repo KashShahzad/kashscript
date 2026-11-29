@@ -30,6 +30,15 @@
  *     self-certifying key — with `did:kash`, the house spelling, readable for
  *     ever. Every earlier body is a later body.
  *
+ *   kash.rule@1.4.0 (PD-3; ECOSYSTEM d101(e))
+ *     The `spaces` given may name INDORANIA.md §14.1's twelve kinds of what a
+ *     place is for (`SPACE_KINDS`), or the eight kinds of setting 1.1.0 to
+ *     1.3.0 named (`SPACE_KINDS_1_1`), which nothing here translates. A rule
+ *     names one list or the other, never both: the shape refuses a mix. That
+ *     new rules name the twelve is a convention (d101(e)) the shape does not
+ *     check. Every 1.3.0 body is a 1.4.0 body; the 1.3.0 shape refuses a rule
+ *     that names the twelve.
+ *
  *   kash.adoption@1.0.0
  *     An anchor — an organisation — adopts one version of a rule with its own
  *     values for the parameters the rule bounds. Public, signed by the anchor
@@ -51,7 +60,10 @@
 
 import type { LexiconDef } from "../registry";
 import { S, type ObjectSchema } from "../schema";
-import { ADOPTION_REF, HEX64, ISO, PLACE_REF, PUBLISHER, RULE_REF, SLUG, TEXT } from "./refs";
+import { ADOPTION_REF, HEX64, ISO, PLACE_REF, PUBLISHER, RULE_REF, SLUG, SPACE_KINDS, SPACE_KINDS_1_1, TEXT, type SpaceKind, type SpaceKind1_1 } from "./refs";
+
+/** The kinds of space a rule's `spaces` given may name: §14.1's twelve (since 1.4.0), and the eight (since 1.1.0). */
+export { SPACE_KINDS, SPACE_KINDS_1_1, type SpaceKind, type SpaceKind1_1 } from "./refs";
 
 /* ── shared pieces (the ids and the common strings are `./refs`, shared with the place and list records) ── */
 
@@ -354,7 +366,6 @@ export const AUTHORITY_KINDS = ["floor", "law", "standard", "institution", "comm
 export const JOURNEYS = ["move", "learn", "earn-and-spend", "live", "leisure"] as const;
 export const GIVENS = ["area", "spaces", "capitals", "culture", "economy", "time", "relations"] as const;
 export type Given = (typeof GIVENS)[number];
-export const SPACE_KINDS = ["premises", "workplace", "campus", "site", "vehicle", "home", "public-space", "online"] as const;
 export const CAPITAL_KINDS = ["people", "systems", "resources"] as const;
 export const ECONOMY_LEVELS = ["primary", "secondary", "tertiary", "quaternary", "quinary", "uncounted"] as const;
 
@@ -378,7 +389,11 @@ export interface RuleRef {
 
 export interface Givens {
   readonly area?: { readonly text: string; readonly anywhere?: boolean; readonly countries?: readonly string[]; readonly places?: readonly string[] };
-  readonly spaces?: { readonly text: string; readonly kinds?: readonly (typeof SPACE_KINDS)[number][]; readonly places?: readonly string[] };
+  /**
+   * `kinds`: §14.1's twelve (since 1.4.0) or the eight (since 1.1.0). One list or the other: the 1.4.0 shape
+   * refuses a mix (this type does not). That new rules name the twelve is a convention nothing here checks.
+   */
+  readonly spaces?: { readonly text: string; readonly kinds?: readonly (SpaceKind | SpaceKind1_1)[]; readonly places?: readonly string[] };
   readonly capitals?: { readonly text: string; readonly needs?: readonly { readonly kind: (typeof CAPITAL_KINDS)[number]; readonly what: string }[] };
   readonly culture?: { readonly text: string; readonly codes?: readonly { readonly title: string; readonly url?: string }[]; readonly languages?: readonly string[] };
   readonly economy?: { readonly text: string; readonly level?: (typeof ECONOMY_LEVELS)[number] };
@@ -432,7 +447,8 @@ const GIVENS_SCHEMA = S.object({
       ["text"],
     ),
   ),
-  spaces: S.optional(S.object({ text: GIVEN_TEXT, kinds: S.optional(S.array(S.enum(...SPACE_KINDS), { minItems: 1, maxItems: 8 })), places: S.optional(S.array(PLACE_REF, { minItems: 1, maxItems: 64 })) }, ["text"])),
+  // 1.1.0 to 1.3.0: the eight, frozen (PD-3 moved the list's name, never its values).
+  spaces: S.optional(S.object({ text: GIVEN_TEXT, kinds: S.optional(S.array(S.enum(...SPACE_KINDS_1_1), { minItems: 1, maxItems: 8 })), places: S.optional(S.array(PLACE_REF, { minItems: 1, maxItems: 64 })) }, ["text"])),
   capitals: S.optional(S.object({ text: GIVEN_TEXT, needs: S.optional(S.array(S.object({ kind: S.enum(...CAPITAL_KINDS), what: TEXT(200) }, ["kind", "what"]), { minItems: 1, maxItems: 16 })) }, ["text"])),
   culture: S.optional(
     S.object(
@@ -530,6 +546,43 @@ export const KASH_RULE_1_3_LEXICON: LexiconDef = {
     "kash.rule@1.2.0 with the author's DID a standard method (RW-19 B, d97(h)): did:web for an organisation on its own domain, did:key for a self-certifying key; the did:kash house spelling stays readable. A 1.2.0 body is a 1.3.0 body.",
 };
 
+/* ── kash.rule@1.4.0 — the spaces in §14.1's kinds (PD-3) ──────────── */
+
+export const KASH_RULE_1_4_ID = "kash.rule@1.4.0" as const;
+
+/**
+ * `spaces.kinds` in 1.4.0: a list of §14.1's twelve, or a list of the eight. Never both: a mixed list matches
+ * neither. A list of the eight is accepted from any rule: the body does not say which version it was written
+ * under, so *new rules name the twelve* (d101(e)) is a convention, not a check. (Its `dates.published` says when;
+ * a check by that date could be added in `@kashscript/predicate`, and is not built.)
+ */
+const SPACES_KINDS_1_4 = S.union(
+  S.array(S.enum(...SPACE_KINDS), { minItems: 1, maxItems: 12 }),
+  S.array(S.enum(...SPACE_KINDS_1_1), { minItems: 1, maxItems: 8 }),
+);
+
+const GIVENS_1_4_SCHEMA = S.object({
+  ...GIVENS_SCHEMA.properties,
+  spaces: S.optional(S.object({ text: GIVEN_TEXT, kinds: S.optional(SPACES_KINDS_1_4), places: S.optional(S.array(PLACE_REF, { minItems: 1, maxItems: 64 })) }, ["text"])),
+});
+
+export const RULE_ADDRESS_1_4_SCHEMA: ObjectSchema = S.object({ ...RULE_ADDRESS_SCHEMA.properties, givens: GIVENS_1_4_SCHEMA }, RULE_ADDRESS_SCHEMA.required);
+
+export const KASH_RULE_1_4_BODY_SCHEMA: ObjectSchema = S.object(
+  { ...KASH_RULE_1_2_BODY_SCHEMA.properties, address: S.optional(RULE_ADDRESS_1_4_SCHEMA) },
+  KASH_RULE_1_2_BODY_SCHEMA.required,
+);
+
+export const KASH_RULE_1_4_LEXICON: LexiconDef = {
+  id: KASH_RULE_1_4_ID,
+  nsid: KASH_RULE_NSID,
+  semver: { major: 1, minor: 4, patch: 0 },
+  bodySchema: KASH_RULE_1_4_BODY_SCHEMA,
+  title: "A door's rule, its spaces in INDORANIA.md §14.1's kinds",
+  description:
+    "kash.rule@1.3.0 with the spaces given in the twelve kinds of what a place is for (INDORANIA.md §14.1; d101(e)), or in the eight kinds of setting 1.1.0 to 1.3.0 named: one list or the other, never both. That new rules name the twelve is a convention this shape does not check. A 1.3.0 body is a 1.4.0 body.",
+};
+
 /* ── kash.adoption@1.0.0 ───────────────────────────────────────────── */
 
 export const KASH_ADOPTION_NSID = "kash.adoption" as const;
@@ -583,12 +636,13 @@ export const KASH_ADOPTION_1_1_LEXICON: LexiconDef = {
 
 /* ── bundles ───────────────────────────────────────────────────────── */
 
-/** Every door lexicon: the rule at 1.0.0 to 1.3.0, and the adoption at 1.0.0 and 1.1.0. All public and organisation-authored (d59). */
+/** Every door lexicon: the rule at 1.0.0 to 1.4.0, and the adoption at 1.0.0 and 1.1.0. All public and organisation-authored (d59). */
 export const DOOR_LEXICONS: readonly LexiconDef[] = [
   KASH_RULE_LEXICON,
   KASH_RULE_1_1_LEXICON,
   KASH_RULE_1_2_LEXICON,
   KASH_RULE_1_3_LEXICON,
+  KASH_RULE_1_4_LEXICON,
   KASH_ADOPTION_LEXICON,
   KASH_ADOPTION_1_1_LEXICON,
 ];

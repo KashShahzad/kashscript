@@ -88,3 +88,37 @@ export interface RecordFault {
 }
 
 export const fault = (code: string, path: readonly (string | number)[], message: string): RecordFault => ({ code, path, message });
+
+/* ── the kinds of space (PD-3; ECOSYSTEM d101(e)) ────────────────────── */
+
+/**
+ * What a place is for: INDORANIA.md §14.1's twelve kinds, in its order and with its keys (Indorania's
+ * `apps/site-indorania/content/place-kinds.ts`, `PlaceKind`, as of `5cb901e`). VISION §2 asks of the spaces
+ * pillar *"what is built, and what is each thing for?"*; these are §14.1's answer. A rule's `spaces` given may
+ * name them since `kash.rule@1.4.0` (d101(e)). Until lexicons 0.8.0 this name held the eight below, which are
+ * now `SPACE_KINDS_1_1`. No place record names a kind: that waits for PD-4 (ADR-0038).
+ */
+export const SPACE_KINDS = [
+  "first",
+  "second",
+  "third",
+  "third-half",
+  "fourth",
+  "virtual",
+  "liminal",
+  "non-place",
+  "civic",
+  "heterotopia",
+  "sanctuary",
+  "works",
+] as const;
+export type SpaceKind = (typeof SPACE_KINDS)[number];
+
+/**
+ * The eight kinds `kash.rule@1.1.0` to `1.3.0` named (KS-Q1b): the setting a service happens in, not what a
+ * place is for, so nothing here translates them into `SPACE_KINDS`. A rule that names them validates as it did.
+ * A rule names one list or the other, never both: the 1.4.0 shape refuses a mix. d101(e) means new rules to name
+ * the twelve; that is a convention, and the format does not check it — a new rule naming the eight is accepted.
+ */
+export const SPACE_KINDS_1_1 = ["premises", "workplace", "campus", "site", "vehicle", "home", "public-space", "online"] as const;
+export type SpaceKind1_1 = (typeof SPACE_KINDS_1_1)[number];

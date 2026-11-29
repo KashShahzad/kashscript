@@ -1,5 +1,5 @@
 /**
- * The rule — `kash.rule@1.2.0`, reading 1.1.0 and 1.0.0 (`@kashscript/lexicons/extensions/door`) — its
+ * The rule — `kash.rule@1.4.0`, reading 1.3.0 to 1.0.0 (`@kashscript/lexicons/extensions/door`) — its
  * validation, its hash, its signed form and the OpenID4VP request a door sends.
  *
  * **Validation refuses a rule that breaks the floor** (ECOSYSTEM d84 (f) P4's
@@ -20,6 +20,13 @@
  * and an incomplete one publishes only as a draft. Parameters may carry the
  * bounds an adopter sets within. A rule without an address is a 1.0.0 rule:
  * it validates as it did, with a warning that it has none.
+ *
+ * **Since PD-3 (`kash.rule@1.4.0`, d101(e)):** the shape is 1.4.0's, whose
+ * `spaces` given may name INDORANIA.md §14.1's kinds, or the eight earlier
+ * ones, which validate as they did: no warning, the same hash. A mix of the
+ * two is refused by the shape. Nothing checks that a new rule names §14.1's:
+ * that is a convention. Nothing here reads the givens beyond validating them,
+ * so the evaluator never decides on them.
  */
 
 import { canonicalize, canonicalizeBytes } from "@kashscript/identity-core";
@@ -28,7 +35,7 @@ import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from
 import { base64ToBytes } from "@kashscript/attest/ed25519";
 import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey } from "@kashscript/attest/signing";
 import { validate } from "@kashscript/lexicons/schema";
-import { KASH_RULE_1_2_BODY_SCHEMA, type Criterion1_1 as Criterion, type RuleBody1_1 as RuleBody, type Subject } from "@kashscript/lexicons/extensions/door";
+import { KASH_RULE_1_4_BODY_SCHEMA, type Criterion1_1 as Criterion, type RuleBody1_1 as RuleBody, type Subject } from "@kashscript/lexicons/extensions/door";
 import { addressTexts, checkAddress, completeness, type Completeness } from "./address";
 import { boundsProblems } from "./bounds";
 import { checkCriterionQueries, criterionQueries, ruleToDcql, type DcqlQuery } from "./dcql";
@@ -39,7 +46,7 @@ import { DAY, DECISION_VCT, MAX_LIFE_DAYS, MAX_RENEW_DAYS, RESERVED_NAMES, RULE_
 import { adoptionInForce, readAdoption, type ReadAdoption } from "./adoption";
 import { ATTESTATION_DST, ATTESTATION_VCT } from "@kashscript/attest/attestation";
 
-/** The rule as `kash.rule@1.2.0` reads it — a 1.0.0 body is one with no address; a 1.1.0 body one whose queries name no `holder`. */
+/** The rule as `kash.rule@1.4.0` reads it — a 1.0.0 body is one with no address; a 1.1.0 body one whose queries name no `holder`; a body whose spaces name the eight earlier kinds, or none, is a 1.3.0 body too. */
 export type { RuleBody1_1 as RuleBody, Criterion1_1 as Criterion, RuleAddress, Subject } from "@kashscript/lexicons/extensions/door";
 
 export type RefusalCode =
@@ -162,7 +169,7 @@ export function validateRule(body: unknown): RuleValidation {
     refusals.push({ code, path, message });
   };
 
-  const shape = validate<RuleBody>(KASH_RULE_1_2_BODY_SCHEMA, body);
+  const shape = validate<RuleBody>(KASH_RULE_1_4_BODY_SCHEMA, body);
   if (!shape.ok) {
     for (const e of shape.errors) refuse("SHAPE", `$.${e.path.join(".")}`, e.message);
     return { ok: false, refusals, warnings: [], completeness: { addressed: false, complete: false, missing: [] } };
