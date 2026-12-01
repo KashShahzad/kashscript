@@ -127,6 +127,8 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
   // Every checkpoint: the log's own, signed by its key, over a size the entries reach, with the rebuilt root.
   const audited: AuditedCheckpoint[] = [];
   const bySize = new Map<number, AuditedCheckpoint[]>();
+  // The witnesses of a head are read once, however many copies of that signed head the files hold.
+  const readFor = new Map<string, readonly WitnessVerdict[]>();
   for (const env of files.checkpoints) {
     const report = await verifyCheckpoint(env, logId !== null ? { logId } : {});
     if (!report.ok) {
@@ -141,14 +143,17 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
       rootMatches = (await rebuilt.rootAt(size)) === report.rootHash;
       if (!rootMatches) fault("ROOT_MISMATCH", size, `checkpoint of ${size}: its root is not the root rebuilt from the entries`);
     }
-    const witnesses = await witnessVerdictsFor(
-      files.witnesses.filter((w) => w.treeSize === size).map((w) => w.witness),
-      report.payloadSha256!,
-      {
-        ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
-        ...(opts.verifyRfc3161Signature !== undefined ? { verifyRfc3161Signature: opts.verifyRfc3161Signature } : {}),
-      },
-    );
+    const witnesses =
+      readFor.get(`${size} ${report.payloadSha256!}`) ??
+      (await witnessVerdictsFor(
+        files.witnesses.filter((w) => w.treeSize === size).map((w) => w.witness),
+        report.payloadSha256!,
+        {
+          ...(opts.headers !== undefined ? { headers: opts.headers } : {}),
+          ...(opts.verifyRfc3161Signature !== undefined ? { verifyRfc3161Signature: opts.verifyRfc3161Signature } : {}),
+        },
+      ));
+    readFor.set(`${size} ${report.payloadSha256!}`, witnesses);
     for (const w of witnesses) {
       if (!w.digestOk) fault("WITNESS_DIGEST_MISMATCH", size, `checkpoint of ${size}: a ${w.kind} witness stamps another digest — ${w.detail}`);
       else if (w.state === "invalid") fault("WITNESS_INVALID", size, `checkpoint of ${size}: ${w.kind} — ${w.detail}`);

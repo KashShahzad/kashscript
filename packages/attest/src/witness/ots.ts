@@ -15,6 +15,9 @@
  * compared); without one it is **unchecked**, with the height named. A pending
  * attestation is **pending**. An operation this file does not implement
  * (keccak256) leaves its branch **unchecked**, never invalid.
+ *
+ * Whoever hands a proof over chose its bytes, a calendar included, so what they
+ * can make this file compute, keep or ask is limited (OS-3h): see *the limits*.
  */
 
 import { bytesToHex, hexToBytes } from "../chain";
@@ -25,7 +28,7 @@ import type { WitnessVerdict } from "./verdict";
 /* ── the format ────────────────────────────────────────────────────────── */
 
 const enc = new TextEncoder();
-const dec = new TextDecoder();
+const dec = new TextDecoder("utf-8", { ignoreBOM: true });
 
 export const OTS_MAGIC: Uint8Array = Uint8Array.from([0x00, ...enc.encode("OpenTimestamps"), 0x00, 0x00, ...enc.encode("Proof"), 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94]);
 export const OTS_MAJOR_VERSION = 1;
@@ -47,7 +50,10 @@ const ATTESTATION_TAG_ETHEREUM = "30fe8087b5c7ead7";
 const MAX_MSG_LENGTH = 4096;
 const MAX_ATTESTATION_PAYLOAD = 8192;
 const MAX_URI_LENGTH = 1000;
-const MAX_DEPTH = 256;
+/** As deep as the reference client reads: its recursion limit of 256 counts the digest too. */
+const MAX_DEPTH = 255;
+/** The highest block the reference client reads. */
+const MAX_HEIGHT = 2 ** 32 - 1;
 
 export type OtsOp =
   | { readonly op: "sha1" }
@@ -78,6 +84,137 @@ export interface OtsFile {
   readonly hashOp: "sha256" | "sha1" | "ripemd160" | "keccak256";
   readonly digest: Uint8Array;
   readonly timestamp: OtsTimestamp;
+}
+
+/* ── the limits ────────────────────────────────────────────────────────── */
+
+interface OtsLimits {
+  readonly bytes: number;
+  readonly ops: number;
+  /** Attestations, of any kind. */
+  readonly marks: number;
+  /** Bytes the operations are computed over, all of them together. */
+  readonly work: number;
+}
+
+/**
+ * What one calendar answers. The bytes are the reference client's limit on an answer. The largest of the 88 real
+ * answers in the decision log's anchors has 1,106 bytes, 74 operations, one mark and 3,458 bytes of work [v 11-30].
+ */
+const ANSWER: OtsLimits = { bytes: 10_000, ops: 256, marks: 4, work: 64 * 1024 };
+/**
+ * A whole proof. The largest real one has 5,265 bytes, 337 operations, eight marks and 15,608 bytes of work [v 11-30].
+ * A proof stamped here has room, in all but depth, for the four default calendars each to answer the most an answer may
+ * hold, and for each of their promises to be answered as fully, as often as it can be: what one adds takes no other's place.
+ * One stamped elsewhere may hold too much before it is read.
+ */
+const PROOF: OtsLimits = { bytes: 256 * 1024, ops: 8192, marks: 128, work: 2 * 1024 * 1024 };
+/**
+ * What a byte through the two operations that are plain JavaScript here counts for beside a byte through SHA-256. Once warm,
+ * under Bun, RIPEMD-160 costs 37 times as much, and hexlify 10 to 13 [v 12-01]; before that, more.
+ */
+const RIPEMD160_WEIGHT = 64;
+const HEXLIFY_WEIGHT = 16;
+/** The longest message a calendar is asked about: a hash, or the few dozen bytes it made of one. */
+const MAX_ASKED = 128;
+/** The promises one answer to a stamp may hold: every real one holds one. Each is a question, and up to two answers kept. */
+const MAX_PROMISES = 2;
+
+/** How long a message is after an operation. One this file does not compute is read past, with an empty message. */
+function lengthAfter(op: OtsOp, length: number): number {
+  switch (op.op) {
+    case "sha256": return 32;
+    case "sha1":
+    case "ripemd160": return 20;
+    case "keccak256": return 0;
+    case "reverse": return length;
+    case "hexlify": return 2 * length;
+    case "append":
+    case "prepend": return length + op.arg.length;
+  }
+}
+
+/** What an operation on a message of so many bytes counts for. RIPEMD-160 is counted by its blocks of 64. */
+function workOf(op: OtsOp, length: number): number {
+  if (op.op === "ripemd160") return RIPEMD160_WEIGHT * 64 * Math.ceil((length + 9) / 64);
+  return op.op === "hexlify" ? HEXLIFY_WEIGHT * length : length;
+}
+
+/** Counts what a proof asks for against its limits, and throws before any of it is done. */
+class Meter {
+  private size = 0;
+  private ops = 0;
+  private marks = 0;
+  private work = 0;
+  constructor(
+    private readonly limits: OtsLimits,
+    private readonly code: "MALFORMED_PAYLOAD" | "INVALID_INPUT",
+  ) {}
+  private over(what: string): never {
+    throw new AttestError(this.code, what);
+  }
+  bytes(n: number): void {
+    this.size += n;
+    if (this.size > this.limits.bytes) this.over(`the proof is longer than ${this.limits.bytes} bytes`);
+  }
+  nest(depth: number): void {
+    if (depth > MAX_DEPTH) this.over("the proof is nested too deep");
+  }
+  mark(): void {
+    this.marks += 1;
+    if (this.marks > this.limits.marks) this.over(`the proof carries more than ${this.limits.marks} attestations`);
+  }
+  /** One operation on a message of so many bytes. Returns how long its result is. */
+  op(op: OtsOp, length: number): number {
+    this.ops += 1;
+    if (this.ops > this.limits.ops) this.over(`the proof has more than ${this.limits.ops} operations`);
+    this.work += workOf(op, length);
+    if (this.work > this.limits.work) this.over("the proof asks for too much to be computed");
+    const after = lengthAfter(op, length);
+    if (after > MAX_MSG_LENGTH) this.over("a message grew past the format's limit");
+    return after;
+  }
+}
+
+function varuintLength(n: number): number {
+  if (!Number.isSafeInteger(n) || n < 0) throw new AttestError("INVALID_INPUT", "a varuint is a non-negative integer");
+  let bytes = 1;
+  for (let v = n; v >= 128; v = Math.floor(v / 128)) bytes += 1;
+  return bytes;
+}
+const varbytesLength = (n: number): number => varuintLength(n) + n;
+
+/** How many bytes an attestation's payload is, without writing it. */
+function payloadLength(a: OtsAttestation): number {
+  switch (a.kind) {
+    case "pending": return varbytesLength(enc.encode(a.uri).length);
+    case "bitcoin":
+    case "litecoin": return varuintLength(a.height);
+    case "ethereum":
+    case "unknown": return a.payload.length;
+  }
+}
+
+/** Counts a proof as it would be written, and as the reader would count it: by its operations, never by its messages. */
+function measure(t: OtsTimestamp, length: number, meter: Meter, depth = 0): void {
+  meter.nest(depth);
+  meter.bytes(Math.max(0, t.attestations.length + t.ops.length - 1));
+  for (const a of t.attestations) {
+    meter.mark();
+    meter.bytes(9 + varbytesLength(payloadLength(a)));
+  }
+  for (const { op, next } of t.ops) {
+    const after = meter.op(op, length);
+    meter.bytes(op.op === "append" || op.op === "prepend" ? 1 + varbytesLength(op.arg.length) : 1);
+    measure(next, after, meter, depth + 1);
+  }
+}
+
+/** Throws for a file past the limits above, as the reader would count it once it is written. */
+function measureFile(file: OtsFile): void {
+  const meter = new Meter(PROOF, "INVALID_INPUT");
+  meter.bytes(OTS_MAGIC.length + 2 + file.digest.length);
+  measure(file.timestamp, file.digest.length, meter);
 }
 
 /* ── bytes in, bytes out ───────────────────────────────────────────────── */
@@ -116,7 +253,11 @@ class Writer {
 
 class Reader {
   private pos = 0;
-  constructor(private readonly buf: Uint8Array) {}
+  private readonly buf: Uint8Array;
+  /** Read from a plain Uint8Array over the same bytes: a Buffer's slices are views, and what is read here is a copy. */
+  constructor(bytes: Uint8Array) {
+    this.buf = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
   get offset(): number {
     return this.pos;
   }
@@ -284,8 +425,10 @@ export async function applyOtsOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array
     case "sha1": return new Uint8Array(await crypto.subtle.digest("SHA-1", msg as unknown as BufferSource));
     case "ripemd160": return ripemd160(msg);
     case "keccak256": return null;
-    case "reverse": return msg.slice().reverse();
-    case "hexlify": return enc.encode(bytesToHex(msg));
+    case "reverse": return Uint8Array.from(msg).reverse();
+    case "hexlify":
+      if (2 * msg.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", "a message grew past the format's limit");
+      return enc.encode(bytesToHex(msg));
     case "append": return concat(msg, op.arg);
     case "prepend": return concat(op.arg, msg);
   }
@@ -299,18 +442,20 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
-async function readTimestamp(r: Reader, msg: Uint8Array, depth: number): Promise<OtsTimestamp> {
-  if (depth > MAX_DEPTH) throw new AttestError("MALFORMED_PAYLOAD", "the proof is nested too deep");
+async function readTimestamp(r: Reader, msg: Uint8Array, meter: Meter, depth: number): Promise<OtsTimestamp> {
+  meter.nest(depth);
   const t: OtsTimestamp = { msg, attestations: [], ops: [] };
   const tagOrAttestation = async (tag: number): Promise<void> => {
     if (tag === 0x00) {
+      meter.mark();
       t.attestations.push(readAttestation(r));
       return;
     }
     const op = opFromTag(tag, r);
+    meter.op(op, msg.length);
     // An unimplemented operation still has to be read past: its branch is kept with a sentinel message.
     const result = (await applyOtsOp(op, msg)) ?? new Uint8Array(0);
-    t.ops.push({ op, next: await readTimestamp(r, result, depth + 1) });
+    t.ops.push({ op, next: await readTimestamp(r, result, meter, depth + 1) });
   };
   let tag = r.byte();
   while (tag === 0xff) {
@@ -321,8 +466,9 @@ async function readTimestamp(r: Reader, msg: Uint8Array, depth: number): Promise
   return t;
 }
 
-/** Write a detached proof in the standard format. */
+/** Write a detached proof in the standard format. Throws for one past the limits: the reader would not read it back. */
 export function serializeOts(file: OtsFile): Uint8Array {
+  measureFile(file);
   const w = new Writer();
   w.bytes(OTS_MAGIC);
   w.varuint(OTS_MAJOR_VERSION);
@@ -332,40 +478,145 @@ export function serializeOts(file: OtsFile): Uint8Array {
   return w.out();
 }
 
-/** Read a detached proof. Throws `AttestError` for anything that is not one. */
-export async function parseOts(bytes: Uint8Array): Promise<OtsFile> {
-  const r = new Reader(bytes);
+/** What a detached proof is over: its first bytes, read without computing anything. */
+function readHead(r: Reader): Pick<OtsFile, "hashOp" | "digest"> {
   if (compareBytes(r.bytes(OTS_MAGIC.length), OTS_MAGIC) !== 0) throw new AttestError("MALFORMED_PAYLOAD", "not an OpenTimestamps proof (bad magic)");
   const version = r.varuint();
   if (version !== OTS_MAJOR_VERSION) throw new AttestError("MALFORMED_PAYLOAD", `OpenTimestamps major version ${version} is not read here`);
   const tag = r.byte();
   const hashOp = tag === TAG_SHA256 ? "sha256" : tag === TAG_SHA1 ? "sha1" : tag === TAG_RIPEMD160 ? "ripemd160" : tag === TAG_KECCAK256 ? "keccak256" : null;
   if (hashOp === null) throw new AttestError("MALFORMED_PAYLOAD", "the file hash operation is not a hash");
-  const digest = r.bytes(hashOp === "sha256" || hashOp === "keccak256" ? 32 : 20);
-  const timestamp = await readTimestamp(r, digest, 0);
+  return { hashOp, digest: r.bytes(hashOp === "sha256" || hashOp === "keccak256" ? 32 : 20) };
+}
+
+/** Read a detached proof. Throws `AttestError` for anything that is not one, or is past the limits. */
+export async function parseOts(bytes: Uint8Array): Promise<OtsFile> {
+  const meter = new Meter(PROOF, "MALFORMED_PAYLOAD");
+  meter.bytes(bytes.length);
+  const r = new Reader(bytes);
+  const { hashOp, digest } = readHead(r);
+  const timestamp = await readTimestamp(r, digest, meter, 0);
   if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", "trailing bytes after the proof");
   return { hashOp, digest, timestamp };
 }
 
-/** Read a bare timestamp (what a calendar answers), starting from `msg`. */
+/**
+ * Read a bare timestamp (what a calendar answers), starting from `msg`. Throws as `parseOts` does, and for what the
+ * reference client would not read: an answer is kept in a proof that others check with their own tools.
+ */
 export async function parseOtsTimestamp(bytes: Uint8Array, msg: Uint8Array): Promise<OtsTimestamp> {
+  return readBare(bytes, msg, PROOF);
+}
+
+async function readBare(bytes: Uint8Array, msg: Uint8Array, limits: OtsLimits): Promise<OtsTimestamp> {
+  const meter = new Meter(limits, "MALFORMED_PAYLOAD");
+  meter.bytes(bytes.length);
   const r = new Reader(bytes);
-  const t = await readTimestamp(r, msg, 0);
+  const t = await readTimestamp(r, msg, meter, 0);
   if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", "trailing bytes after the timestamp");
+  assertStandard(t, msg.length);
   return t;
 }
 
-/** Merge `other` into `into` (the same message): attestations united, operations shared. */
+/** The block an attestation names, of whichever chain: past any there can be when it is no number, and null when it names none. */
+function heightOf(a: OtsAttestation): number | null {
+  if (a.kind === "bitcoin" || a.kind === "litecoin") return a.height;
+  if (a.kind !== "ethereum") return null;
+  try {
+    const r = new Reader(a.payload);
+    const height = r.varuint();
+    return r.eof() ? height : Number.POSITIVE_INFINITY;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Throws for what this file reads and the reference client does not. It refuses a whole proof for one such part, so one
+ * calendar's answer would take every other calendar's with it, for everybody who checks with the standard's own tool.
+ */
+function assertStandard(t: OtsTimestamp, length: number): void {
+  const refuse = (why: string): never => {
+    throw new AttestError("MALFORMED_PAYLOAD", `the reference client would not read this: ${why}`);
+  };
+  for (const a of t.attestations) if ((heightOf(a) ?? 0) > MAX_HEIGHT) refuse("an attestation names no block there can be");
+  const seen = new Set<string>();
+  for (const { op, next } of t.ops) {
+    const key = opKey(op);
+    if (seen.has(key)) refuse("an operation is repeated");
+    seen.add(key);
+    if ((op.op === "append" || op.op === "prepend") && op.arg.length === 0) refuse("an argument is empty");
+    const after = op.op === "keccak256" ? 32 : lengthAfter(op, length);
+    if (after > MAX_MSG_LENGTH) refuse("a message grew past the format's limit");
+    assertStandard(next, after);
+  }
+}
+
+/* ── merging ───────────────────────────────────────────────────────────── */
+
+const attestationKey = (a: OtsAttestation): string => `${attestationTag(a)} ${bytesToHex(attestationPayload(a))}`;
+const opKey = (op: OtsOp): string => `${opTag(op)} ${bytesToHex(opArg(op))}`;
+
+/** What a node holds, to be looked up: its attestations, and where each of its operations leads. */
+interface NodeIndex {
+  readonly attestations: Set<string>;
+  readonly ops: Map<string, OtsTimestamp>;
+}
+function indexOf(t: OtsTimestamp): NodeIndex {
+  const ops = new Map<string, OtsTimestamp>();
+  for (const { op, next } of t.ops) {
+    const key = opKey(op);
+    if (!ops.has(key)) ops.set(key, next);
+  }
+  return { attestations: new Set(t.attestations.map(attestationKey)), ops };
+}
+
+/**
+ * Unite `other` into `into`, whole or not at all: when the messages differ anywhere, or `fits` throws once it is done,
+ * everything added is taken off again. Each thing is looked up, never compared with every other.
+ */
+function graft(into: OtsTimestamp, other: OtsTimestamp, fits: () => void): void {
+  const added: { pop(): unknown }[] = [];
+  const indexes = new Map<OtsTimestamp, NodeIndex>();
+  const unite = (mine: OtsTimestamp, theirs: OtsTimestamp): void => {
+    if (compareBytes(mine.msg, theirs.msg) !== 0) throw new AttestError("INVALID_INPUT", "timestamps over different messages cannot be merged");
+    let index = indexes.get(mine);
+    if (index === undefined) indexes.set(mine, (index = indexOf(mine)));
+    for (const a of theirs.attestations) {
+      const key = attestationKey(a);
+      if (index.attestations.has(key)) continue;
+      index.attestations.add(key);
+      mine.attestations.push(a);
+      added.push(mine.attestations);
+    }
+    for (const { op, next } of theirs.ops) {
+      const key = opKey(op);
+      const at = index.ops.get(key);
+      if (at !== undefined) {
+        unite(at, next);
+        continue;
+      }
+      index.ops.set(key, next);
+      mine.ops.push({ op, next });
+      added.push(mine.ops);
+    }
+  };
+  try {
+    unite(into, other);
+    fits();
+  } catch (e) {
+    for (const list of added.reverse()) list.pop();
+    throw e;
+  }
+}
+
+/**
+ * Merge `other` into `into` (the same message): attestations united, operations shared. Throws, and leaves both as they
+ * were, when the two are over different messages or the result would be past what one proof may hold.
+ */
 export function mergeOtsTimestamps(into: OtsTimestamp, other: OtsTimestamp): void {
-  if (compareBytes(into.msg, other.msg) !== 0) throw new AttestError("INVALID_INPUT", "timestamps over different messages cannot be merged");
-  for (const a of other.attestations) {
-    if (!into.attestations.some((b) => compareAttestations(a, b) === 0)) into.attestations.push(a);
-  }
-  for (const { op, next } of other.ops) {
-    const mine = into.ops.find((o) => compareOps(o.op, op) === 0);
-    if (mine === undefined) into.ops.push({ op, next });
-    else mergeOtsTimestamps(mine.next, next);
-  }
+  measure(other, other.msg.length, new Meter(PROOF, "INVALID_INPUT"));
+  graft(into, other, () => measure(into, into.msg.length, new Meter(PROOF, "INVALID_INPUT")));
 }
 
 /* ── walking a proof ───────────────────────────────────────────────────── */
@@ -445,12 +696,14 @@ export async function verifyOpenTimestamps(bytes: Uint8Array, digestHex: string,
   });
   let file: OtsFile;
   try {
+    // A proof over something else is not computed at all.
+    const { hashOp, digest } = readHead(new Reader(bytes));
+    if (hashOp !== "sha256") return verdict("invalid", false, "nobody", "the proof is not over a SHA-256 digest");
+    if (bytesToHex(digest) !== digestHex) return verdict("invalid", false, "nobody", `the proof is over ${bytesToHex(digest).slice(0, 16)}…, not ${digestHex.slice(0, 16)}…`);
     file = await parseOts(bytes);
   } catch (e) {
     return verdict("invalid", false, "nobody", `cannot read the proof: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (file.hashOp !== "sha256") return verdict("invalid", false, "nobody", "the proof is not over a SHA-256 digest");
-  if (bytesToHex(file.digest) !== digestHex) return verdict("invalid", false, "nobody", `the proof is over ${bytesToHex(file.digest).slice(0, 16)}…, not ${digestHex.slice(0, 16)}…`);
 
   const leaves = otsLeaves(file.timestamp);
   const pending: string[] = [];
@@ -532,11 +785,37 @@ export interface StampedOpenTimestamps {
   readonly problems: readonly string[];
 }
 
+const baseOf = (uri: string): string => {
+  let end = uri.length;
+  while (end > 0 && uri[end - 1] === "/") end -= 1;
+  return uri.slice(0, end);
+};
+const wordsOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/**
+ * What of an answer leads to attestations of one kind, by operations this file computes, and nothing else of it. Null when
+ * nothing does. A stamp keeps promises and an upgrade keeps blocks: whatever else an answer holds would be in the way of
+ * somebody who reads the proof, or asks about it.
+ */
+function leadingTo(t: OtsTimestamp, kind: OtsAttestation["kind"]): OtsTimestamp | null {
+  const attestations = t.attestations.filter((a) => a.kind === kind);
+  const ops = t.ops.flatMap(({ op, next }) => {
+    const kept = op.op === "keccak256" ? null : leadingTo(next, kind);
+    return kept === null ? [] : [{ op, next: kept }];
+  });
+  return attestations.length + ops.length === 0 ? null : { msg: t.msg, attestations, ops };
+}
+
 /**
  * Commit a SHA-256 digest to the calendars, as `ots stamp` does: a random nonce
  * appended so the calendars learn nothing about neighbouring digests, SHA-256 of
  * that, and the result submitted to each calendar. At least `minCalendars`
- * must accept. The calendars receive 32 bytes and nothing else (d27).
+ * must accept, each with a promise of a block. The calendars receive 32 bytes
+ * and nothing else (d27). An answer past the limits, one that promises nothing
+ * or too much, or one that names a block a moment after it was asked, is a
+ * problem of that calendar's and spoils no other's. How long a calendar may
+ * take, how much it may send and where it may send you on to is the `fetch`'s
+ * to say.
  */
 export async function stampOpenTimestamps(digestHex: string, opts: StampOpenTimestampsOptions): Promise<StampedOpenTimestamps> {
   if (!/^[0-9a-f]{64}$/.test(digestHex)) throw new AttestError("INVALID_INPUT", "a digest is 64 lowercase hex characters");
@@ -554,27 +833,37 @@ export async function stampOpenTimestamps(digestHex: string, opts: StampOpenTime
   const problems: string[] = [];
   const results = await Promise.all(
     calendars.map(async (cal) => {
-      const base = cal.replace(/\/+$/, "");
+      const base = baseOf(cal);
       try {
         const res = await opts.fetch(`${base}/digest`, { method: "POST", body: commitmentMsg, headers: { Accept: "application/vnd.opentimestamps.v1", "Content-Type": "application/x-www-form-urlencoded" } });
         if (!res.ok) return { base, error: `HTTP ${res.status}` };
-        return { base, stamp: await parseOtsTimestamp(await res.bytes(), commitmentMsg) };
+        const given = await readBare(await res.bytes(), commitmentMsg, ANSWER);
+        // No block can hold what was made up a moment ago, and a proof that names one reads as if it were finished.
+        if (otsLeaves(given).some((l) => l.attestation.kind === "bitcoin")) return { base, error: "it named a block a moment after it was asked" };
+        const stamp = leadingTo(given, "pending");
+        if (stamp === null) return { base, error: "it promised nothing" };
+        if (otsLeaves(stamp).length > MAX_PROMISES) return { base, error: `it made more than ${MAX_PROMISES} promises` };
+        return { base, stamp };
       } catch (e) {
-        return { base, error: e instanceof Error ? e.message : String(e) };
+        return { base, error: wordsOf(e) };
       }
     }),
   );
+  const file: OtsFile = { hashOp: "sha256", digest, timestamp: root };
   for (const r of results) {
-    if ("stamp" in r && r.stamp !== undefined) {
-      mergeOtsTimestamps(commitment, r.stamp);
-      accepted.push(r.base);
-    } else {
+    if (!("stamp" in r) || r.stamp === undefined) {
       problems.push(`${r.base}: ${"error" in r ? r.error : "no answer"}`);
+      continue;
+    }
+    try {
+      graft(commitment, r.stamp, () => measureFile(file));
+      accepted.push(r.base);
+    } catch (e) {
+      problems.push(`${r.base}: ${wordsOf(e)}`);
     }
   }
   const min = opts.minCalendars ?? DEFAULT_MIN_OTS_CALENDARS;
   if (accepted.length < min) throw new AttestError("IO_ERROR", `only ${accepted.length} calendar(s) accepted the digest, need ${min}: ${problems.join("; ")}`);
-  const file: OtsFile = { hashOp: "sha256", digest, timestamp: root };
   return { ots: serializeOts(file), file, accepted, problems };
 }
 
@@ -584,39 +873,88 @@ export interface UpgradedOpenTimestamps {
   readonly notes: readonly string[];
 }
 
-/** Ask the calendars a pending proof names for their Bitcoin attestation; keep the proof as it was when none has one yet. */
+/** A calendar's promise of a block, where it is in the proof. */
+interface Promised {
+  readonly at: OtsTimestamp;
+  readonly base: string;
+  /** An operation on the way that this file could not compute: the message is then not known. */
+  readonly unsupportedOp: OtsOp["op"] | null;
+  /** Whether the place leads to a block already. */
+  readonly answered: boolean;
+}
+
+function promisesOf(t: OtsTimestamp, unsupported: OtsOp["op"] | null = null): Promised[] {
+  const marks = t.attestations.filter((a) => a.kind === "pending");
+  const answered = marks.length > 0 && otsLeaves(t).some((l) => l.attestation.kind === "bitcoin");
+  const here = marks.map((a) => ({ at: t, base: baseOf(a.uri), unsupportedOp: unsupported, answered }));
+  return [...here, ...t.ops.flatMap(({ op, next }) => promisesOf(next, unsupported ?? (op.op === "keccak256" ? "keccak256" : null)))];
+}
+
+/**
+ * Put a calendar's block into the proof, whole or not at all. Nothing in a proof says whose a block is, so that a calendar
+ * has answered is known only by what it no longer promises: when the place led to a block before, the promise is taken off.
+ * So a first answer that does not stand can be put right once, and a calendar that answers differently each time cannot go
+ * on. Nobody else's promise is touched, whatever the answer holds.
+ */
+function settle({ at, base, answered }: Promised, block: OtsTimestamp, fits: () => void): void {
+  const before = [...at.attestations];
+  if (answered) at.attestations.splice(0, before.length, ...before.filter((a) => a.kind !== "pending" || baseOf(a.uri) !== base));
+  try {
+    graft(at, block, fits);
+  } catch (e) {
+    at.attestations.splice(0, at.attestations.length, ...before);
+    throw e;
+  }
+}
+
+/**
+ * Ask the calendars a pending proof names for their Bitcoin attestation; keep the proof as it was when none has one yet.
+ * What is asked is fixed before anything is: the promises the proof came with, each question once, and nothing an answer
+ * brought. Of an answer, what leads to a block is kept, one answer of each calendar's a time. An answer past the limits, or
+ * one that would put the proof past them, is named in `notes` and changes nothing.
+ */
 export async function upgradeOpenTimestamps(bytes: Uint8Array, opts: { readonly fetch: FetchBytes; readonly knownCalendars?: readonly string[] }): Promise<UpgradedOpenTimestamps> {
   const file = await parseOts(bytes);
   const known = opts.knownCalendars ?? KNOWN_OTS_CALENDARS;
   const notes: string[] = [];
-  let changed = false;
-  const walk = async (t: OtsTimestamp): Promise<void> => {
-    for (const a of [...t.attestations]) {
-      if (a.kind !== "pending") continue;
-      const base = a.uri.replace(/\/+$/, "");
-      if (!known.includes(base)) {
-        notes.push(`skipped ${base} (not a known calendar)`);
+  const asked = new Set<string>();
+  const kept = new Set<string>();
+  for (const promise of promisesOf(file.timestamp)) {
+    const { at, base, unsupportedOp } = promise;
+    if (kept.has(base)) continue;
+    if (!known.includes(base)) {
+      notes.push(`skipped ${base} (not a known calendar)`);
+      continue;
+    }
+    const name = base.replace(/^https?:\/\//, "");
+    if (unsupportedOp !== null) {
+      notes.push(`${name}: not asked (the proof uses ${unsupportedOp}, so what it was given is not known here)`);
+      continue;
+    }
+    if (at.msg.length > MAX_ASKED) {
+      notes.push(`${name}: not asked (${at.msg.length} bytes are not a calendar's commitment)`);
+      continue;
+    }
+    const url = `${base}/timestamp/${bytesToHex(at.msg)}`;
+    if (asked.has(url)) continue;
+    asked.add(url);
+    try {
+      const res = await opts.fetch(url, { method: "GET", headers: { Accept: "application/vnd.opentimestamps.v1" } });
+      if (!res.ok) {
+        notes.push(`${name}: HTTP ${res.status}`);
         continue;
       }
-      try {
-        const res = await opts.fetch(`${base}/timestamp/${bytesToHex(t.msg)}`, { method: "GET", headers: { Accept: "application/vnd.opentimestamps.v1" } });
-        if (!res.ok) {
-          notes.push(`${base.replace(/^https?:\/\//, "")}: HTTP ${res.status}`);
-          continue;
-        }
-        const got = await parseOtsTimestamp(await res.bytes(), t.msg);
-        if (otsLeaves(got).some((l) => l.attestation.kind === "bitcoin")) {
-          mergeOtsTimestamps(t, got);
-          changed = true;
-        } else {
-          notes.push(`${base.replace(/^https?:\/\//, "")}: not in a block yet`);
-        }
-      } catch (e) {
-        notes.push(`${base.replace(/^https?:\/\//, "")}: ${e instanceof Error ? e.message : String(e)}`);
+      const block = leadingTo(await readBare(await res.bytes(), at.msg, ANSWER), "bitcoin");
+      if (block === null) {
+        notes.push(`${name}: not in a block yet`);
+        continue;
       }
+      settle(promise, block, () => measureFile(file));
+      kept.add(base);
+    } catch (e) {
+      notes.push(`${name}: ${wordsOf(e)}`);
     }
-    for (const { next } of t.ops) await walk(next);
-  };
-  await walk(file.timestamp);
+  }
+  const changed = kept.size > 0;
   return { ots: changed ? serializeOts(file) : bytes, changed, notes };
 }

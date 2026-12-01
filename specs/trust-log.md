@@ -141,9 +141,28 @@ Two public witnesses, which fail differently, as A-List's governance anchors alr
 
 **OpenTimestamps** (d5). `kash log witness` appends a 16-byte random nonce to the hash, hashes that, and submits the result to the public calendars. At least two of them must accept, so a calendar learns nothing about neighbouring hashes. A proof is `pending` until a calendar's commitment reaches a Bitcoin block. `kash log upgrade` then fetches the attestation. attest reads and writes the `.ots` format byte for byte and recomputes every operation, RIPEMD-160 included, offline. **A proof is final only where the checker holds the block's 80-byte header**: its proof of work (at least 64 bits claimed) and its merkle root are checked, and `--header` hands one in. Without it, the proof names its block and stays `unchecked`.
 
+**What a proof may ask of a checker** (OS-3h). Whoever hands a proof over chose its bytes: a calendar, a mirror, the maker of a record. attest refuses what is past these limits before it computes it, and a proof past them is `invalid`, as one that does not parse is.
+
+| | A whole proof | What a calendar answers | The largest real one |
+|---|---|---|---|
+| Bytes | 262,144 | 10,000, as the reference client allows | 5,265 · 1,106 |
+| Operations | 8,192 | 256 | 337 · 74 |
+| Attestations | 128 | 4 | 8 · 1 |
+| Nesting, in operations from the digest | 255, as the reference client reads | 255, in the proof it is kept in | 93 · 93 |
+| A message, in bytes | 4,096, the format's own limit | 4,096 | 226 · 125 |
+| Bytes computed over, all operations together | 2,097,152 | 65,536 | 15,608 · 3,458 |
+
+A 64-byte block through RIPEMD-160 counts as 4,096 bytes computed over, and a byte through hexlify as 16: both are plain JavaScript in attest. The last column is the decision log's own proofs and the 88 calendars' answers in them, measured on 2026-11-30. A proof stamped by attest has room, in all but depth, for the four default calendars each to answer the most an answer may hold, and for each of their promises to be answered as fully, as often as it can be: what one adds takes no other's place. One stamped elsewhere may hold too much before it is read. A proof over another digest than the one asked about is said to be so, and none of it is computed.
+
+- **A calendar's answer is taken only when the reference client would read it.** That client refuses a whole proof file for one part it cannot read, so one calendar's answer would cost every other calendar's. Refused: an operation repeated at one place, an empty argument, a block past 2³² − 1 (an Ethereum attestation must be such a number and nothing more), and a message past 4,096 bytes, where keccak256 gives 32. A proof file that already holds one is read as it was.
+- **A stamp** keeps of each answer what leads to a promise, and nothing else. It names the answers it does not take: past the limits, with no promise or more than two, or naming a block a moment after the calendar was asked. At least two must be taken.
+- **An upgrade** asks about the promises the proof had when it was given, each question once, and never about more than 128 bytes or a message it could not compute. Of an answer it keeps what leads to a Bitcoin block, and of each calendar one answer a call. **A promise is answered twice at most.** The first answer is put beside it, as the reference client does. Once its place leads to a block, the next answer takes the promise off: a first answer that does not stand can be put right once, and a calendar that answers differently each time cannot go on. Nothing in a proof says whose a block is, so only a promise that is gone says that its calendar has answered, and nobody else's is touched, whatever the answer holds. An answer that is not taken is named, and changes nothing.
+- **A merge** looks each thing up, never compares each with each, and is made whole or not at all.
+- **An audit** reads the witnesses of a head once, however many copies of that signed head the files hold.
+
 **RFC 3161.** A `TimeStampReq` over the hash, with a nonce, to an authority. DigiCert's public one is the default URL, as GOV-5 uses it. attest reads the token itself: its status, its imprint (it must stamp this hash, as SHA-256), its time, serial, nonce and the authority's name. **The token's CMS signature and certificate chain are checked by `openssl ts -verify`** against a root the caller names (`--tsa-root`), as of the token's own time, with that root as the only trust anchor. attest prints the root's fingerprint to compare with the authority's published one. Without the check, the token's time is read and never relied on (`unchecked`).
 
-**Going online.** Only `kash log witness` and `kash log upgrade` open a socket, and each says so before its first request. What leaves the machine is a 32-byte hash, a calendar's own commitment, or a `TimeStampReq` over the hash. All checking is offline.
+**Going online.** Only `kash log witness` and `kash log upgrade` open a socket, and each says so before its first request. What leaves the machine is a 32-byte hash, a commitment the proof holds for the calendar asked (at most 128 bytes), or a `TimeStampReq` over the hash. All checking is offline.
 
 ## 9. The writer and the key
 
@@ -196,4 +215,5 @@ attest's `SIGNATURE_PROFILES` (`./signing`) is the one registry of what may sign
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.1** | 2026-12-01 | OS-3h (attest). §8 says what an OpenTimestamps proof may ask of a checker, and what a stamp and an upgrade take from a calendar. No shape, tag or verdict is new. attest `0.3.0-alpha.6`. **Not published.** |
 | **v1** | 2026-11-18 | KS-Q4. The four entries and the guard; the leaf and the salted hash; the checkpoint; the inclusion and consistency proofs; the files and the audit; the time verdict with `CLAIMED_BEFORE_WITNESS` and `CLAIMED_AFTER_WITNESS`; backfilled entries, held only before the log began; OpenTimestamps and RFC 3161 witnesses; `kash log`; the profile registry with ML-DSA-65 reserved. attest `0.3.0-alpha.0`, kash `0.6.0-alpha.0`. **Not published.** |
