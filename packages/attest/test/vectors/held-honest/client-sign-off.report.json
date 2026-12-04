@@ -1,0 +1,56 @@
+{
+  "ok": true,
+  "formatVersion": "kashscript-countersign/1",
+  "requestId": "csr_bfbed6193f0f5bb86fdb6d2d05c7ff7c",
+  "requesterDid": "did:kash:6uutmiDT2y2VqrAsLgyLrN5xH4Lp1nSh1jatSrkTjo4U",
+  "requestSignatureOk": true,
+  "requestDigestSha256": "a308a44930da0e2737152133cbd559eb212bfe9274daf6534883fdaed1fbb2ee",
+  "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+  "subjectDigestSha256": "885e8ced017c63bf3d29526bf82ae3ebec65a5cc6a7a7fa98fa7311d2b343793",
+  "subjectSignatureOk": true,
+  "subjectVerifiedKeyids": [
+    "did:kash:6uutmiDT2y2VqrAsLgyLrN5xH4Lp1nSh1jatSrkTjo4U",
+    "did:kash:DnaecPkYvWds8hXtYDJqAW3QnxmGJD1tRQsHt3U8xJuUf6YN",
+    "did:kash:DnaeviaeGnDLWu9SwSXDFaudGB3HsAo4HHKBHYrVWeEk5Ppm"
+  ],
+  "independentSignatureCount": 3,
+  "twoSignatureProof": true,
+  "requesterSignedSubject": true,
+  "acceptances": [
+    {
+      "countersignerDid": "did:kash:DnaeviaeGnDLWu9SwSXDFaudGB3HsAo4HHKBHYrVWeEk5Ppm",
+      "signedAtUnix": 1794495562,
+      "keyCustody": "subject-generated",
+      "subjectHeldKey": true,
+      "independent": true,
+      "acceptanceSignatureOk": true,
+      "bindingOk": true,
+      "inWindow": true,
+      "countersignedSubject": true,
+      "ok": true,
+      "reason": null
+    },
+    {
+      "countersignerDid": "did:kash:DnaecPkYvWds8hXtYDJqAW3QnxmGJD1tRQsHt3U8xJuUf6YN",
+      "signedAtUnix": 1794495562,
+      "keyCustody": "subject-generated",
+      "subjectHeldKey": true,
+      "independent": true,
+      "acceptanceSignatureOk": true,
+      "bindingOk": true,
+      "inWindow": true,
+      "countersignedSubject": true,
+      "ok": true,
+      "reason": null
+    }
+  ],
+  "withdrawalPresented": false,
+  "withdrawalSignatureOk": null,
+  "withdrawnBeforeSigning": false,
+  "keyClaims": [],
+  "notes": [
+    "no withdrawal presented — which is not evidence that none exists (offline check, by design)",
+    "signing times are the signers' own claims; witness with rekor-cli / ots to harden them"
+  ],
+  "reason": null
+}

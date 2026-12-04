@@ -110,6 +110,25 @@ on its doer's record does not. **Every input returns a report** — `MALFORMED_B
 be read, a junk sibling signature or a subject that is not JSON included — and nothing is thrown
 (A7-04).
 
+**Only keys somebody is shown to hold are counted (KS-H1, 2026-12-04).** A P-256 (ECDSA) signature
+does not by itself show which key made it. So a key whose signature over the subject verifies is
+counted as a signer only when somebody is shown to hold it: an Ed25519 key, whose signature covers its
+key · the requester, when the request's own signature verifies under it · a countersigner, when its
+acceptance's own signature verifies under it · a key the record's own bytes name (the base58 body of
+its `did:kash`, which a `did:key` spelling of the same P-256 key carries too). The distinct keys, the count,
+the two-signature proof, `requesterSignedSubject` and each acceptance's `countersignedSubject` all
+read that set. When two or more keys' signatures verify and fewer than two of them are shown to be
+held, the bundle fails as **`KEY_NOT_SHOWN_HELD`**, and a note names each key left out; one key alone
+is counted as it is. A record whose P-256 signers it names, or who asked or accepted in their own
+names, reports exactly what it reported before (`packages/attest/test/vectors/held-honest`). A profile
+that refuses any signer beyond its parties still sees every key whose signature verifies, counted or
+not: the cohort profile's `UNEXPECTED_SIGNER` holds. `verifyEnvelope` says which signatures verify,
+not who holds their keys; count signers with `verifyCountersignBundle`. **So `subjectVerifiedKeyids`
+lists the keys counted, not every key that signed:** a reader that refuses a record with any signer
+beyond those it expects reads the subject envelope's own signatures with `verifyEnvelope`, as the
+cohort profile does, and never takes the report's list for all of them. A reader that has a sentence
+for every reason needs one for `KEY_NOT_SHOWN_HELD`.
+
 **Presenting it at a door (KS-Q11, 2026-11-08):** a door's rule may name the bundle's holder as its countersigner — the one key whose acceptance here verifies, less the requester — so the party who accepted, not the one who asked, signs the presentation's binding. [rule.md](rule.md) §2.1 holds the rule; `@kashscript/predicate`'s `artifactHolderOf` reads it.
 
 **Approval links have a ceiling, and every signer takes a key service (KS-Q4, 2026-11-18):** a request whose window from `issuedAtUnix` to `expiresAtUnix` exceeds 90 days fails as `REQUEST_WINDOW_TOO_LONG`. `COUNTERSIGN_MAX_TTL_SECONDS` now lives in attest and identity-server's ceremony imports it, so the maker and the checker cannot drift (d84 P6: short-lived approval links). identity-server's `createCountersignRequest`, `acceptCountersignRequest`, `withdrawCountersignRequest` and `claimCountersignKey` take a key held elsewhere — a key service's `sign(bytes)` — beside a seed. The answer is checked under the public key before anything is made, and the bytes equal the seed path's (Indorania ADR-0003's first finding). A withdrawal's window is read with the status verdict ([holder-contract.md](holder-contract.md) §4), and an anchored withdrawal list gives it a witnessed time ([trust-log.md](trust-log.md)).
@@ -214,6 +233,7 @@ of the key it resolves to, so a consumer's own string comparisons compare keys.
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.5** | 2026-12-04 | **KS-H1.** Only keys somebody is shown to hold are counted (*Verifying*): an Ed25519 key; the requester, or a countersigner, whose own request or acceptance verifies under it; a key the record names. Two or more keys over the bytes with fewer than two shown to be held fail as `KEY_NOT_SHOWN_HELD`, with a note naming the keys left out. No format, field, entry point or frozen sample changes, and every honest bundle reports as it did. `subjectVerifiedKeyids` now lists the keys counted: a reader that refuses extra signers reads the envelope itself, and a reader with a sentence for every reason needs one for the new reason. `attest@0.3.0-alpha.7`, **not published.** |
 | **v1.4** | 2026-11-23 | **RW-15.** A countersigned record has a per-verifier copy under the attestation's `vct` (`copyClaimsOfCountersigned`), its subject digest the salted reference, never issued by the counterparty; `attest verify --artifact`. The bundle and its verifier are unchanged. `attest@0.3.0-alpha.2`, **not published.** |
 | **v1.3** | 2026-11-18 | **KS-Q4 (d84 P6).** A request window longer than 90 days fails as `REQUEST_WINDOW_TOO_LONG`, with the ceiling in attest and imported by the ceremony; the ceremony's four signing calls take a key service's `sign(bytes)` beside a seed, with identical bytes. `attest@0.3.0-alpha.0`, `identity-server@0.3.0-alpha.0`, **not published.** |
 | **v1.2** | 2026-11-12 | **AU-3 (AUDIT-2026-11-11, A7-02, A7-04, A7-05).** Signers are counted and reported by the key a keyid resolves to, never by its spelling (`canonicalSignerOf`); each acceptance reports `independent`, and a bundle whose only verifying acceptance is the requester's own fails as `COUNTERSIGNER_IS_REQUESTER`; `requesterSignedSubject` is a fact, not a rule; custody is read exactly, `unknown` when unstated; the verifier returns a report for every input and throws nothing. Vectors: `test/vectors/au3`. `attest@0.2.0-alpha.9`. |

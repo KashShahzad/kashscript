@@ -12,9 +12,11 @@ import { bytesToHex } from "@noble/hashes/utils";
 import { compileManifest, type ManifestDraft } from "../src/manifest";
 import { MIN_LOCKOUT_SECONDS, type PartyRef, type ShareLeg } from "../src/types";
 
+/** keccak-256 of a did, as `PartyRef.didCommitment` is. */
+const commitmentOf = (did: string): `0x${string}` => `0x${bytesToHex(keccak_256(new TextEncoder().encode(did)))}`;
 const mkParty = async (): Promise<PartyRef> => {
   const did = deriveDid((await generateKeyPair()).publicKey);
-  return { did, didCommitment: ("0x" + "cc".repeat(32)) as `0x${string}`, kid: `${did}#sig-1` };
+  return { did, didCommitment: commitmentOf(did), kid: `${did}#sig-1` };
 };
 
 const [buyer, seller, attestor, attestor2] = [await mkParty(), await mkParty(), await mkParty(), await mkParty()];
@@ -110,6 +112,37 @@ test("rejects a sub-majority quorum and a class-count mismatch", async () => {
   const two = { ...DRAFT, parties: { buyer, seller, attestors: [attestor, attestor2] }, validation: { ...DRAFT.validation, priorityClasses: [1, 1] as [1, 1] } };
   await expect(code(two)).rejects.toMatchObject({ code: "SUB_MAJORITY_QUORUM" }); // 1-of-2
   await expect(code({ ...DRAFT, validation: { ...DRAFT.validation, priorityClasses: [1, 1] } })).rejects.toMatchObject({ code: "INVALID_MANIFEST" });
+});
+
+test("two keys attest as two, and a party may also attest or witness: those are other roles (KS-H1)", async () => {
+  // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key counted twice.
+  const of2 = (attestors: PartyRef[]): ManifestDraft => ({
+    ...DRAFT,
+    parties: { buyer, seller, attestors },
+    validation: { classThresholds: { 1: 2, 2: 0, 3: 0 }, priorityClasses: attestors.map(() => 1 as const), threshold: 2 },
+  });
+  await expect(compileManifest(of2([attestor, attestor2]))).resolves.toBeDefined();
+  await expect(compileManifest({ ...of2([seller, buyer]), witnesses: { set: [seller], threshold: 1 } })).resolves.toBeDefined();
+
+  // A commitment in upper-case hex, and a kid that is its did itself.
+  const upper = { ...attestor2, didCommitment: `0x${attestor2.didCommitment.slice(2).toUpperCase()}` as `0x${string}` };
+  await expect(compileManifest(of2([attestor, upper]))).resolves.toBeDefined();
+  await expect(compileManifest(of2([attestor, { ...attestor2, kid: attestor2.did as PartyRef["kid"] }]))).resolves.toBeDefined();
+  // Organisations on their own domains (d97(h)): two domains, a path, a port.
+  const web = (did: string): PartyRef => ({ did, didCommitment: commitmentOf(did), kid: `${did}#key-1` } as unknown as PartyRef);
+  await expect(compileManifest(of2([web("did:web:agency.example"), web("did:web:client.example")]))).resolves.toBeDefined();
+  await expect(compileManifest(of2([web("did:web:agency.example:team:a"), web("did:web:agency.example:team:b")]))).resolves.toBeDefined();
+  await expect(compileManifest(of2([web("did:web:agency.example%3A8443"), attestor]))).resolves.toBeDefined();
+  // A commitment is 32 bytes of hex after "0x", as a completion receipt's is.
+  await expect(code(of2([attestor, { ...attestor2, didCommitment: `0X${attestor2.didCommitment.slice(2)}` as `0x${string}` }]))).rejects.toMatchObject({ code: "INVALID_MANIFEST" });
+});
+
+test("each class is a quorum of its own, and `threshold` their sum (KS-H1)", async () => {
+  const z = await mkParty();
+  // Two classes: class 1 at two of its two, class 2 at one of its one.
+  await expect(compileManifest({ ...DRAFT, parties: { buyer, seller, attestors: [attestor, attestor2, z] }, validation: { classThresholds: { 1: 2, 2: 1, 3: 0 }, priorityClasses: [1, 1, 2], threshold: 3 } })).resolves.toBeDefined();
+  // Indusland's shape: the host and the traveller, both class 1 at two.
+  await expect(compileManifest({ ...DRAFT, parties: { buyer, seller, attestors: [seller, buyer] }, validation: { classThresholds: { 1: 2, 2: 0, 3: 0 }, priorityClasses: [1, 1], threshold: 2 }, witnesses: { set: [], threshold: 1 } })).resolves.toBeDefined();
 });
 
 test("a subscription with cascade-on-N-failures needs a positive N", async () => {

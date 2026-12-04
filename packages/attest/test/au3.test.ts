@@ -12,14 +12,14 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { deriveDid, generateKeyPair, signEvent } from "@kashscript/identity-core";
+import { decompressP256PublicKey, deriveDid, generateKeyPair, generateP256KeyPair, signEvent } from "@kashscript/identity-core";
 import { AttestError } from "../src/errors";
 import { verifyAuditBundle } from "../src/bundle";
 import { pae, signEnvelope, verifyEnvelope, type DsseEnvelope } from "../src/dsse";
 import { base64ToBytes, bytesToBase64, signRaw } from "../src/ed25519";
-import { contentIdOf, makeKeyResolver, recordIdOf, verifyHeldRecord, verifyHolderExport, type HeldRecord, type HolderExport, type HoldingManifest } from "../src/holder";
+import { contentIdOf, keyIdentityOf, makeKeyResolver, recordIdOf, verifyHeldRecord, verifyHolderExport, type HeldRecord, type HolderExport, type HoldingManifest, type KeyResolver } from "../src/holder";
 import { verifyCountersignBundle, type CountersignBundle } from "../src/countersign";
-import { resolveDidKey } from "../src/signing";
+import { resolveDidKey, signBytes } from "../src/signing";
 
 const TYPE = "application/vnd.example.thing+json";
 const FIXTURES = join(import.meta.dir, "fixtures");
@@ -111,6 +111,30 @@ describe("holder — a DSSE record signed twice by one key under two spellings i
     const report = await verifyHeldRecord({ manifest: probe(), artifact: { kind: "dsse", value: twice } }, heldCtx);
     expect(report.signatureOk).toBe(true);
     expect(report.notes.join(" ")).not.toContain("two signatures");
+  });
+
+  it("two held keys under keyids of their own are two signers, each keyid asked for once (KS-H1)", async () => {
+    const [x, y] = await Promise.all([generateKeyPair(), generateKeyPair()]);
+    const a = "did:web:a.example#k";
+    const b = "did:web:b.example#k";
+    const env = await signEnvelope({ a: 1 }, TYPE, { keyid: a, privateKey: x.privateKey, publicKey: x.publicKey }, { canonical: true });
+    const sig = await signBytes({ privateKey: y.privateKey, publicKey: y.publicKey }, pae(env.payloadType, base64ToBytes(env.payload)), "der");
+    const both: DsseEnvelope = { ...env, signatures: [...env.signatures, { keyid: b, sig: bytesToBase64(sig) }] };
+    const held = makeKeyResolver(new Map(), new Map([[a, x.publicKey], [b, y.publicKey]]));
+    const asked = new Map<string, number>();
+    const counting: KeyResolver = (kid) => {
+      asked.set(kid, (asked.get(kid) ?? 0) + 1);
+      return held(kid);
+    };
+    const report = await verifyHeldRecord({ manifest: probe(), artifact: { kind: "dsse", value: both } }, { ...heldCtx, resolveKey: counting });
+    expect(report.signatureOk).toBe(true);
+    expect(report.notes.join(" ")).toContain("two signatures");
+    expect(Object.fromEntries(asked)).toEqual({ [a]: 1, [b]: 1 });
+  });
+
+  it("a P-256 key has one name, given compressed or not (KS-H1)", async () => {
+    const p = await generateP256KeyPair();
+    expect(keyIdentityOf({ type: "P-256", publicKey: decompressP256PublicKey(p.publicKey) })).toBe(keyIdentityOf({ type: "P-256", publicKey: p.publicKey }));
   });
 });
 

@@ -42,10 +42,10 @@ describe("the command surface", () => {
 });
 
 describe("the package", () => {
-  it("writes its version once: src/version.ts equals package.json, and is 0.6.0-alpha.2", () => {
+  it("writes its version once: src/version.ts equals package.json, and is 0.6.0-alpha.3", () => {
     expect(VERSION).toBe(pkg.version);
-    expect(pkg.version).toBe("0.6.0-alpha.2");
-    expect(bunSrc(["--version"]).stdout.trim()).toBe("0.6.0-alpha.2");
+    expect(pkg.version).toBe("0.6.0-alpha.3");
+    expect(bunSrc(["--version"]).stdout.trim()).toBe("0.6.0-alpha.3");
   });
 
   it("no longer depends on the packages behind the removed commands, and exports no auth or paywall", () => {

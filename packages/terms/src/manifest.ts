@@ -17,7 +17,7 @@
  * recompute it with any keccak library.
  */
 
-import { canonicalize } from "@kashscript/identity-core";
+import { canonicalize, deriveDidForKey, parseAnyKeyDid } from "@kashscript/identity-core";
 import { keccak_256 } from "@noble/hashes/sha3";
 
 import { fail } from "./errors";
@@ -29,6 +29,7 @@ import {
   isUnixSeconds,
   type BlueprintType,
   type ManifestId,
+  type PartyRef,
   type TermsManifest,
 } from "./types";
 
@@ -137,6 +138,18 @@ function validateManifestStatic(d: ManifestDraft): void {
   }
   // disputeTimeoutAt is checked when a dispute opens (when it opens isn't known yet).
 
+  /* ── One attestor is one signal (KS-H1) ──────────────────── */
+  // The strict-majority guards below count these lists, and a signal is tallied under its attestor's commitment. So
+  // each list names each signer once, however it is written, each entry's kid is a key of its own did, and each
+  // commitment is keccak-256 of its did, as PartyRef says. A party may still attest, and an attestor witness: those
+  // are other roles, not a second count.
+  for (const [name, v] of [["parties", d.parties], ["validation", d.validation], ["witnesses", d.witnesses]] as const) {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) fail("INVALID_MANIFEST", `${name} must be an object.`);
+  }
+  oneSignalEach("parties.attestors", d.parties.attestors);
+  if (d.validation.disputeArbitrators !== undefined) oneSignalEach("validation.disputeArbitrators", d.validation.disputeArbitrators);
+  oneSignalEach("witnesses.set", d.witnesses.set);
+
   /* ── Strict-majority quorum ──────────────────────────────── */
   if (!Number.isInteger(d.validation.threshold) || d.validation.threshold < 1) {
     fail("SUB_MAJORITY_QUORUM", `validation.threshold must be a positive integer.`);
@@ -152,9 +165,16 @@ function validateManifestStatic(d: ManifestDraft): void {
   }
 
   /* ── Class assignment cardinality ───────────────────────── */
+  if (!Array.isArray(d.validation.priorityClasses)) fail("INVALID_MANIFEST", "validation.priorityClasses must be an array.");
   if (d.validation.priorityClasses.length !== n) {
     fail("INVALID_MANIFEST", `validation.priorityClasses (${d.validation.priorityClasses.length}) must match attestors.length (${n}).`);
   }
+
+  /* ── Each class a quorum of its own (KS-H1) ─────────────── */
+  // The state machine resolves when any one class reaches its own threshold, so each class with a threshold is a
+  // quorum by itself: a strict majority of the attestors assigned to it, and never more than all of them. `threshold`
+  // is their sum, as it says, so the strict-majority guard above reads what the classes declare.
+  quorumEachClass(d.validation.classThresholds, d.validation.priorityClasses, d.validation.threshold);
 
   /* ── Witness set sanity ─────────────────────────────────── */
   if (d.witnesses.threshold * 2 <= d.witnesses.set.length) {
@@ -194,6 +214,85 @@ function validateManifestStatic(d: ManifestDraft): void {
       fail("BPS_SUM", `Σ milestone step bps = ${stepBpsSum}, expected ${BPS_TOTAL}.`);
     }
   }
+}
+
+/** W3C DID syntax (DID Core §3.1): `did:`, a lower-case method, `:`, and its method-specific id — no space, query, path or fragment. */
+const DID_SYNTAX = /^did:[a-z0-9]+:(?:(?:[A-Za-z0-9._-]|%[0-9A-Fa-f]{2})*:)*(?:[A-Za-z0-9._-]|%[0-9A-Fa-f]{2})+$/;
+/** Far longer than any signer's DID, and short enough that reading one costs nothing. */
+const MAX_DID_LENGTH = 1024;
+const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
+
+/**
+ * The one name of the signer a listed did is, however it is written, or null when terms cannot name it: a `did:kash`
+ * or a `did:key` is the key it names; a `did:web` is its domain, in lower case, without a trailing dot or the default
+ * port, and its path, each with escaped unreserved characters written out (d97(h)). Any other method, whose spellings
+ * terms cannot know, names none.
+ */
+function signerNameOf(did: unknown): string | null {
+  if (typeof did !== "string" || did.length > MAX_DID_LENGTH || !DID_SYNTAX.test(did)) return null;
+  if (did.startsWith("did:kash:") || did.startsWith("did:key:")) {
+    try {
+      return deriveDidForKey(parseAnyKeyDid(did));
+    } catch {
+      return null;
+    }
+  }
+  if (!did.startsWith("did:web:")) return null;
+  // An escaped unreserved character is that character (RFC 3986 §6.2.2.2); any other escape is kept, in upper case.
+  const unescaped = (s: string): string =>
+    s.replace(/%[0-9A-Fa-f]{2}/g, (e) => {
+      const c = String.fromCharCode(parseInt(e.slice(1), 16));
+      return /[A-Za-z0-9._~-]/.test(c) ? c : e.toUpperCase();
+    });
+  const [domain, ...path] = did.slice("did:web:".length).split(":");
+  const host = unescaped(domain!).replace(/%[0-9A-F]{2}|[A-Z]/g, (m) => (m.length === 1 ? m.toLowerCase() : m)).replace(/\.(?=%3A|$)/, "").replace(/%3A443$/, "");
+  return ["did:web", host, ...path.map(unescaped)].join(":");
+}
+
+/** Each entry is one signer, counted once: its own kid, its own commitment, and a signer no other entry names. */
+function oneSignalEach(label: string, list: readonly PartyRef[]): void {
+  if (!Array.isArray(list)) fail("INVALID_MANIFEST", `${label} must be an array.`);
+  const signers = new Set<string>();
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p === null || typeof p !== "object" || typeof p.did !== "string" || typeof p.kid !== "string" || typeof p.didCommitment !== "string") {
+      fail("INVALID_MANIFEST", `${label}[${i}] must carry a did, a didCommitment and a kid.`);
+    }
+    const signer = signerNameOf(p.did);
+    if (signer === null) fail("INVALID_MANIFEST", `${label}[${i}].did must be a did:kash, a did:key or a did:web, written as a DID (d97(h)).`);
+    // The kid is the did itself, or a key under it: did#fragment.
+    const hash = p.kid.indexOf("#");
+    const kidDid = hash === -1 ? p.kid : p.kid.slice(0, hash);
+    if (signerNameOf(kidDid) !== signer) {
+      fail("INVALID_MANIFEST", `${label}[${i}].kid must be its own did, or a key under it, ${p.did}.`);
+    }
+    if (!BYTES32.test(p.didCommitment) || p.didCommitment.toLowerCase() !== `0x${toHexLower(keccak_256(TEXT_ENCODER.encode(p.did)))}`) {
+      fail("INVALID_MANIFEST", `${label}[${i}].didCommitment must be keccak-256 of its did.`);
+    }
+    // Two entries under one did:web are refused too: a signal is counted under its did's commitment, so they would be
+    // one signer counted as two by the guards, and the second could never be heard.
+    if (signers.has(signer)) fail("INVALID_MANIFEST", `${label} names the signer ${p.did} twice — one signer is one signal, never two.`);
+    signers.add(signer);
+  }
+}
+
+/** Each class with a threshold: a strict majority of its own attestors, never more than all of them; and `threshold` their sum. */
+function quorumEachClass(classThresholds: unknown, priorityClasses: readonly unknown[], threshold: number): void {
+  if (!priorityClasses.every((c) => c === 1 || c === 2 || c === 3)) fail("INVALID_MANIFEST", "validation.priorityClasses holds only 1, 2 or 3.");
+  if (classThresholds === null || typeof classThresholds !== "object") fail("INVALID_MANIFEST", "validation.classThresholds must be an object.");
+  let sum = 0;
+  for (const k of [1, 2, 3] as const) {
+    const t = (classThresholds as Record<number, unknown>)[k];
+    if (typeof t !== "number" || !Number.isInteger(t) || t < 0) fail("INVALID_MANIFEST", `validation.classThresholds[${k}] must be a non-negative integer.`);
+    sum += t;
+    if (t === 0) continue;
+    const n = priorityClasses.filter((c) => c === k).length;
+    if (t > n) fail("INVALID_MANIFEST", `class ${k} needs ${t} confirmations, but ${n} attestor(s) are assigned to it.`);
+    if (t * 2 <= n) {
+      fail("SUB_MAJORITY_QUORUM", `class ${k}'s threshold ${t}-of-${n} is sub-majority; needs ≥ ${Math.floor(n / 2) + 1} — the agreement resolves when any one class reaches its own threshold.`);
+    }
+  }
+  if (sum !== threshold) fail("INVALID_MANIFEST", `validation.threshold (${threshold}) must be the sum of classThresholds (${sum}).`);
 }
 
 function isBlueprintType(s: string): s is BlueprintType {

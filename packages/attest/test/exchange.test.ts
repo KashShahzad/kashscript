@@ -7,7 +7,7 @@
 import { describe, it, expect } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { deriveDid, generateKeyPair, type KashKeyPair } from "@kashscript/identity-core";
+import { deriveDid, deriveDidP256, generateKeyPair, generateP256KeyPair, type KashKeyPair } from "@kashscript/identity-core";
 import { base64ToBytes, bytesToBase64 } from "../src/ed25519";
 import type { DsseEnvelope } from "../src/dsse";
 import {
@@ -356,6 +356,22 @@ describe("session receipt — two parties, both signatures, pending is never pro
     const v = await verifySessionReceipt(r, { nowSec: NOW });
     expect(v.ok).toBe(false);
     expect(v.faults.map((f) => f.fault)).toContain("FOREIGN_SIGNER");
+  });
+
+  it("two parties are two keys, each under its own spelling: both sign every line (KS-H1)", async () => {
+    // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key named as both parties.
+    const est = await generateKeyPair();
+    const per = await generateP256KeyPair();
+    const two = { establishment: deriveDid(est.publicKey), person: `${deriveDidP256(per.publicKey)}#person` };
+    const payload: SessionEventPayload = {
+      spec: SESSION_EVENT_SPEC, sessionId: "ses_two", seq: 0, prevSha256: await sessionGenesisSha256("ses_two"), kind: "open", atUnix: NOW - 60, by: "establishment",
+      body: { profile: "presence+flow", parties: two, consent: { records: [], asks: [] }, place: null },
+    };
+    const open = await cosignSessionEvent(await signSessionEvent(payload, { keyid: two.establishment, ...kjs(est) }), { keyid: two.person, alg: "ES256", ...kjs(per) });
+    const r2 = await verifySessionReceipt({ formatVersion: SESSION_RECEIPT_FORMAT, sessionId: "ses_two", profile: "presence+flow", parties: two, events: [open], anchor: null }, { nowSec: NOW });
+    expect(r2.faults).toEqual([]);
+    expect(r2.events[0]?.bothSigned).toBe(true);
+    expect(r2.events[0]?.signers).toEqual(["establishment", "person"]);
   });
 
   it("a changed line breaks its signatures and the chain; a deleted line breaks the chain", async () => {

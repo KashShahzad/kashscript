@@ -25,7 +25,8 @@ import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "../ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { AttestError } from "../errors";
 import { jwkOf } from "../sd-jwt/jws";
-import { canonicalSignerOf, resolveVerificationKey, type VerifyKey } from "../signing";
+import { askedOnce, namedKey } from "../check-keys";
+import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey, type VerifyKey } from "../signing";
 import type { StatusListEntry } from "../holder/status-list";
 import { checkAttestation, checkMandate } from "./faults";
 import { verifyBatch, type BatchCheck } from "../batch/verify";
@@ -100,7 +101,10 @@ export interface RecordProblem {
 }
 
 export interface RecordCheckOptions {
-  /** Keys by keyid. Default: self-certifying `did:kash` and `did:key` only — a `did:web` signer's key comes from a pinned trust list or a held key, passed here. */
+  /**
+   * Keys by keyid. Default: self-certifying `did:kash` and `did:key` only — a `did:web` signer's key comes from a pinned
+   * trust list or a held key, passed here. One check asks it once for each keyid it answers, and reads each key once.
+   */
   readonly resolveKey?: (keyid: string) => VerifyKey | null;
   /** The mandate the body's `mandate` cites, presented beside the record. */
   readonly mandate?: DsseEnvelope;
@@ -125,6 +129,35 @@ export interface RecordCheck {
 }
 
 const nameOf = (keyid: string): string => canonicalSignerOf(keyid) ?? keyid.split("#")[0]!;
+
+/** One check's keys: by keyid, the key to check a signature with, and its did:kash. */
+interface CheckKeys {
+  readonly key: (keyid: string) => KashPublicKey | null;
+  readonly did: (keyid: string) => string | null;
+}
+
+/** The caller's resolver, asked once for each keyid, each answer kept as the key its did:kash names (KS-H1, `../check-keys`). */
+function keysOnce(resolve: (keyid: string) => VerifyKey | null): CheckKeys {
+  const answer = askedOnce((keyid: string) => {
+    const k = resolve(keyid);
+    return k === null ? null : namedKey(k);
+  });
+  return { key: (keyid) => answer(keyid)?.key ?? null, did: (keyid) => answer(keyid)?.did ?? null };
+}
+
+/**
+ * Everything that answers for one side, each as one name: the party and its delegate as written, and the did:kash of
+ * the key of each signature that verified under one of them — on the record, and the party's own on the mandate it
+ * cites.
+ */
+function sideOf(names: readonly string[], verified: readonly string[], mandateKeyids: readonly string[], keys: CheckKeys): Set<string> {
+  const out = new Set(names);
+  for (const kid of [...verified.filter((k) => names.includes(nameOf(k))), ...mandateKeyids]) {
+    const did = keys.did(kid);
+    if (did !== null) out.add(did); // always: a signature verifies only under a key that has a name
+  }
+  return out;
+}
 
 function readPayload(envelope: DsseEnvelope): { bytes: Uint8Array; json: unknown } | null {
   try {
@@ -157,25 +190,26 @@ async function mandateProblems(
   body: AttestationBody,
   signers: ReadonlySet<string>,
   resolveKey: (keyid: string) => VerifyKey | null,
-): Promise<{ problems: string[]; delegate: string | null }> {
-  if (envelope === undefined) return { problems: ["the cited mandate was not presented"], delegate: null };
+): Promise<{ problems: string[]; delegate: string | null; principalKeyids: readonly string[] }> {
+  if (envelope === undefined) return { problems: ["the cited mandate was not presented"], delegate: null, principalKeyids: [] };
   const problems: string[] = [];
   if (envelope.payloadType !== MANDATE_DST) problems.push(`it is not a ${MANDATE_DST} envelope`);
   const p = readPayload(envelope);
   const m = p === null ? null : checkMandate(p.json);
-  if (p === null || m === null || !m.ok || m.body === null) return { problems: [...problems, `it does not check${m !== null ? `: ${m.faults.map((f) => f.code).join(", ")}` : ""}`], delegate: null };
+  if (p === null || m === null || !m.ok || m.body === null) return { problems: [...problems, `it does not check${m !== null ? `: ${m.faults.map((f) => f.code).join(", ")}` : ""}`], delegate: null, principalKeyids: [] };
   const mb = m.body;
   if (!sameBytes(p.bytes, canonicalizeBytes(mb))) problems.push("its payload is not canonical");
   if (mb.id !== citation.id || (await payloadSha256(envelope)) !== citation.hash) problems.push("it is not the mandate the record cites — its id or its hash differs");
   if (mb.principal !== principal) problems.push(`its principal is not ${principal}`);
   const v = await verifyEnvelope(envelope, resolveKey);
-  if (!v.verifiedKeyids.some((k) => nameOf(k) === nameOf(principal))) problems.push("its principal's signature does not check");
+  const principalKeyids = v.verifiedKeyids.filter((k) => nameOf(k) === nameOf(principal));
+  if (principalKeyids.length === 0) problems.push("its principal's signature does not check");
   const delegate = nameOf(mb.delegate.key);
   if (!signers.has(delegate)) problems.push("its delegate's key did not sign this record");
   problems.push(...scopeProblems(mb, body));
   const at = Date.parse(body.claimedAt);
   if (!(at >= Date.parse(mb.dates.from) && at < Date.parse(mb.dates.until))) problems.push("the record's claimed time is outside its dates");
-  return { problems, delegate };
+  return { problems, delegate, principalKeyids };
 }
 
 /**
@@ -186,7 +220,8 @@ async function mandateProblems(
  * `notChecked`, never passed by silence.
  */
 export async function verifyAttestationRecord(record: DsseEnvelope, opts: RecordCheckOptions = {}): Promise<RecordCheck> {
-  const resolveKey = opts.resolveKey ?? resolveVerificationKey;
+  const keys = keysOnce(opts.resolveKey ?? resolveVerificationKey);
+  const resolveKey = keys.key;
   const problems: RecordProblem[] = [];
   const notChecked: string[] = [
     "the witnessed time — claimedAt is the signer's claim; the trust log decides when it existed (§1.7)",
@@ -212,18 +247,35 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
   }
   const signers = new Set(verified.map(nameOf));
 
+  // Who answers for each side: the party, by its own key or by its delegate's under the mandate it cites.
+  const issuerNames = [nameOf(body.issuer)];
+  let issuerMandateKeyids: readonly string[] = [];
   if (body.mandate === undefined) {
     if (!signers.has(nameOf(body.issuer))) problems.push({ code: "ISSUER_SIGNATURE", message: "the issuer's signature does not check" });
   } else {
     const m = await mandateProblems(opts.mandate, body.mandate, body.issuer, body, signers, resolveKey);
+    if (m.delegate !== null) issuerNames.push(m.delegate);
+    issuerMandateKeyids = m.principalKeyids;
     for (const x of m.problems) problems.push({ code: opts.mandate === undefined ? "MANDATE_MISSING" : "MANDATE_INVALID", message: `the issuer's mandate: ${x}` });
   }
   if (body.counterparty !== undefined) {
+    const counterpartyNames = [nameOf(body.counterparty)];
+    let counterpartyMandateKeyids: readonly string[] = [];
     if (body.counterpartyMandate === undefined) {
       if (!signers.has(nameOf(body.counterparty))) problems.push({ code: "COUNTERPARTY_SIGNATURE", message: "the counterparty's signature does not check — one signature is a request, not a record (d41)" });
     } else {
       const m = await mandateProblems(opts.counterpartyMandate, body.counterpartyMandate, body.counterparty, body, signers, resolveKey);
+      if (m.delegate !== null) counterpartyNames.push(m.delegate);
+      counterpartyMandateKeyids = m.principalKeyids;
       for (const x of m.problems) problems.push({ code: opts.counterpartyMandate === undefined ? "MANDATE_MISSING" : "MANDATE_INVALID", message: `the counterparty's mandate: ${x}` });
+    }
+    // Neither party's key, nor a delegate it names, answers for the other side (KS-H1): one key's signature is one
+    // signature, however it is named. The sides are compared by name and by the keys that signed for them, here and
+    // on their mandates, each the very key its signature was checked with.
+    const issuerSide = sideOf(issuerNames, verified, issuerMandateKeyids, keys);
+    const counterpartySide = sideOf(counterpartyNames, verified, counterpartyMandateKeyids, keys);
+    if ([...issuerSide].some((x) => counterpartySide.has(x))) {
+      problems.push({ code: "COUNTERPARTY_SIGNATURE", message: "one key answers for both the issuer and the counterparty — one key signing is one signature, not two (d26; d41)" });
     }
   }
   if (body.supersedes !== undefined) {

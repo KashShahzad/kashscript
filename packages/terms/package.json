@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/terms",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agreements with a declared split — booking, pass, ticket, bounty, cohort. A deterministic state machine, a dust-free declared split, a sealed manifest and a signed completion receipt. It moves nothing and holds no balance. Apache-2.0.",
   "type": "module",
   "main": "./src/index.ts",

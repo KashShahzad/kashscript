@@ -44,11 +44,11 @@ import {
   type CountersignBundle,
   type CountersignVerifyReport,
 } from "../countersign";
-import type { DsseEnvelope } from "../dsse";
+import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { base64ToBytes, bytesToBase64 } from "../ed25519";
 import { AttestError } from "../errors";
 import { isUlid, ulid } from "../ids";
-import { resolveDidKey } from "../signing";
+import { canonicalSignerOf, resolveDidKey } from "../signing";
 
 /* ── The type it rides on, and the profile ─────────────────────────────── */
 
@@ -495,6 +495,17 @@ export interface VerifyCohortRecordOptions {
   readonly holderDid?: string;
 }
 
+/** Every key whose signature over the subject verifies, in canonical form, whether or not the countersign count includes it. Never throws. */
+async function everySigner(subject: DsseEnvelope | null): Promise<string[]> {
+  if (subject === null) return [];
+  try {
+    const { verifiedKeyids } = await verifyEnvelope(subject, resolveDidKey);
+    return [...new Set(verifiedKeyids.map((k) => canonicalSignerOf(k) ?? k))];
+  } catch {
+    return []; // the countersign report already says why nothing verifies
+  }
+}
+
 /**
  * Verify a held cohort record end to end, offline: everything
  * `verifyCountersignBundle` checks, then the profile, then who signed against
@@ -552,7 +563,9 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
     countersign.acceptances.forEach((a, i) => {
       if (!parties.has(a.countersignerDid)) add("UNEXPECTED_SIGNER", `acceptances[${i}]`, "only the teacher's organisation and the station countersign a cohort record");
     });
-    for (const k of countersign.subjectVerifiedKeyids) {
+    // Every key whose signature over the record verifies, counted or not: a key the count leaves out is still a
+    // signature on the record that is not the two organisations' (KS-H1).
+    for (const k of await everySigner(subject)) {
       if (!parties.has(k)) add("UNEXPECTED_SIGNER", "subject.signatures", `${k} signed the record — only the two organisations sign it, and the holder is named, not a signer`);
     }
     if (opts.holderDid !== undefined && claim.actor.id !== opts.holderDid) {

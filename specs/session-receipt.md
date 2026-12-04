@@ -26,7 +26,7 @@ Every line is a DSSE envelope, `payloadType` `application/vnd.indorania.session-
 | `disagreement` | `{about, statementSha256}` — a new line about an earlier one; the text stays with the parties |
 | `close` | `{total {amount, currency}, lineItemCount, expiresAtUnix}` |
 
-**Both signatures, over the same bytes.** The author (`by`) signs first; the other party's relationship key signs the same PAE bytes — the countersign pattern. **Only the two parties may sign.** Any other key — an operator, a member, Indorania — fails the receipt (`FOREIGN_SIGNER`), whether or not its signature verifies.
+**Both signatures, over the same bytes.** The author (`by`) signs first; the other party's relationship key signs the same PAE bytes — the countersign pattern. **Only the two parties may sign.** Any other key — an operator, a member, Indorania — fails the receipt (`FOREIGN_SIGNER`), whether or not its signature verifies. **The two parties are two keys:** each is compared by the key it names, never by how it is written, and a receipt whose two parties are one key fails (`PARTIES_INVALID`, KS-H1).
 
 **The chain.** `prevSha256` is the SHA-256 of the previous line's payload bytes; the first line's is `SHA-256("indorania-session-genesis" 0x00 sessionId)`. A changed, reordered or deleted line breaks it.
 
@@ -130,5 +130,6 @@ The first-version repair receipt (`session-receipt-complete.v1.json`, attest `al
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.2** | 2026-12-04 | **KS-H1:** the two parties are compared by the keys they name, never by how they are written, so a receipt whose parties are one key fails as `PARTIES_INVALID` and is never proof. No format change; every vector verifies as before. attest `0.3.0-alpha.7`, **not published**. |
 | **v1.1** | 2026-10-10 | **The anchor's second version (GP-6)**, by addition: `kashscript-session-anchor/2`, one RFC 6962 tree per batch, each receipt carrying the root and its own audit path. The leaf tag `kash-session-head-v1\n` was registered first (a new `merkle-leaf` family); the batch's size is in every leaf. First-version anchors verify forever and say they carry no inclusion proof; an unknown anchor format is checked by its head only. §6 is a worked example. Verification in attest `0.2.0-alpha.4`, with new vectors in `test/vectors/anchor`; every earlier vector untouched — **published (`alpha`) 2026-10-10**. |
 | **v1** | 2026-09-25 | Lines, both signatures, the chain, the four profiles, salted line items with a shared total, disagreement as a line, the anchor, pending vs complete. Verification in attest `0.2.0-alpha.1`, with vectors — **unpublished**. |

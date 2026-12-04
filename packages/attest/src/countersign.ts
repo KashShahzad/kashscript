@@ -51,6 +51,17 @@
  * record's requester does; an organisation requesting on its doer's record
  * does not.
  *
+ * ── Signers are keys somebody is shown to hold (KS-H1) ─────────────────────
+ * A P-256 (ECDSA) signature does not by itself show which key made it. So a
+ * key whose signature over the subject verifies is counted only when somebody
+ * is shown to hold it: an Ed25519 key; the requester, when the request's own
+ * signature verifies under it; a countersigner, when its acceptance's own
+ * signature does; or a key the record's own bytes name (`./held`). Every count
+ * and every comparison of signers reads that set. When two or more keys verify
+ * and fewer than two are shown to be held, the bundle fails as
+ * `KEY_NOT_SHOWN_HELD`, and a note names the keys left out. One key alone is
+ * counted as it is: with no second key, there is no count to doubt.
+ *
  * ── Never a throw (AU-3, A7-04) ─────────────────────────────────────────────
  * Anyone can append a junk sibling signature, or hand over bytes that are not
  * JSON, to a record somebody else signed. `verifyCountersignBundle` returns a
@@ -78,6 +89,7 @@ import type { KashEventSignature, SignedKashEvent } from "@kashscript/identity-c
 import { sha256Hex } from "./chain";
 import { base64ToBytes } from "./ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "./dsse";
+import { heldSigners } from "./held";
 import { canonicalSignerOf, resolveDidKey } from "./signing";
 import {
   DST_KEY_CLAIM,
@@ -239,6 +251,8 @@ export type CountersignFailureReason =
   | "SUBJECT_DIGEST_MISMATCH"
   | "SUBJECT_SIGNATURE_INVALID"
   | "NOT_COUNTERSIGNED"
+  /** Two or more keys' signatures over the subject verify, but fewer than two of those keys are shown to be held by anyone: a P-256 signature does not by itself show which key made it (KS-H1). */
+  | "KEY_NOT_SHOWN_HELD"
   | "ACCEPTANCE_DST_MISMATCH"
   | "ACCEPTANCE_SIGNATURE_INVALID"
   | "ACCEPTANCE_BINDING_MISMATCH"
@@ -271,7 +285,7 @@ export interface CountersignAcceptanceReport {
   readonly bindingOk: boolean;
   /** `issuedAtUnix <= signedAtUnix <= expiresAtUnix`. */
   readonly inWindow: boolean;
-  /** This key's DSSE signature over the subject's PAE bytes verified. */
+  /** This key's DSSE signature over the subject's PAE bytes verified, and the key is counted there: one of `subjectVerifiedKeyids` (KS-H1). */
   readonly countersignedSubject: boolean;
   readonly ok: boolean;
   readonly reason: CountersignFailureReason | null;
@@ -288,13 +302,13 @@ export interface CountersignVerifyReport {
   readonly subjectPayloadType: string | null;
   readonly subjectDigestSha256: string | null;
   readonly subjectSignatureOk: boolean;
-  /** The distinct keys that signed the subject, each in canonical form — one entry per key, whatever the envelope's spellings. */
+  /** The distinct keys that signed the subject, each in canonical form — one entry per key, whatever the envelope's spellings. Where two or more keys signed, only those somebody is shown to hold (KS-H1). */
   readonly subjectVerifiedKeyids: readonly string[];
-  /** Distinct keys that signed the same bytes. `< 2` is not proof (d41). */
+  /** Distinct keys that signed the same bytes, each shown to be held (KS-H1). `< 2` is not proof (d41). */
   readonly independentSignatureCount: number;
-  /** Two or more distinct keys over the bytes, and at least one acceptance that verifies and is not the requester's own. */
+  /** Two or more distinct keys over the bytes, each shown to be held, and at least one acceptance that verifies and is not the requester's own. */
   readonly twoSignatureProof: boolean;
-  /** The requester's key is among the subject's signers. A fact, not a rule: an organisation may request on its doer's record. */
+  /** The requester's key is among the subject's counted signers (`subjectVerifiedKeyids`). A fact, not a rule: an organisation may request on its doer's record. */
   readonly requesterSignedSubject: boolean;
   readonly acceptances: readonly CountersignAcceptanceReport[];
   readonly withdrawalPresented: boolean;
@@ -451,7 +465,6 @@ async function verifyCountersignBundleInner(
   );
   if (!requestCheck.dstOk) fail("REQUEST_DST_MISMATCH");
   else if (!requestCheck.ok) fail("REQUEST_SIGNATURE_INVALID");
-  const requesterSignedSubject = requesterDid !== null && verifiedKeys.includes(requesterDid);
 
   if (body.subjectPayloadType !== subject.payloadType) fail("SUBJECT_TYPE_MISMATCH");
   if (body.subjectDigestSha256 !== subjectDigest) fail("SUBJECT_DIGEST_MISMATCH");
@@ -483,22 +496,43 @@ async function verifyCountersignBundleInner(
     }
   }
 
-  /* -- 4. each acceptance ------------------------------------------------ */
-  const acceptanceReports: CountersignAcceptanceReport[] = [];
+  /* -- 4. each acceptance: first its own signature ---------------------- */
+  // A malformed acceptance keeps its place (null), so the first fault in bundle order stays the reason.
+  const checked: ({ ab: CountersignAcceptanceBody; signerDid: string; check: { ok: boolean; dstOk: boolean } } | null)[] = [];
   for (const acceptance of acceptances) {
     if (!isPlainObject(acceptance) || !isPlainObject(acceptance.body)) {
-      fail("MALFORMED_BUNDLE");
+      checked.push(null);
       continue;
     }
     const ab = acceptance.body as unknown as CountersignAcceptanceBody;
-    // Custody is what the acceptance states, read exactly; anything else is unknown (AU-3, A7-05).
-    const custody: ReportedKeyCustody = ab.keyCustody === "subject-generated" ? "subject-generated" : ab.keyCustody === "delegated-mint" ? "delegated-mint" : "unknown";
     const signerDid = typeof ab.countersignerDid === "string" ? canonical(ab.countersignerDid) : "";
     const check = await verifyKashEventAs(
       acceptance as unknown as SignedKashEvent,
       DST_COUNTERSIGN_ACCEPTANCE,
       ab.countersignerDid,
     );
+    checked.push({ ab, signerDid, check });
+  }
+
+  /* -- 4a. which of the subject's signers somebody is shown to hold (KS-H1) -- */
+  // A key that signed the request or an acceptance naming it is held by whoever signed that. With fewer than two
+  // keys over the bytes nothing is counted twice, and the one is counted as it is.
+  const signedTheirName = new Set<string>();
+  if (requestCheck.ok && requesterDid !== null) signedTheirName.add(requesterDid);
+  for (const c of checked) if (c !== null && c.check.ok && c.signerDid !== "") signedTheirName.add(c.signerDid);
+  const held = verifiedKeys.length < 2 ? verifiedKeys : heldSigners(verifiedKeys, { payload: payloadBytes, signedTheirName });
+  const requesterSignedSubject = requesterDid !== null && held.includes(requesterDid);
+
+  /* -- 4b. each acceptance's verdict ------------------------------------- */
+  const acceptanceReports: CountersignAcceptanceReport[] = [];
+  for (const c of checked) {
+    if (c === null) {
+      fail("MALFORMED_BUNDLE");
+      continue;
+    }
+    const { ab, signerDid, check } = c;
+    // Custody is what the acceptance states, read exactly; anything else is unknown (AU-3, A7-05).
+    const custody: ReportedKeyCustody = ab.keyCustody === "subject-generated" ? "subject-generated" : ab.keyCustody === "delegated-mint" ? "delegated-mint" : "unknown";
     const bindingOk =
       ab.act === "countersign" &&
       ab.requestId === body.requestId &&
@@ -509,7 +543,7 @@ async function verifyCountersignBundleInner(
       typeof ab.signedAtUnix === "number" &&
       ab.signedAtUnix >= body.issuedAtUnix &&
       ab.signedAtUnix <= body.expiresAtUnix;
-    const countersignedSubject = signerDid !== "" && verifiedKeys.includes(signerDid);
+    const countersignedSubject = signerDid !== "" && held.includes(signerDid);
     const independent = signerDid !== "" && signerDid !== requesterDid;
 
     let entryReason: CountersignFailureReason | null = null;
@@ -549,27 +583,34 @@ async function verifyCountersignBundleInner(
     });
   }
 
-  /* -- 4b. the proof: two keys over the bytes, and a countersignature that is not the requester's own -- */
+  /* -- 4c. the proof: two held keys over the bytes, and a countersignature that is not the requester's own -- */
   // A countersignature was made when an independent key's acceptance verifies — its signature, its
   // binding, its window, its key over the bytes. A withdrawal dated before it is a status over that
   // countersignature (reported on the entry, `WITHDRAWN_BEFORE_SIGNING`), not a defect in it.
   const made = (a: CountersignAcceptanceReport): boolean => a.ok || a.reason === "WITHDRAWN_BEFORE_SIGNING";
   const countersignatures = acceptanceReports.filter((a) => a.independent && made(a));
-  const twoSignatureProof = verifiedKeys.length >= 2 && countersignatures.length > 0;
+  const twoSignatureProof = held.length >= 2 && countersignatures.length > 0;
   if (acceptanceReports.length === 0) {
     fail("NOT_COUNTERSIGNED");
     notes.push("no acceptance presented — the envelope's second signature, if any, is uncontextualised");
   } else if (countersignatures.length === 0 && acceptanceReports.some(made)) {
     fail("COUNTERSIGNER_IS_REQUESTER");
     notes.push("the only acceptance that verifies is the requester's own key — a signature over its own claim, never a countersignature (d26)");
-  } else if (verifiedKeys.length < 2) {
-    fail("NOT_COUNTERSIGNED");
+  } else if (held.length < 2) {
+    fail(verifiedKeys.length >= 2 ? "KEY_NOT_SHOWN_HELD" : "NOT_COUNTERSIGNED");
+  }
+  const leftOut = verifiedKeys.filter((k) => !held.includes(k));
+  if (leftOut.length > 0) {
+    notes.push(
+      `${leftOut.length} key(s) whose signature over the record verifies are not counted, since nothing shows that anyone holds them: ${leftOut.join(", ")} — ` +
+        "a P-256 signature does not by itself show which key made it, so such a key counts only when something it signed (the record, the request or an acceptance) names it",
+    );
   }
   if (countersignatures.length > 0 && acceptanceReports.some((a) => !a.independent && made(a))) {
     notes.push("the requester's own acceptance is among the acceptances — a signature, not a countersignature; the proof rests on the independent one(s)");
   }
   if (requesterDid !== null && !requesterSignedSubject) {
-    notes.push(`the requester did not sign the subject — its signers are ${verifiedKeys.join(", ") || "none"}; the request stands on its own signature`);
+    notes.push(`the requester did not sign the subject — its signers are ${held.join(", ") || "none"}; the request stands on its own signature`);
   }
 
   /* -- 5. key claims, if any — either path, any algorithm --------------- */
@@ -628,8 +669,8 @@ async function verifyCountersignBundleInner(
     subjectPayloadType: subject.payloadType,
     subjectDigestSha256: subjectDigest,
     subjectSignatureOk,
-    subjectVerifiedKeyids: verifiedKeys,
-    independentSignatureCount: verifiedKeys.length,
+    subjectVerifiedKeyids: held,
+    independentSignatureCount: held.length,
     twoSignatureProof,
     requesterSignedSubject,
     acceptances: acceptanceReports,

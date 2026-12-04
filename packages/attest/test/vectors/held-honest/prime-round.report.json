@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "formatVersion": "kashscript-countersign/1",
+  "requestId": "csr_24dcaacc2c1816dbca30a6fb1c94ad2a",
+  "requesterDid": "did:kash:E7611pCKK9o9fyScw5qM71McgGLYmjE8Z1zhn2gjaTEG",
+  "requestSignatureOk": true,
+  "requestDigestSha256": "3fefb2505169546783978977aa15c6d10ce2572cd534a7108c959dd8af07f142",
+  "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+  "subjectDigestSha256": "56eaebc72a5393c861ea7e87ec9289a3fa3e02e21f00780988c050d495b54046",
+  "subjectSignatureOk": true,
+  "subjectVerifiedKeyids": [
+    "did:kash:E7611pCKK9o9fyScw5qM71McgGLYmjE8Z1zhn2gjaTEG",
+    "did:kash:DnaeonxejCZHnjjE95tNuVTwHXcwKyoGZkd8SkQkJSXUcpmZ"
+  ],
+  "independentSignatureCount": 2,
+  "twoSignatureProof": true,
+  "requesterSignedSubject": true,
+  "acceptances": [
+    {
+      "countersignerDid": "did:kash:DnaeonxejCZHnjjE95tNuVTwHXcwKyoGZkd8SkQkJSXUcpmZ",
+      "signedAtUnix": 1794151760,
+      "keyCustody": "subject-generated",
+      "subjectHeldKey": true,
+      "independent": true,
+      "acceptanceSignatureOk": true,
+      "bindingOk": true,
+      "inWindow": true,
+      "countersignedSubject": true,
+      "ok": true,
+      "reason": null
+    }
+  ],
+  "withdrawalPresented": false,
+  "withdrawalSignatureOk": null,
+  "withdrawnBeforeSigning": false,
+  "keyClaims": [],
+  "notes": [
+    "no withdrawal presented — which is not evidence that none exists (offline check, by design)",
+    "signing times are the signers' own claims; witness with rekor-cli / ots to harden them"
+  ],
+  "reason": null
+}

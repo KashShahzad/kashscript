@@ -113,6 +113,11 @@ export async function signEnvelope(
  * string `payloadType` or `payload`, no `signatures` array, a payload that is
  * not base64), and identity-core's `ALG_UNAVAILABLE` when this runtime cannot
  * run a key's algorithm at all.
+ *
+ * `verifiedKeyids` says which signatures verify, not who holds their keys: a
+ * P-256 signature does not by itself show which key made it. To count signers,
+ * use `verifyCountersignBundle`, which counts only keys somebody is shown to
+ * hold (KS-H1).
  */
 export async function verifyEnvelope(
   envelope: DsseEnvelope,

@@ -1,0 +1,90 @@
+{
+  "formatVersion": "kashscript-countersign/1",
+  "subject": {
+    "payloadType": "application/vnd.oreoasis.work-record+json",
+    "payload": "eyJhY3Rpb24iOnsic3VtbWFyeSI6IldlZWsgMTogYnVpbHQgYW5kIHRlc3RlZCB0aGUgaW50YWtlIGZvcm0gd2l0aCB0aGUgc2l0ZSB0ZWFtLiIsInR5cGUiOiJpbnRlcm5zaGlwLndlZWsifSwiYWN0b3IiOnsiY2xhc3MiOiJwZXJzb24iLCJpZCI6ImRpZDprYXNoOkRuYWVYM05RVFVkY1R5cXdUdXk5RENYdkc3VTdybXpTUG91aEVQUjRyZG5lVUxGYSJ9LCJpbnB1dHMiOltdLCJtZXRhIjp7ImNvaG9ydCI6IjAxTTc4NEFINEJLQlQ5ME1LSEEwMDY3VEFWIiwiZXhwaXJlc0F0IjoiMjAzMS0xMS0xMVQxNDo1OToyMi44OTFaIiwiZnJvbSI6IjIwMjYtMTEtMDQiLCJob3VycyI6MjQsInByb2ZpbGUiOiJvcmVvYXNpcy1pbnRlcm5zaGlwLXdlZWsvMSIsInRvIjoiMjAyNi0xMS0xMCIsIndlZWsiOjF9LCJvcmciOiJzYW1wbGUtZGVwYXJ0bWVudC1td2RvYnBqYiIsIm91dHB1dHMiOltdLCJyZWNlaXB0SWQiOiIwMU03ODRBSDUxQ0VaSjEwMVc2VzYwNk5YUiIsInJ1bGUiOnsiaGFzaCI6IjQwYmM0MjQwNTg3N2I3NTk4MDk2M2FjMTExNmRiMmMyNjZjNjFhZDM0YjYzNjYyOTNlZDNjMjhlMjM3ODM5Y2MiLCJpZCI6ImludGVybnNoaXAuMDFNNzg0QUg0QlhDTTg0QURXNzA5MUs0NUcucnVsZSIsInZlcnNpb24iOiIxIn0sInNoYXBlIjoiYWNjZXB0ZWQiLCJzcGVjIjoib3Jlb2FzaXMud29yay1yZWNvcmQvMSIsInN0YXR1cyI6ImNvbXBsZXRlZCIsInRpbWVzdGFtcCI6IjIwMjYtMTEtMTJUMTQ6NTk6MjIuOTEzWiJ9",
+    "signatures": [
+      {
+        "keyid": "did:kash:DnaeX3NQTUdcTyqwTuy9DCXvG7U7rmzSPouhEPR4rdneULFa",
+        "sig": "MEUCIQDLG1ReVGyCQ2TJx+37QEQcFIdtDnOEPXH6F1CRcaGYGAIgV03MjFmmvHcAMZ7Qn54i4r0GC2dkFSBbJkfUrkVb5cs="
+      },
+      {
+        "keyid": "did:kash:DnaerFKn73Agj71oA34d1ee1Zw6UnFp4TUPUuK5RJyCc4JGV",
+        "sig": "MEUCIQDZYaTsIabsP/pH+CftFJ+k4PXubT3ieCvZ0UD4k680lwIgQ4itFjjavKHZUQ8dvMCQjPVDILrT5c9C6Nj52AE5pxI="
+      }
+    ]
+  },
+  "request": {
+    "body": {
+      "disclosures": [
+        {
+          "label": "From",
+          "value": "SAMPLE Department (practice)"
+        },
+        {
+          "label": "Rule",
+          "value": "SAMPLE internship rule (test values), version 1 (SHA-256 40bc42405877b75980963ac1116db2c266c61ad34b6366293ed3c28e237839cc)"
+        },
+        {
+          "label": "Week",
+          "value": "1, 2026-11-04 to 2026-11-10"
+        },
+        {
+          "label": "Hours, as the student states them",
+          "value": "24"
+        },
+        {
+          "label": "Who approves",
+          "value": "Whoever holds the link the student sent. The approval does not show who they are."
+        },
+        {
+          "label": "What approving says",
+          "value": "The work was done as written. It is not a grade, and it records no attendance."
+        }
+      ],
+      "expiresAtUnix": 1797087562,
+      "issuedAtUnix": 1794495562,
+      "nonceB64": "wBase/gX+ssOFQYKkaZZgNfIt3eKhdGOP6iFFNG0634=",
+      "relationshipContext": "oreoasis-internship-week:01M784AH4BKBT90MKHA0067TAV:01M784AH51CEZJ101W6W606NXR",
+      "requestId": "csr_917f945c95a364e6d30d976a160968c8",
+      "requesterDid": "did:kash:3DcA69oR1DFEyyjdozacWBDc32Ce5998LC3z6dNoAVxw",
+      "statement": "The work this record describes was done as written.",
+      "subjectDigestSha256": "cf10d6c56d51d895bdfc99826ac9d2fa003d219c773d90c422dc5cea49c20e45",
+      "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+      "withdrawalFeed": null
+    },
+    "header": {
+      "typ": "countersign-request",
+      "v": 1
+    },
+    "signature": {
+      "alg": "ed25519",
+      "dst": "kash-countersign-request-v1\n",
+      "sig": "z4AjenaoHwS3Xwk3RvyossYJ7wrHeUUBnVsCoAK4k7QqdhLhhndGLoF5jXf2Xhe9aTwmZsmDoUz62UiNBiGMHuWmc"
+    }
+  },
+  "acceptances": [
+    {
+      "header": {
+        "typ": "countersign",
+        "v": 1
+      },
+      "body": {
+        "act": "countersign",
+        "requestId": "csr_917f945c95a364e6d30d976a160968c8",
+        "requestDigestSha256": "74438416306579bb0586b4e4d0ccb97608af4c2866778689f65735cefd81a136",
+        "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+        "subjectDigestSha256": "cf10d6c56d51d895bdfc99826ac9d2fa003d219c773d90c422dc5cea49c20e45",
+        "countersignerDid": "did:kash:DnaerFKn73Agj71oA34d1ee1Zw6UnFp4TUPUuK5RJyCc4JGV",
+        "keyCustody": "subject-generated",
+        "signedAtUnix": 1794495562
+      },
+      "signature": {
+        "alg": "es256",
+        "sig": "zS9KNyVkgARcyTmNAWnrmFrZFmqC1G4iMUV1UKFec9KZEZxHiecmrpRTeCwXnTygRBmYcDidTU51yapJ4XCEyzKt",
+        "dst": "kash-countersign-v1\n"
+      }
+    }
+  ],
+  "withdrawal": null
+}

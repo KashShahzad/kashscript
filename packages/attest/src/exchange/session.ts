@@ -26,7 +26,7 @@ import { base64ToBytes, bytesToBase64 } from "../ed25519";
 import { pae, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { AttestError } from "../errors";
 import { selfCertifyingTypedKey } from "../holder/keys";
-import { signBytes } from "../signing";
+import { canonicalSignerOf, signBytes } from "../signing";
 import type { AnchorWitness } from "../witness";
 import { rfc6962LeafHash, rfc6962Tree, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { SESSION_EVENT_DST, SESSION_HEAD_LEAF_DST } from "./constants";
@@ -316,6 +316,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 const HEX64 = /^[0-9a-f]{64}$/;
 
+/** The one name of the key a party's identifier names, or null. Never throws: a verifier of strangers' files fails closed. */
+function partyKeyName(id: unknown): string | null {
+  if (typeof id !== "string") return null;
+  try {
+    return canonicalSignerOf(id);
+  } catch {
+    return null;
+  }
+}
+
 export function isSessionReceipt(value: unknown): value is SessionReceipt {
   return isPlainObject(value) && value.formatVersion === SESSION_RECEIPT_FORMAT;
 }
@@ -404,11 +414,15 @@ async function verifySessionReceiptInner(receipt: unknown, opts: { readonly nowS
   if (!(profile in SESSION_PROFILES)) return { ...empty, faults: [{ seq: null, fault: "PROFILE_VIOLATION" }], notes: ["unknown profile"] };
   const { establishment, person } = receipt.parties;
   const partyKeys = new Map<string, SessionParty>();
-  if (typeof establishment === "string" && typeof person === "string" && establishment !== person && selfCertifyingTypedKey(establishment) !== null && selfCertifyingTypedKey(person) !== null) {
+  // Each party is the key it names, never the string it is written as (AU-3, A7-02): two parties are two keys (KS-H1).
+  const estKey = partyKeyName(establishment);
+  const perKey = partyKeyName(person);
+  if (typeof establishment === "string" && typeof person === "string" && estKey !== null && perKey !== null && estKey !== perKey && selfCertifyingTypedKey(establishment) !== null && selfCertifyingTypedKey(person) !== null) {
     partyKeys.set(establishment, "establishment");
     partyKeys.set(person, "person");
   } else {
     faults.push({ seq: null, fault: "PARTIES_INVALID" });
+    if (estKey !== null && estKey === perKey) notes.push("both parties name one key — one key is one party, so no line can carry two signatures");
   }
   const allowed = new Set<SessionEventKind>([...EVERY_PROFILE, ...SESSION_PROFILES[profile].kinds]);
 

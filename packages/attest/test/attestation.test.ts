@@ -8,14 +8,14 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { canonicalizeBytes, deriveDid, generateKeyPair } from "@kashscript/identity-core";
+import { canonicalizeBytes, decompressP256PublicKey, deriveDid, generateKeyPair, generateP256KeyPair } from "@kashscript/identity-core";
 import { getSchemaDefinition } from "@kashscript/lexicons/engine";
 import { LexiconRegistry } from "@kashscript/lexicons/registry";
 import { validate } from "@kashscript/lexicons/schema";
 import { base64ToBytes, bytesToBase64 } from "../src/ed25519";
-import { pae, signEnvelope, verifyEnvelope, type DsseEnvelope } from "../src/dsse";
+import { pae, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../src/dsse";
 import { lookupDst } from "../src/dst";
-import { resolveDidKey, signBytes } from "../src/signing";
+import { resolveDidKey, resolveVerificationKey, signBytes } from "../src/signing";
 import { makeKeyResolver } from "../src/holder";
 import { decodeDisclosure, decodeJws, issueSdJwt, keyOfJwk, linkabilityBetween, parseSdJwt, presentSdJwt, verifySdJwt } from "../src/sd-jwt";
 import {
@@ -272,6 +272,92 @@ describe("the stranger's check refuses what it cannot bind", () => {
     expect((await verifyAttestationRecord(fair, { superseded: first })).ok).toBe(true);
     const otherGuest = await twoSigned(booking(host.did, stranger.did, { supersedes: sha }), host, stranger);
     expect((await verifyAttestationRecord(otherGuest, { superseded: first })).problems.map((p) => p.code)).toEqual(["SUPERSESSION"]);
+  });
+  test("two keys answer for two sides, each its own or its delegate's under a mandate, and a did:web as the key it resolves to (KS-H1)", async () => {
+    const mandateOf = async (principal: Party, delegate: Party, slug: string): Promise<{ env: DsseEnvelope; citation: { id: string; hash: string } }> => {
+      const body = {
+        id: `${principal.did}/mandate/${slug}`,
+        principal: principal.did,
+        delegate: { key: delegate.did, kind: "seat", role: "Signer" },
+        scope: { kinds: ["receipt"], outcomes: ["accepted", "not-yet"] },
+        dates: { from: "2026-09-01T00:00:00Z", until: "2027-08-31T00:00:00Z" },
+        credentialStatus: { type: "BitstringStatusListEntry", statusPurpose: "revocation", statusListIndex: "61204", statusListCredential: "https://example.org/status/mandates" },
+        practice: true,
+      };
+      expect(checkMandate(body).ok).toBe(true);
+      const e = await signEnvelope(body, MANDATE_DST, principal, { canonical: true });
+      return { env: e, citation: { id: body.id, hash: await payloadSha256(e) } };
+    };
+    const once = (body: AttestationBody, signer: Party | (Party & { keyid: string })): Promise<DsseEnvelope> => signEnvelope(body, ATTESTATION_DST, signer, { canonical: true });
+    const codes = async (e: DsseEnvelope, o: RecordCheckOptions = {}): Promise<string[]> => (await verifyAttestationRecord(e, o)).problems.map((p) => p.code);
+    const [agency, client, seat, notary] = await Promise.all([party(), party(), party(), party()]);
+    // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key answering for both.
+
+    // The counterparty signs through its seat.
+    const toSeat = await mandateOf(client, seat, "accept-for-us");
+    expect(await codes(await twoSigned(booking(agency.did, client.did, { counterpartyMandate: toSeat.citation }), agency, seat), { counterpartyMandate: toSeat.env })).toEqual([]);
+
+    // The issuer signs through its seat; the counterparty signs itself.
+    const agencySeat = await mandateOf(agency, seat, "seat");
+    expect(await codes(await twoSigned(booking(agency.did, client.did, { mandate: agencySeat.citation }), seat, client), { mandate: agencySeat.env })).toEqual([]);
+
+    // Each side through its own delegate.
+    const forAgency = await mandateOf(agency, notary, "issuer-side");
+    expect(await codes(await twoSigned(booking(agency.did, client.did, { mandate: forAgency.citation, counterpartyMandate: toSeat.citation }), notary, seat), { mandate: forAgency.env, counterpartyMandate: toSeat.env })).toEqual([]);
+
+    // A did:web issuer, its key as the caller resolves it, and the counterparty its own key.
+    const web = "did:web:agency.example";
+    const webAndCounterparty = async (body: AttestationBody, issuerKey: Party, counterparty: Party): Promise<DsseEnvelope> => {
+      const e = await once(body, { ...issuerKey, keyid: `${web}#key-1` });
+      const sig = await signBytes(counterparty, pae(e.payloadType, base64ToBytes(e.payload)), "der");
+      return { ...e, signatures: [...e.signatures, { keyid: counterparty.did, sig: bytesToBase64(sig) }] };
+    };
+    const webIs = (k: Party) => (kid: string) => (kid.split("#")[0] === web ? { type: "Ed25519" as const, publicKey: k.publicKey } : resolveVerificationKey(kid));
+    expect(await codes(await webAndCounterparty(booking(web, client.did), agency, client), { resolveKey: webIs(agency) })).toEqual([]);
+
+    // A party may sign itself and through its seat at once, while the other side signs through its own.
+    const signedBy = async (body: AttestationBody, signers: readonly DsseSigner[]): Promise<DsseEnvelope> => {
+      let e = await signEnvelope(body, ATTESTATION_DST, signers[0]!, { canonical: true });
+      for (const s of signers.slice(1)) {
+        const sig = await signBytes(s, pae(e.payloadType, base64ToBytes(e.payload)), "der");
+        e = { ...e, signatures: [...e.signatures, { keyid: s.keyid, sig: bytesToBase64(sig) }] };
+      }
+      return e;
+    };
+    const employee = await party();
+    const clientEmployee = await mandateOf(client, employee, "employee");
+    expect(await codes(await signedBy(booking(agency.did, client.did, { mandate: agencySeat.citation, counterpartyMandate: clientEmployee.citation }), [seat, agency, employee]), { mandate: agencySeat.env, counterpartyMandate: clientEmployee.env })).toEqual([]);
+
+    // A did:web party through its delegate: its mandate signed with its did:web key, as the caller resolves it.
+    const clientWeb = "did:web:client.example";
+    const webs = (kid: string) => {
+      const d = kid.split("#")[0];
+      return d === web ? { type: "Ed25519" as const, publicKey: agency.publicKey } : d === clientWeb ? { type: "Ed25519" as const, publicKey: client.publicKey } : resolveVerificationKey(kid);
+    };
+    const webSeat = await mandateOf({ ...agency, did: web, keyid: `${web}#key-1` }, seat, "seat");
+    expect(await codes(await signedBy(booking(web, client.did, { mandate: webSeat.citation }), [seat, client]), { mandate: webSeat.env, resolveKey: webs })).toEqual([]);
+    const webEmployee = await mandateOf({ ...client, did: clientWeb, keyid: `${clientWeb}#key-1` }, employee, "employee");
+    expect(await codes(await signedBy(booking(agency.did, clientWeb, { counterpartyMandate: webEmployee.citation, grade: 3 }), [agency, employee]), { counterpartyMandate: webEmployee.env, resolveKey: webs })).toEqual([]);
+
+    // A resolver's key in another honest form: a bare Ed25519 key; a P-256 key uncompressed, or typed by its JOSE alg
+    // (`verifyBytes` reads every type but Ed25519 as P-256).
+    expect(await codes(await webAndCounterparty(booking(web, client.did), agency, client), { resolveKey: (kid) => (kid.split("#")[0] === web ? agency.publicKey : resolveVerificationKey(kid)) })).toEqual([]);
+    const p = await generateP256KeyPair();
+    const pAgency = { ...p, did: web, keyid: `${web}#key-1`, alg: "ES256" as const };
+    for (const form of [{ type: "P-256", publicKey: decompressP256PublicKey(p.publicKey) }, { type: "ES256", publicKey: p.publicKey }]) {
+      const resolveKey = ((kid: string) => (kid.split("#")[0] === web ? form : resolveVerificationKey(kid))) as NonNullable<RecordCheckOptions["resolveKey"]>;
+      expect(await codes(await signedBy(booking(web, client.did), [pAgency, client]), { resolveKey }), form.type).toEqual([]);
+    }
+
+    // One check asks the caller's resolver once for each keyid.
+    const asked = new Map<string, number>();
+    const counting = (kid: string) => {
+      asked.set(kid, (asked.get(kid) ?? 0) + 1);
+      return webs(kid);
+    };
+    expect(await codes(await signedBy(booking(web, clientWeb, { mandate: webSeat.citation, counterpartyMandate: webEmployee.citation, grade: 3 }), [seat, employee]), { mandate: webSeat.env, counterpartyMandate: webEmployee.env, resolveKey: counting })).toEqual([]);
+    expect(asked.size).toBe(4);
+    expect([...asked.values()]).toEqual([1, 1, 1, 1]);
   });
   test("a mandate id with no /mandate/ names no principal", () => {
     expect(principalOfMandateId("did:kash:AgencyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/rule/x")).toBeNull();

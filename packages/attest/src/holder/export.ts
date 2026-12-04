@@ -24,6 +24,8 @@ import { contentIdOf, recordIdOf } from "./record-id";
 import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { isRegisteredDst, lookupDst, type DstFamily } from "../dst";
 import { verifyCountersignBundle, type CountersignBundle } from "../countersign";
+import { askedOnce, namedKey } from "../check-keys";
+import { heldSigners } from "../held";
 import {
   verifyHelperSet,
   verifySuccessionSet,
@@ -39,7 +41,7 @@ import { verifySdJwt } from "../sd-jwt/sd-jwt";
 import { verifySessionReceipt, type SessionReceiptReport } from "../exchange/session";
 import { SESSION_EVENT_DST } from "../exchange/constants";
 import { validatePresentationLog, type PresentationLogEntry } from "../exchange/presentation-log";
-import { keyIdentityOf, keyOfResolved, makeKeyResolver, stripFragment, typedKeyOf, type KeyResolver, type KeySource, type PublicKeyEntry } from "./keys";
+import { keyOfResolved, makeKeyResolver, stripFragment, typedKeyOf, type KeyResolver, type KeySource, type PublicKeyEntry } from "./keys";
 import type { KashPublicKey } from "../signing";
 import {
   lookupListing,
@@ -276,18 +278,22 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
     return emptyAnalysis("MALFORMED_ARTIFACT", "not a DSSE envelope");
   }
   const env = value as unknown as DsseEnvelope;
+  // Each keyid is asked for once, and its key read once and kept as the key its did:kash names (KS-H1,
+  // `../check-keys`): the sources, the signatures and the note below all judge that one key.
+  const answer = askedOnce((kid: string) => {
+    const r = ctx.resolveKey(kid);
+    if (r === null) return null;
+    return { source: r.source, named: namedKey({ type: r.type, publicKey: r.publicKey }) };
+  });
   const keySources = env.signatures.map((s) => {
-    const r = typeof s?.keyid === "string" ? ctx.resolveKey(s.keyid) : null;
+    const r = typeof s?.keyid === "string" ? answer(s.keyid) : null;
     return { keyid: typeof s?.keyid === "string" ? s.keyid : "", source: r?.source ?? ("unresolved" as const) };
   });
   let verified: string[];
   let payload: unknown;
   try {
     // Each signer's algorithm comes from its resolved key's type.
-    const res = await verifyEnvelope(env, (kid) => {
-      const r = ctx.resolveKey(kid);
-      return r === null ? null : keyOfResolved(r);
-    });
+    const res = await verifyEnvelope(env, (kid) => answer(kid)?.named?.key ?? null);
     verified = [...new Set(res.verifiedKeyids)];
     payload = res.payloadJson;
   } catch (err) {
@@ -297,15 +303,22 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
   // A record is JSON. Bytes that are not are malformed here, however well they are signed (AU-3, A7-04).
   if (payload === undefined) return { ...emptyAnalysis("MALFORMED_ARTIFACT", "the envelope's payload is not JSON"), tag: env.payloadType };
   const notes: string[] = [];
-  // "Two signatures" means two keys — never one key under two spellings (AU-3, A7-02).
-  const distinctKeys = new Set(
-    verified.map((k) => {
-      const r = ctx.resolveKey(k);
-      return r === null ? k : keyIdentityOf(r);
-    }),
-  ).size;
-  if (distinctKeys >= 2) {
-    notes.push("two signatures but no countersign context — held as a countersign bundle, it would count as countersigned");
+  // "Two signatures" means two keys — never one key under two spellings (AU-3, A7-02) — and two keys somebody is shown
+  // to hold: with no request or acceptance beside it, an envelope shows that by an Ed25519 key, or by its own bytes
+  // naming the key (KS-H1, `../held`).
+  const names = [...new Set(verified.flatMap((k) => answer(k)?.named?.did ?? []))];
+  if (names.length >= 2) {
+    let bytes: Uint8Array = new Uint8Array(0);
+    try {
+      bytes = base64ToBytes(env.payload);
+    } catch {
+      // bytes that do not decode name nobody
+    }
+    if (heldSigners(names, { payload: bytes, signedTheirName: new Set() }).length >= 2) {
+      notes.push("two signatures but no countersign context — held as a countersign bundle, it would count as countersigned");
+    } else {
+      notes.push("signatures by more than one key, but the envelope alone does not show two keys that somebody holds — held as a countersign bundle, a key counts when somebody is shown to hold it there: by the request, an acceptance or the record naming it");
+    }
   }
   const deviceAsserted = DEVICE_ASSERTED_DSTS.includes(env.payloadType);
   if (deviceAsserted) notes.push("device-asserted: signed by the holder's own device or browser, never by a counterparty");

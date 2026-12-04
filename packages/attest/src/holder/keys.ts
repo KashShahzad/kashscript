@@ -130,10 +130,19 @@ export function keyOfResolved(r: ResolvedKey): KashPublicKey {
 /**
  * One name for a resolved key's material, `<type>:<hex>`, so two keyids that
  * resolve to one key — a `did:kash` and its `#fragment` alias, or a listed key
- * under two ids — count once wherever signers are counted (AU-3, A7-02).
+ * under two ids — count once wherever signers are counted (AU-3, A7-02). A
+ * P-256 key is named by its compressed point, given compressed or not (KS-H1).
  */
 export function keyIdentityOf(r: Pick<ResolvedKey, "type" | "publicKey">): string {
+  let bytes = r.publicKey;
+  if (r.type !== "Ed25519") {
+    try {
+      bytes = compressP256PublicKey(r.publicKey);
+    } catch {
+      // not a point on the curve: named by its bytes as given
+    }
+  }
   let hex = "";
-  for (let i = 0; i < r.publicKey.length; i++) hex += r.publicKey[i]!.toString(16).padStart(2, "0");
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i]!.toString(16).padStart(2, "0");
   return `${r.type}:${hex}`;
 }

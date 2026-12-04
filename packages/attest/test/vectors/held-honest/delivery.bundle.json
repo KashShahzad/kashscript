@@ -1,0 +1,108 @@
+{
+  "acceptances": [
+    {
+      "body": {
+        "act": "countersign",
+        "ceremony": {
+          "grade": 0,
+          "how": "link",
+          "practice": true,
+          "v": "oreoasis-ceremony/1"
+        },
+        "countersignerDid": "did:kash:DnaeY1HPHrRSk4REn4cvvdXHFMvRfXgEhVnomwD7Pi7NvZcW",
+        "keyCustody": "subject-generated",
+        "requestDigestSha256": "018bdc301476deaefa3d684e863914275ab90a438b1cf834a11b1b8cde499a37",
+        "requestId": "csr_895dba99e97598620aa606b9afec5851",
+        "signedAtUnix": 1794151760,
+        "subjectDigestSha256": "47faf62972d29e961db86275e451c827d7a6fda602abf8ba633ece3b4de0b99d",
+        "subjectPayloadType": "application/vnd.oreoasis.work-record+json"
+      },
+      "header": {
+        "typ": "countersign",
+        "v": 1
+      },
+      "signature": {
+        "alg": "es256",
+        "dst": "kash-countersign-v1\n",
+        "sig": "z2jYZNvWtGLqyikYdC2FryqmpAp48EnQbnqYnMBghoEGteVCPT4tr14SVhAZQVBMJQrpMBMWJxbjJeQdV4m9graaZ"
+      }
+    }
+  ],
+  "formatVersion": "kashscript-countersign/1",
+  "request": {
+    "body": {
+      "disclosures": [
+        {
+          "label": "From",
+          "value": "Practice House — Design"
+        },
+        {
+          "label": "Milestone",
+          "value": "Screens designed"
+        },
+        {
+          "label": "Done means",
+          "value": "Four screens in Figma, as the brief lists."
+        },
+        {
+          "label": "Built with",
+          "value": "Figma"
+        },
+        {
+          "label": "Scope",
+          "value": "Version 1 (SHA-256 6bb0a7f3740b6c13faf798d26cbdd0051f5a6530816354c36c923c345b0dbeff)"
+        },
+        {
+          "label": "Part of",
+          "value": "A piece of another organisation's client work: the client's scope SHA-256 e225ceb328ee7fa829ceeb8d9d8db9244990ec773fc586110dfddd2a17d4b3c8, under the consent rcpt_V8E1MXGV1M that client accepted."
+        },
+        {
+          "label": "Who approves",
+          "value": "Whoever holds the link Practice House — Design sent. The approval does not show who they are."
+        },
+        {
+          "label": "Signing grade",
+          "value": "0 — practice: a one-time key this browser makes; whoever holds the link approves."
+        },
+        {
+          "label": "Approval origin",
+          "value": "http://practice-house-mw7zmuct.localhost:4200"
+        }
+      ],
+      "expiresAtUnix": 1796743760,
+      "issuedAtUnix": 1794151760,
+      "nonceB64": "5JAkLBraFiwVhGrZRhrao5z1l8ACP33GHccTVT+UBW0=",
+      "relationshipContext": "oreoasis-acceptance:rcpt_JGF781FN5P",
+      "requestId": "csr_895dba99e97598620aa606b9afec5851",
+      "requesterDid": "did:kash:38JiR4f8CgiGNrFp5zGeR9seQcWFyDYhVAg4opFDpA1c",
+      "statement": "The output described in this record was received and accepted.",
+      "subjectDigestSha256": "47faf62972d29e961db86275e451c827d7a6fda602abf8ba633ece3b4de0b99d",
+      "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+      "withdrawalFeed": null
+    },
+    "header": {
+      "typ": "countersign-request",
+      "v": 1
+    },
+    "signature": {
+      "alg": "ed25519",
+      "dst": "kash-countersign-request-v1\n",
+      "sig": "z5iPe9WUnHVCidCGyKtMh4ofBG83JymKWX2dR3xaC5gJa6C3KE6RgZdADfxyk5m2CcvsXs5Wai5bypt8YnpvZWtqQ"
+    }
+  },
+  "subject": {
+    "payload": "eyJhY3Rpb24iOnsic3VtbWFyeSI6IlNjcmVlbnMgZGVzaWduZWQiLCJ0eXBlIjoibWlsZXN0b25lLmRlbGl2ZXIifSwiYWN0b3IiOnsiY2xhc3MiOiJvcmdhbmlzYXRpb24iLCJpZCI6ImRpZDprYXNoOjM4SmlSNGY4Q2dpR05yRnA1ekdlUjlzZVFjV0Z5RFloVkFnNG9wRkRwQTFjIn0sImlucHV0cyI6W10sIm1ldGEiOnsiYXBwcm92YWwiOiJieSB3aG9ldmVyIGhvbGRzIHRoZSBsaW5rIHRoZSBvcmdhbmlzYXRpb24gc2VudCIsImRvbmVNZWFucyI6IkZvdXIgc2NyZWVucyBpbiBGaWdtYSwgYXMgdGhlIGJyaWVmIGxpc3RzLiIsInByb2ZpbGUiOiJvcmVvYXNpcy1taWxlc3RvbmUvMSIsInN0YWNrIjpbIkZpZ21hIl0sInVwc3RyZWFtIjp7ImNvbnNlbnRSZWNlaXB0Tm8iOiJyY3B0X1Y4RTFNWEdWMU0iLCJyZWYiOiJlMjI1Y2ViMzI4ZWU3ZmE4MjljZWViOGQ5ZDhkYjkyNDQ5OTBlYzc3M2ZjNTg2MTEwZGZkZGQyYTE3ZDRiM2M4In19LCJvcmciOiJwcmFjdGljZS1ob3VzZS1tdzd6bXVjdCIsIm91dHB1dHMiOltdLCJyZWNlaXB0SWQiOiIwMU02WFdFR00zNTM5TVQyMkYxRkoyRjZWRiIsInJ1bGUiOnsiaGFzaCI6IjZiYjBhN2YzNzQwYjZjMTNmYWY3OThkMjZjYmRkMDA1MWY1YTY1MzA4MTYzNTRjMzZjOTIzYzM0NWIwZGJlZmYiLCJpZCI6ImVuZ2FnZW1lbnQuMDFNNlhXRUdLUVJRQ01OOFM0SEZFR01WV1Auc2NvcGUiLCJ2ZXJzaW9uIjoiMSJ9LCJzaGFwZSI6ImFjY2VwdGVkIiwic3BlYyI6Im9yZW9hc2lzLndvcmstcmVjb3JkLzEiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0aW1lc3RhbXAiOiIyMDI2LTExLTA4VDE1OjI5OjIwLjUxNVoifQ==",
+    "payloadType": "application/vnd.oreoasis.work-record+json",
+    "signatures": [
+      {
+        "keyid": "did:kash:38JiR4f8CgiGNrFp5zGeR9seQcWFyDYhVAg4opFDpA1c",
+        "sig": "BSIQMoqj3PBGoL+7tN8GeAA6k4nDYqcjuDeDF2ukElANGroMH/eY5829H5drTbIctDx+7xsM8KAWDgghGueKCQ=="
+      },
+      {
+        "keyid": "did:kash:DnaeY1HPHrRSk4REn4cvvdXHFMvRfXgEhVnomwD7Pi7NvZcW",
+        "sig": "MEQCIDwofLHJsrf6gIx84Y/ts+SleLdTPgaB4nmdwBFhlVxwAiAmsCbl/6rf7Eb78wsrNp1Bjai9wYi7a6ycWrsd6xp0Rw=="
+      }
+    ]
+  },
+  "withdrawal": null
+}

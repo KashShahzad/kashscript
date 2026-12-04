@@ -1,0 +1,175 @@
+{
+  "acceptances": [
+    {
+      "body": {
+        "act": "countersign",
+        "ceremony": {
+          "assertion": {
+            "authenticatorData": "p_LwXrsafVV798hBl-FOM4J82J8iZ25w1QmqLdaZCAYNAAAAAQ",
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiMkthWnlQOG1zUDFxa0dPZndNcGRBUmhOU2dSa3FxSng1QkVGRTZUb3ZEbyIsIm9yaWdpbiI6Imh0dHA6Ly9wcmFjdGljZS1wcmltZS1tdzd6bXVjdC5sb2NhbGhvc3Q6NDIwMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+            "signature": "MEUCIQDJnhbS4sOcfxGNQ11dClihQGTIPeB5o0CRnV9G-U406QIgILlVCGxWPB-i5rsnQPzLpBIg2nIP-APYsc6g7tvOZWU"
+          },
+          "channel": {
+            "hash": "fd58ab0c94ee2eed16bd3f7eef03230cd7a234e01336c9a9e786106a65a05165",
+            "kind": "email"
+          },
+          "credential": {
+            "alg": -7,
+            "flags": {
+              "be": true,
+              "bs": false,
+              "uv": true
+            },
+            "id": "5_khgVRoGcvVYmU2WClikMoZ1L-0prxy-sO6V0iN7Wg",
+            "new": true,
+            "publicKey": "pQECAyYgASFYIExVCRAZjEBt2nFpfLNN61iXG8OJ5zSakjQschqAh4ntIlggjtgwv9eGRbqvLp5iSaiMI53dIel3lGdyVFcuGI8-Ask"
+          },
+          "grade": 1,
+          "how": "passkey",
+          "origin": "http://practice-prime-mw7zmuct.localhost:4200",
+          "registration": {
+            "authenticatorData": "p_LwXrsafVV798hBl-FOM4J82J8iZ25w1QmqLdaZCAZNAAAAAAAAAAAAAAAAAAAAAAAAAAAAIOf5IYFUaBnL1WJlNlgpYpDKGdS_tKa8cvrDuldIje1opQECAyYgASFYIExVCRAZjEBt2nFpfLNN61iXG8OJ5zSakjQschqAh4ntIlggjtgwv9eGRbqvLp5iSaiMI53dIel3lGdyVFcuGI8-Ask",
+            "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiZTZrV0llREQ2dXNSZ0JXWndhSUg5RDRSb0JzLTNmRlNxRUpkYlNURHpBSSIsIm9yaWdpbiI6Imh0dHA6Ly9wcmFjdGljZS1wcmltZS1tdzd6bXVjdC5sb2NhbGhvc3Q6NDIwMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0"
+          },
+          "rpId": "practice-prime-mw7zmuct.localhost",
+          "statement": {
+            "approve": {
+              "nonce": "uPzHNoQZz0PX8X5fHsy56ctmUP8DzJBSlSwPNPsfoeE",
+              "time": 1794151760
+            },
+            "register": {
+              "nonce": "mdnh8RuGJTZcgsgIT-ul9LMPL4qRE_wY6Ds71v5JUhY",
+              "time": 1794151760
+            }
+          },
+          "ticket": {
+            "channel": {
+              "hash": "fd58ab0c94ee2eed16bd3f7eef03230cd7a234e01336c9a9e786106a65a05165",
+              "kind": "email"
+            },
+            "expiresAtUnix": 1794152360,
+            "issuedAtUnix": 1794151760,
+            "issuer": {
+              "did": "did:kash:DnaeVsHNVMFHoftu9xbX8SfxiHHHQbD94AK5Em5CbscQtJ24",
+              "publicKey": "BFDGrNai8oZB0fcdTXLQvw1pTzyJWF2lUEDV1m2VD_9poXQvzx2yIzUzw6YQ5iv9AOiazqt3qb-Z_J9qVO7zlMQ"
+            },
+            "nonce": "MWfZm_g_yGf51MH3DYswCg",
+            "requestId": "csr_ea835aa41d6a41bb1b9f9677f43c4ec3",
+            "sig": "RvpHz0rhtjaagsMXp4esfUc8fLmJL8cI9DL4H1e3j1u3kuenqelZ4JQa_d7SlKBsztGJJcImUCyvj6rFCv61AQ",
+            "v": "oreoasis-ceremony-ticket/1"
+          },
+          "v": "oreoasis-ceremony/1"
+        },
+        "countersignerDid": "did:kash:DnaetVxtMuRedAuTym3RsYiYsxXPEvGtdAom2GW3ev9BKC7N",
+        "keyCustody": "subject-generated",
+        "requestDigestSha256": "d5ca1529edc381971ba55139d3c2e0309e0d69c8e63ebc9654ccd0f3153ea83a",
+        "requestId": "csr_ea835aa41d6a41bb1b9f9677f43c4ec3",
+        "signedAtUnix": 1794151760,
+        "subjectDigestSha256": "81999a70a99d135977c1d3e7846415cb34788805efb49a7d7f4e9a880babc46d",
+        "subjectPayloadType": "application/vnd.oreoasis.work-record+json"
+      },
+      "header": {
+        "typ": "countersign",
+        "v": 1
+      },
+      "signature": {
+        "alg": "es256",
+        "dst": "kash-countersign-v1\n",
+        "sig": "z2EieEQHxjaCx5o9pWrvL212mqNmWh9VDoNEM3xBG2KC1FzAvEmNUtMxJ96vo69v9zQgNG7ZdcLcpEzWxKuneSpec"
+      }
+    }
+  ],
+  "formatVersion": "kashscript-countersign/1",
+  "request": {
+    "body": {
+      "disclosures": [
+        {
+          "label": "From",
+          "value": "Practice Prime — Studio"
+        },
+        {
+          "label": "Consent",
+          "value": "That the organisation named below does one piece of the work you agreed with Practice Prime — Studio, under the scope named here. Practice Prime — Studio still answers to you for all of the work."
+        },
+        {
+          "label": "The house",
+          "value": "Practice House — Design, as Practice Prime — Studio names it. It signs as did:kash:38JiR4f8CgiGNrFp5zGeR9seQcWFyDYhVAg4opFDpA1c."
+        },
+        {
+          "label": "The piece",
+          "value": "Booking screens, designed"
+        },
+        {
+          "label": "Done means",
+          "value": "Figma file of the four booking screens."
+        },
+        {
+          "label": "It receives",
+          "value": "the design brief, the brand guide"
+        },
+        {
+          "label": "Activity monitored",
+          "value": "None. The work is proven by accepted deliveries, never by watching anyone."
+        },
+        {
+          "label": "Scope",
+          "value": "Version 1 (SHA-256 e225ceb328ee7fa829ceeb8d9d8db9244990ec773fc586110dfddd2a17d4b3c8)"
+        },
+        {
+          "label": "Reference",
+          "value": "SHA-256 of the five fields: acb70b5bb803a4318f75988dcde3a39696bf7285092e316ebf05dce7b53437b0"
+        },
+        {
+          "label": "Reviewer",
+          "value": "Code TCYCAW"
+        },
+        {
+          "label": "Who approves",
+          "value": "The client's reviewer this link was made for, code TCYCAW. The approval does not show who they are."
+        },
+        {
+          "label": "Signing grade",
+          "value": "1 — a passkey made on this page's own address, after a one-time code to the email address Practice Prime — Studio declared for this reviewer. The passkey signs this record's hash, the request and the time."
+        },
+        {
+          "label": "Approval origin",
+          "value": "http://practice-prime-mw7zmuct.localhost:4200"
+        }
+      ],
+      "expiresAtUnix": 1794756560,
+      "issuedAtUnix": 1794151760,
+      "nonceB64": "Zako/f133fn3t5vk+1uGyBAiDqr+/NcoUdZ+HmxPVTI=",
+      "relationshipContext": "oreoasis-review:rcpt_V8E1MXGV1M:TCYCAW",
+      "requestId": "csr_ea835aa41d6a41bb1b9f9677f43c4ec3",
+      "requesterDid": "did:kash:E7611pCKK9o9fyScw5qM71McgGLYmjE8Z1zhn2gjaTEG",
+      "statement": "The output described in this record was received and accepted.",
+      "subjectDigestSha256": "81999a70a99d135977c1d3e7846415cb34788805efb49a7d7f4e9a880babc46d",
+      "subjectPayloadType": "application/vnd.oreoasis.work-record+json",
+      "withdrawalFeed": null
+    },
+    "header": {
+      "typ": "countersign-request",
+      "v": 1
+    },
+    "signature": {
+      "alg": "ed25519",
+      "dst": "kash-countersign-request-v1\n",
+      "sig": "z2k8XdkXkecGdh8KUJFpDUg7mrfPm5qNYfbSQX4k2Hew8Pgmiy6RC672siHgWjhH2VJZ4b8uHkzAhiQRypQPVZjQm"
+    }
+  },
+  "subject": {
+    "payload": "eyJhY3Rpb24iOnsic3VtbWFyeSI6IlRoZSBjbGllbnQgY29uc2VudHMgdGhhdCB0aGUgb3JnYW5pc2F0aW9uIHRoaXMgcmVjb3JkIG5hbWVzIGRvZXMgdGhlIHBpZWNlIGl0IG5hbWVzLCB1bmRlciB0aGUgY2xpZW50J3Mgc2NvcGUuIiwidHlwZSI6ImVuZ2FnZW1lbnQuc3ViY29udHJhY3QtY29uc2VudCJ9LCJhY3RvciI6eyJjbGFzcyI6Im9yZ2FuaXNhdGlvbiIsImlkIjoiZGlkOmthc2g6RTc2MTFwQ0tLOW85ZnlTY3c1cU03MU1jZ0dMWW1qRThaMXpobjJnamFURUcifSwiaW5wdXRzIjpbXSwibWV0YSI6eyJkYXRhU2NvcGUiOnsibW9uaXRvcmluZyI6Im5vbmUiLCJyZWNlaXZlcyI6WyJ0aGUgZGVzaWduIGJyaWVmIiwidGhlIGJyYW5kIGd1aWRlIl19LCJkb25lTWVhbnMiOiJGaWdtYSBmaWxlIG9mIHRoZSBmb3VyIGJvb2tpbmcgc2NyZWVucy4iLCJob3VzZURpZCI6ImRpZDprYXNoOjM4SmlSNGY4Q2dpR05yRnA1ekdlUjlzZVFjV0Z5RFloVkFnNG9wRkRwQTFjIiwicGllY2VUaXRsZSI6IkJvb2tpbmcgc2NyZWVucywgZGVzaWduZWQiLCJwcm9maWxlIjoiZW5nYWdlbWVudC5zdWJjb250cmFjdC1jb25zZW50LzIiLCJyZWZlcmVuY2UiOiJhY2I3MGI1YmI4MDNhNDMxOGY3NTk4OGRjZGUzYTM5Njk2YmY3Mjg1MDkyZTMxNmViZjA1ZGNlN2I1MzQzN2IwIiwicmV2aWV3ZXJzIjpbeyJjaGFubmVsIjp7Imhhc2giOiJmZDU4YWIwYzk0ZWUyZWVkMTZiZDNmN2VlZjAzMjMwY2Q3YTIzNGUwMTMzNmM5YTllNzg2MTA2YTY1YTA1MTY1Iiwia2luZCI6ImVtYWlsIn0sImNvZGUiOiJUQ1lDQVcifV0sInVwc3RyZWFtU2NvcGVIYXNoIjoiZTIyNWNlYjMyOGVlN2ZhODI5Y2VlYjhkOWQ4ZGI5MjQ0OTkwZWM3NzNmYzU4NjExMGRmZGRkMmExN2Q0YjNjOCJ9LCJvcmciOiJwcmFjdGljZS1wcmltZS1tdzd6bXVjdCIsIm91dHB1dHMiOltdLCJyZWNlaXB0SWQiOiIwMU02WFdFR0pFOTBDVkYwUUdQNFpFMVE3TSIsInJ1bGUiOnsiaGFzaCI6ImUyMjVjZWIzMjhlZTdmYTgyOWNlZWI4ZDlkOGRiOTI0NDk5MGVjNzczZmM1ODYxMTBkZmRkZDJhMTdkNGIzYzgiLCJpZCI6ImVuZ2FnZW1lbnQuMDFNNlhXRUdKNjEyMEpYMjBQQjRSRFQzUjIuc2NvcGUiLCJ2ZXJzaW9uIjoiMSJ9LCJzaGFwZSI6ImFjY2VwdGVkIiwic3BlYyI6Im9yZW9hc2lzLndvcmstcmVjb3JkLzEiLCJzdGF0dXMiOiJjb21wbGV0ZWQiLCJ0aW1lc3RhbXAiOiIyMDI2LTExLTA4VDE1OjI5OjIwLjQ2MloifQ==",
+    "payloadType": "application/vnd.oreoasis.work-record+json",
+    "signatures": [
+      {
+        "keyid": "did:kash:E7611pCKK9o9fyScw5qM71McgGLYmjE8Z1zhn2gjaTEG",
+        "sig": "bR3DOZ6WhYOTVkHSiQrgqIZ3Yftg4rlh1ndOPAq5selec+DoO61i1u+xaNqnx6K8q4ygUHkIs0pEXeETZXGQCQ=="
+      },
+      {
+        "keyid": "did:kash:DnaetVxtMuRedAuTym3RsYiYsxXPEvGtdAom2GW3ev9BKC7N",
+        "sig": "MEQCIGh7ngo7yb7ycxXVQU4ya0Bv8ltBPVpB7WgZkNmruurGAiAcBUY3JpeEEWu/FxSfMJk9FZjyV5fuSxDTV0Lx789GCw=="
+      }
+    ]
+  },
+  "withdrawal": null
+}

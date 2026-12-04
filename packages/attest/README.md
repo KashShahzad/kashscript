@@ -123,6 +123,15 @@ the key a keyid resolves to, the requester's own acceptance is never a countersi
 and the Ed25519 acceptance rule is pinned (identity-core `ed25519-strict`, vectors under
 `test/vectors/ed25519`). See [`docs/adr/0027`](../../docs/adr/0027-the-verifier-binds-the-issuer-to-the-key.md).
 
+Since KS-H1 (2026-12-04) a countersign bundle counts only keys somebody is shown to hold. A P-256
+signature does not by itself show which key made it, so a key counts when it is Ed25519, when it signed
+the request or an acceptance that names it, or when the record names it; two or more keys over the bytes
+with fewer than two shown to be held fail as `KEY_NOT_SHOWN_HELD`. See
+[`specs/countersign.md`](../../specs/countersign.md) v1.5. One key is one party elsewhere too: a session
+receipt compares its two parties by the key each names, never by its spelling, and an attestation
+record's issuer side and counterparty side, each its party and the delegate that signed for it, share
+no key, compared by name and by the key each signature was checked with.
+
 Since KS-Q4 (2026-11-18) a presented SD-JWT is checked only with `--audience` and `--nonce`, the
 identifier you are and the nonce you sent, and its binding must be within `--max-age` seconds
 (default 600) of now, or of `--at` for a file you check later. A header naming an algorithm outside
