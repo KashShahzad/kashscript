@@ -27,6 +27,7 @@ import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { gunzip, gzip, type InflateFunction } from "./gzip";
 import { decodeEnvelopePayload } from "./trust-list";
+import { heldResolver } from "../check-keys";
 import { keyOfResolved, type KeyResolver, type KeySource } from "./keys";
 
 export const DST_STATUS_LIST = "application/vnd.kash.status-list+json" as const;
@@ -285,7 +286,7 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
     ttlMs,
     cacheUntilUnix: cacheUntilOf(p.issuedAtUnix, p.validUntilUnix as number | null, ttlMs),
   };
-  const key = opts.resolveKey(p.issuer);
+  const key = heldResolver(opts.resolveKey)(p.issuer); // a name that is a key is held to that key (KS-H1)
   let signed = false;
   try {
     const res = await verifyEnvelope(envelope, (kid) => (kid === p.issuer && key !== null ? keyOfResolved(key) : null));

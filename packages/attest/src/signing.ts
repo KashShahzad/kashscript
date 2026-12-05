@@ -216,12 +216,21 @@ export async function verifyBytes(signature: Uint8Array, message: Uint8Array, ke
   }
 }
 
+/**
+ * The longest DID that can name a key. A `did:key` or `did:kash` of either type is under 60 characters; a longer one
+ * would decode to more bytes than a key and is refused anyway, so it is refused before decoding, whose cost grows with
+ * the square of the length (KS-H1: a file can carry a name of any length).
+ */
+const LONGEST_KEY_DID = 128;
+
 /** The key a `did:kash` (with or without a `#fragment`) declares, or null. Never throws. */
 export function resolveDidKey(keyid: string): KashPublicKey | null {
   if (typeof keyid !== "string") return null;
   const i = keyid.indexOf("#");
+  const did = i === -1 ? keyid : keyid.slice(0, i);
+  if (did.length > LONGEST_KEY_DID) return null;
   try {
-    return parseDidKey(i === -1 ? keyid : keyid.slice(0, i));
+    return parseDidKey(did);
   } catch {
     return null;
   }
@@ -240,8 +249,10 @@ export function resolveDidKey(keyid: string): KashPublicKey | null {
 export function resolveVerificationKey(keyid: string): KashPublicKey | null {
   if (typeof keyid !== "string") return null;
   const i = keyid.indexOf("#");
+  const did = i === -1 ? keyid : keyid.slice(0, i);
+  if (did.length > LONGEST_KEY_DID) return null;
   try {
-    return parseAnyKeyDid(i === -1 ? keyid : keyid.slice(0, i));
+    return parseAnyKeyDid(did);
   } catch {
     return null;
   }

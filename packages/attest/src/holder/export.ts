@@ -24,7 +24,7 @@ import { contentIdOf, recordIdOf } from "./record-id";
 import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { isRegisteredDst, lookupDst, type DstFamily } from "../dst";
 import { verifyCountersignBundle, type CountersignBundle } from "../countersign";
-import { askedOnce, namedKey } from "../check-keys";
+import { askedOnce, heldResolver, namedKey } from "../check-keys";
 import { heldSigners } from "../held";
 import {
   verifyHelperSet,
@@ -583,7 +583,9 @@ async function analyse(artifact: HeldArtifact | null, ctx: HeldRecordContext): P
   return emptyAnalysis("MALFORMED_ARTIFACT", `unknown artifact kind ${JSON.stringify(kind)}`);
 }
 
-export async function verifyHeldRecord(record: HeldRecord, ctx: HeldRecordContext): Promise<HeldRecordReport> {
+export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordContext): Promise<HeldRecordReport> {
+  // Every kind asks one resolver, held to the rule that a name that is a key gets only that key (KS-H1; WS-7's F4).
+  const ctx: HeldRecordContext = { ...given, resolveKey: heldResolver(given.resolveKey) };
   const reasons: HeldRecordFailureReason[] = [];
   const artifact = isPlainObject(record) && isPlainObject(record.artifact) ? (record.artifact as unknown as HeldArtifact) : null;
   const kind = artifact?.kind;

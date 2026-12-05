@@ -11,6 +11,7 @@
  * is written from the issuers (`issue-footfall-certificate` / `verify-attendance-scan`).
  */
 
+import { bytesHeldToName } from "../check-keys";
 import { AttestError } from "../errors";
 import { base64UrlToBytes, bytesToBase64Url, verifyRaw } from "../ed25519";
 
@@ -141,12 +142,17 @@ export async function verifyIndusToken(
   let certIdOk: boolean | null = null;
   if (p.prefix === "IVFC1") certIdOk = await checkVfcCertId(p.body);
 
+  // A kid written as a did:kash or did:key is held to that key (KS-H1): checked with another key, the token is not
+  // that kid's, whatever the signature says. A kid that names no key is the caller's to pair with a key, as before.
+  const kid = typeof p.header.kid === "string" ? p.header.kid : null;
+  const kidHeld = kid === null || bytesHeldToName(kid, publicKey);
+  if (!kidHeld) reason = "signer-misnamed";
+
   if (!signatureOk && reason === null) reason = "bad-signature";
   if (certIdOk === false && reason === null) reason = "certid-mismatch";
 
-  const kid = typeof p.header.kid === "string" ? p.header.kid : null;
   return {
-    ok: signatureOk && timeOk && certIdOk !== false,
+    ok: kidHeld && signatureOk && timeOk && certIdOk !== false,
     prefix: p.prefix,
     dst: p.dst,
     kid,

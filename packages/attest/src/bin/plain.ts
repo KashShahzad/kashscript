@@ -40,7 +40,7 @@ const uniq = (xs: readonly (string | null | undefined)[]): string[] => [...new S
  * what the file says, not something it showed.
  */
 export function plainLines(layer: PlainLayer, ok: boolean): string[] {
-  const who = layer.signed.length === 0 ? "nobody — the file carries no signature" : layer.signed.join(", ");
+  const who = layer.signed.length === 0 ? "nobody — no signature on it checks" : layer.signed.join(", ");
   return [
     line(ok ? "who signed" : "claims signed by", who),
     line("what was checked", layer.checked),
@@ -166,11 +166,11 @@ export function plainAsk(): PlainLayer {
   };
 }
 
-export function plainBundle(r: AuditBundleVerifyReport, keyGiven: boolean): PlainLayer {
+export function plainBundle(r: AuditBundleVerifyReport): PlainLayer {
   return {
     signed: uniq([...r.dsseVerifiedKeyids]),
-    checked: "the envelope signature; the required signer; the hash chain row by row; the anchor where there is one",
-    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${keyGiven ? "" : "; the signer's key came from the file itself, so confirm it out of band"}`,
+    checked: "the envelope signature; the required signer; that any name written as a did:kash or did:key is that very key; the hash chain row by row; the anchor where there is one",
+    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${r.reason === "SIGNER_MISNAMED" ? "; who made it — a name in it written as a did:kash or did:key does not match its key" : ""}${r.selfAsserted ? "; the signer's key came from the file itself, so confirm it out of band" : ""}`,
   };
 }
 
@@ -184,7 +184,7 @@ export function plainReport(r: DuedaleReportVerifyReport, keyGiven: boolean): Pl
 
 export function plainIndus(r: IndusVerifyResult): PlainLayer {
   return {
-    signed: uniq([r.kid]),
+    signed: r.reason === "signer-misnamed" ? [] : uniq([r.kid]),
     checked: `the signature against the key you gave; the time window${r.certIdOk !== null ? "; the certificate id derivation" : ""}`,
     notProven: "who holds the token; that the key belongs to the issuer it names — you supplied the key, so that is your check",
   };

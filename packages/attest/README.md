@@ -130,7 +130,9 @@ with fewer than two shown to be held fail as `KEY_NOT_SHOWN_HELD`. See
 [`specs/countersign.md`](../../specs/countersign.md) v1.5. One key is one party elsewhere too: a session
 receipt compares its two parties by the key each names, never by its spelling, and an attestation
 record's issuer side and counterparty side, each its party and the delegate that signed for it, share
-no key, compared by name and by the key each signature was checked with.
+no key, compared by name and by the key each signature was checked with. A name that is a key — a
+`did:kash` or `did:key` — is held to that key wherever attest reads one (an audit bundle reports
+`SIGNER_MISNAMED`), and a key read from the file is always reported as one (`selfAsserted`).
 
 Since KS-Q4 (2026-11-18) a presented SD-JWT is checked only with `--audience` and `--nonce`, the
 identifier you are and the nonce you sent, and its binding must be within `--max-age` seconds

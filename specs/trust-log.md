@@ -1,6 +1,6 @@
 # The trust log — issuers, lists and attestations by salted hash, with a public witness for time
 
-- **Status:** v1, built 2026-11-18 (KS-Q4). attest `0.3.0-alpha.0` checks it; kash `0.6.0-alpha.0` writes it. **Not published.**
+- **Status:** v1, built 2026-11-18 (KS-Q4). attest `0.3.0-alpha.0` checks it; kash `0.6.0-alpha.0` writes it. Both published 2026-11-18 under `alpha` `[v 12-05, registry]`.
 - **Decision drivers:** ECOSYSTEM d84 P6 (a trust log in Certificate Transparency's manner, before gear 3) · d91(a) (time comes from a witness, never the signer) · d91(f) (the trust list is three assertions with issuer classes) · d91(i) (a receipt issued before the log began carries a witness dated when anchored, never backdated) · d28 (never build anything whose verification requires us) · d27 (hashes, never content) · d5 (OpenTimestamps) · STRATEGY rule 8 (no format of our own where an open one fits).
 - **Decision record:** [ADR-0030](../docs/adr/0030-the-trust-log-and-hardened-checking.md). **Code:** `@kashscript/attest/log`, `@kashscript/attest/log-files`, `@kashscript/attest/witness`; `kash log`; `attest log verify`.
 
@@ -215,5 +215,5 @@ attest's `SIGNATURE_PROFILES` (`./signing`) is the one registry of what may sign
 
 | Version | Date | Change |
 |---|---|---|
-| **v1.1** | 2026-12-01 | OS-3h (attest). §8 says what an OpenTimestamps proof may ask of a checker, and what a stamp and an upgrade take from a calendar. No shape, tag or verdict is new. attest `0.3.0-alpha.6`. **Not published.** |
+| **v1.1** | 2026-12-01 | OS-3h (attest). §8 says what an OpenTimestamps proof may ask of a checker, and what a stamp and an upgrade take from a calendar. No shape, tag or verdict is new. attest `0.3.0-alpha.6`, published 2026-12-01 under `alpha` `[v 12-05, registry]`. |
 | **v1** | 2026-11-18 | KS-Q4. The four entries and the guard; the leaf and the salted hash; the checkpoint; the inclusion and consistency proofs; the files and the audit; the time verdict with `CLAIMED_BEFORE_WITNESS` and `CLAIMED_AFTER_WITNESS`; backfilled entries, held only before the log began; OpenTimestamps and RFC 3161 witnesses; `kash log`; the profile registry with ML-DSA-65 reserved. attest `0.3.0-alpha.0`, kash `0.6.0-alpha.0`. **Not published.** |

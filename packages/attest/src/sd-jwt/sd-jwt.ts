@@ -25,6 +25,7 @@
 
 import { base64UrlToBytes, bytesToBase64Url } from "../ed25519";
 import { decodeJws, didOfJwk, keyOfJwk, signJws, verifyJws, type DecodedJws, type JwsSigner } from "./jws";
+import { heldResolver } from "../check-keys";
 import { keyOfResolved, stripFragment, type KeyResolver, type KeySource } from "../holder/keys";
 import { isAllowedJoseAlg } from "../signing";
 import { isAlgorithmUnsupported } from "@kashscript/identity-core";
@@ -352,8 +353,10 @@ async function verifySdJwtInner(input: string, opts: VerifySdJwtOptions): Promis
       [`the header's kid (${typeof kid === "string" ? stripFragment(kid) : String(kid)}) is not the issuer (${stripFragment(iss)}) — the key is the issuer's, and a kid only selects among its keys`],
     );
   }
-  const key = opts.resolveKey(iss) ?? opts.resolveKey(stripFragment(iss));
-  if (key === null) return report({ reason: "ISSUER_KEY_UNRESOLVED", issuer: iss, vct }, ["the issuer's key is not self-certifying, listed or held"]);
+  // A name that is a key is held to that key, whatever the caller's resolver answers (KS-H1).
+  const resolveKey = heldResolver(opts.resolveKey);
+  const key = resolveKey(iss) ?? resolveKey(stripFragment(iss));
+  if (key === null) return report({ reason: "ISSUER_KEY_UNRESOLVED", issuer: iss, vct }, ["the issuer's key is not self-certifying, listed or held, or the key given for it is not the one its name names"]);
   if (!(await verifyJws(jwt, keyOfResolved(key)))) {
     const mismatch = jwt.header.alg !== (key.type === "P-256" ? "ES256" : "EdDSA");
     return report(

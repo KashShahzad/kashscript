@@ -187,8 +187,15 @@ function printClaimDetail(c: {
   out(`    by               : ${by} · ${algs}${c.reason ? ` · ${c.reason}` : ""}`);
 }
 
+/**
+ * A line as the terminal shows it. A name comes from the file, so a control character, a line break, a character
+ * nobody sees or a direction mark in it is written as \u{XXXX}: it cannot start a line of its own, colour or hide the
+ * text after it, or read as another name (KS-H1).
+ */
+const UNPRINTED = /[\u0000-\u001f\u007f-\u009f\u00a0\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202f\u205f-\u206f\ufeff]/g;
 function out(line: string): void {
-  process.stdout.write(line + "\n");
+  const shown = line.replace(UNPRINTED, (c) => `\\u{${c.charCodeAt(0).toString(16).padStart(4, "0")}}`);
+  process.stdout.write(shown + "\n");
 }
 /** The checker's plain layer (law 9): who signed, what was checked, what this does not prove. Always just before RESULT. */
 function printPlain(layer: PlainLayer, ok: boolean): void {
@@ -635,7 +642,7 @@ function printAsk(key: unknown, violations: readonly AskViolation[]): void {
   out(`RESULT: ${violations.length === 0 ? "PASS" : "FAIL"}`);
 }
 
-function printBundle(r: AuditBundleVerifyReport, keyGiven: boolean): void {
+function printBundle(r: AuditBundleVerifyReport): void {
   out(`DSSE audit bundle`);
   out(`  dsse signature     : ${r.dsseOk ? "ok" : "FAIL"} (signers: ${r.dsseVerifiedKeyids.join(", ") || "none"})`);
   out(`  required signer    : ${r.requiredSignerVerified ? "ok" : "FAIL"}`);
@@ -643,8 +650,9 @@ function printBundle(r: AuditBundleVerifyReport, keyGiven: boolean): void {
   out(`  anchor             : ${r.anchorPresent ? `present — root ${r.anchorRootMatches ? "ok" : "FAIL"}, binds-chain ${r.anchorBindsChain ? "ok" : "FAIL"}` : "none (locally tamper-evident only)"}`);
   const w = r.anchor?.witness;
   if (w) out(`  witness            : ${w.backend}${w.backend !== "none" ? " — confirm with rekor-cli / ots verify" : ""}`);
+  if (r.reason !== null) out(`  reason             : ${r.reason}`);
   // A key from inside the file names a claimant, not a signer: the plain layer says "claims signed by".
-  printPlain(plainBundle(r, keyGiven), r.ok && !r.selfAsserted);
+  printPlain(plainBundle(r), r.ok && !r.selfAsserted);
   out(`RESULT: ${r.ok ? (r.selfAsserted ? INTEGRITY_ONLY : "PASS") : "FAIL"}`);
 }
 
@@ -973,7 +981,7 @@ async function main(): Promise<void> {
         ...(trustedKeysByDid !== undefined ? { trustedKeysByDid } : {}),
         ...(requireSignerDid !== undefined ? { requireSignerDid } : {}),
       });
-      printBundle(report, args.key !== undefined);
+      printBundle(report);
       process.exit(exitFor(report.ok, report.selfAsserted));
     } catch (e) {
       if (e instanceof TamperError) {

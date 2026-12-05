@@ -20,6 +20,7 @@ import {
   type DsseSigner,
 } from "./dsse";
 import { hexToBytes } from "./chain";
+import { bytesHeldToName } from "./check-keys";
 import { AttestError } from "./errors";
 import {
   InMemoryDidRegistry,
@@ -58,7 +59,9 @@ export async function signAuditBundle(
 }
 
 /** Rebuild a fresh DID registry from the export's keys and run the forensic scan
- *  over its rows — the offline chain re-verification. Throws `TamperError` on tamper. */
+ *  over its rows — the offline chain re-verification. Throws `TamperError` on tamper.
+ *  Each row is checked under the key the file lists for its actor; whether a name that
+ *  is a key is listed beside that key is {@link verifyAuditBundle}'s check. */
 export async function importAndVerify(exp: AuditTrailExport): Promise<ForensicScanReport> {
   const didRegistry = new InMemoryDidRegistry();
   for (const entry of exp.dids) {
@@ -71,21 +74,38 @@ export async function importAndVerify(exp: AuditTrailExport): Promise<ForensicSc
   return forensicConsistencyScan(exp.sessionId, exp.rows, didRegistry);
 }
 
+/**
+ * Why a bundle whose envelope, chain and anchor may each be consistent is still refused (KS-H1; Indorania's WS-7
+ * review, F4). `SIGNER_MISNAMED`: a name that is a key — a `did:kash` or `did:key`, with or without a `#fragment` —
+ * listed in the file beside another key, or shown to have been signed under by another key. A name that names no
+ * key (a label such as `visa:<hex>`, or a colon name) is read beside the key it is given, as it always was.
+ */
+export type AuditBundleFailureReason = "SIGNER_MISNAMED";
+
 export interface AuditBundleVerifyOptions {
-  /** Out-of-band trusted keys (`did` → 64-hex). Overrides the payload-embedded key. */
+  /**
+   * Out-of-band trusted keys (`did` → 64-hex), for the envelope's signature: each overrides the key the file lists
+   * for that name. The ledger rows are checked under the file's own keys, each name held by the file's `dids`. A name
+   * that is a key is held to that key: given another, it verifies nothing, and if the signature checks under that
+   * other key the report says `SIGNER_MISNAMED`.
+   */
   readonly trustedKeysByDid?: ReadonlyMap<string, string>;
   /** Require this DID to be among the verified DSSE signers. */
   readonly requireSignerDid?: string;
 }
 
 export interface AuditBundleVerifyReport {
-  /** The envelope, the chain and the anchor are consistent with one another. */
+  /** The envelope, the chain and the anchor are consistent with one another, and no name is misused (`reason` null). */
   readonly ok: boolean;
+  /** Why the bundle is refused when its parts are consistent but a name is not; null otherwise. */
+  readonly reason: AuditBundleFailureReason | null;
   /**
-   * No trusted key was supplied, so every key that verified came from inside the
-   * file: `ok` then means the file is consistent with itself and nothing about
-   * who signed it (AU-3, A7-06). Naming a `requireSignerDid` lifts nothing —
-   * that string is in the file too. The CLI exits 3, INTEGRITY ONLY, on this.
+   * A key that verified came from inside the file, or no trusted key was supplied:
+   * `ok` then means the file is consistent with itself and nothing about who signed
+   * it (AU-3, A7-06). False only when trusted keys were supplied and every key that
+   * verified is one of them (KS-H1: a key given for one name lifts nothing from
+   * another). Naming a `requireSignerDid` lifts nothing — that string is in the file
+   * too. The CLI exits 3, INTEGRITY ONLY, on this.
    */
   readonly selfAsserted: boolean;
   readonly dsseOk: boolean;
@@ -118,15 +138,30 @@ export async function verifyAuditBundle(
   options: AuditBundleVerifyOptions = {},
 ): Promise<AuditBundleVerifyReport> {
   const claimed = decodeClaimedExport(envelope);
+  // Where each keyid's key came from: the caller's trusted keys, or the file. A name that is a key and was offered
+  // another is kept aside, so that whether that other key made a signature under it can be asked.
+  const given = new Set<string>();
+  const offeredAnother = new Map<string, Uint8Array>();
   const resolve = (keyid: string): Uint8Array | null => {
     // audit r1 F3: a malformed hex key (attacker-controlled `publicKeyHex` /
     // trusted-map entry) must make the signature UNVERIFIABLE (→ ok:false), not
     // crash the verifier with an uncaught KashCryptoError. Fail closed to null.
     try {
       const trusted = options.trustedKeysByDid?.get(keyid);
-      if (trusted !== undefined) return hexToBytes(trusted);
-      const entry = claimed.dids?.find((d) => d.did === keyid);
-      return entry !== undefined ? hexToBytes(entry.publicKeyHex) : null;
+      let bytes: Uint8Array;
+      if (trusted !== undefined) bytes = hexToBytes(trusted);
+      else {
+        const entry = claimed.dids?.find((d) => d.did === keyid);
+        if (entry === undefined) return null;
+        bytes = hexToBytes(entry.publicKeyHex);
+      }
+      // A name that is a key verifies only under that key.
+      if (!bytesHeldToName(keyid, bytes)) {
+        offeredAnother.set(keyid, bytes);
+        return null;
+      }
+      if (trusted !== undefined) given.add(keyid);
+      return bytes;
     } catch {
       return null;
     }
@@ -146,7 +181,28 @@ export async function verifyAuditBundle(
     throw new AttestError("MALFORMED_PAYLOAD", "the audit bundle's payload is not an audit export (a JSON object with rows and dids)");
   }
   const exp = claimedExport as AuditTrailExport;
-  const selfAsserted = options.trustedKeysByDid === undefined || options.trustedKeysByDid.size === 0;
+  const noneGiven = options.trustedKeysByDid === undefined || options.trustedKeysByDid.size === 0;
+  const selfAsserted = noneGiven || dsse.verifiedKeyids.some((k) => !given.has(k));
+
+  // A name that is a key, listed beside another key — the signer's or a row's actor's — or shown to have been
+  // signed under by the other key it was offered.
+  let reason: AuditBundleFailureReason | null = null;
+  for (const entry of exp.dids as ReadonlyArray<unknown>) {
+    if (entry === null || typeof entry !== "object") continue; // malformed: the chain scan below refuses it, as before
+    const { did, publicKeyHex } = entry as { did?: unknown; publicKeyHex?: unknown };
+    if (typeof did !== "string" || typeof publicKeyHex !== "string") continue;
+    let bytes: Uint8Array;
+    try {
+      bytes = hexToBytes(publicKeyHex);
+    } catch {
+      continue;
+    }
+    if (!bytesHeldToName(did, bytes)) reason = "SIGNER_MISNAMED";
+  }
+  if (reason === null && offeredAnother.size > 0) {
+    const underAnother = await verifyEnvelope(envelope, (keyid) => offeredAnother.get(keyid) ?? null);
+    if (underAnother.ok) reason = "SIGNER_MISNAMED";
+  }
   const requiredSignerVerified =
     options.requireSignerDid === undefined
       ? true
@@ -170,6 +226,7 @@ export async function verifyAuditBundle(
   }
 
   const ok =
+    reason === null &&
     dsse.ok &&
     requiredSignerVerified &&
     forensic.ok &&
@@ -177,6 +234,7 @@ export async function verifyAuditBundle(
 
   return {
     ok,
+    reason,
     selfAsserted,
     dsseOk: dsse.ok,
     dsseVerifiedKeyids: dsse.verifiedKeyids,

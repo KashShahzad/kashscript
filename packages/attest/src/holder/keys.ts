@@ -22,6 +22,7 @@
 
 import { compressP256PublicKey, parseDid, type KashKeyType, type KashPublicKey } from "@kashscript/identity-core";
 import { hexToBytes } from "../chain";
+import { heldResolver } from "../check-keys";
 import { resolveVerificationKey } from "../signing";
 
 export type KeySource = "self-certifying" | "trust-list" | "unpinned-trust-list" | "held-key";
@@ -105,7 +106,8 @@ export function makeKeyResolver(
   trustListKeys: ReadonlyMap<string, ListedKey>,
   heldKeys: ReadonlyMap<string, Uint8Array | KashPublicKey>,
 ): KeyResolver {
-  return (keyid: string) => {
+  // A list or a holder's own keys can carry any keyid: one written as a did:kash or did:key that it is not gets no key (KS-H1).
+  return heldResolver((keyid: string) => {
     if (typeof keyid !== "string" || keyid.length === 0) return null;
     const self = selfCertifyingTypedKey(keyid);
     if (self !== null) return { keyid, publicKey: self.publicKey, type: self.type, source: "self-certifying" };
@@ -119,7 +121,7 @@ export function makeKeyResolver(
       return { keyid, publicKey: k.publicKey, type: k.type, source: "held-key" };
     }
     return null;
-  };
+  });
 }
 
 /** The typed key a resolver returned — what `verifyEnvelope` and `verifyJws` take. */

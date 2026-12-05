@@ -25,7 +25,7 @@ import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "../ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { AttestError } from "../errors";
 import { jwkOf } from "../sd-jwt/jws";
-import { askedOnce, namedKey } from "../check-keys";
+import { askedOnce, heldToItsName, namedKey } from "../check-keys";
 import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey, type VerifyKey } from "../signing";
 import type { StatusListEntry } from "../holder/status-list";
 import { checkAttestation, checkMandate } from "./faults";
@@ -136,11 +136,14 @@ interface CheckKeys {
   readonly did: (keyid: string) => string | null;
 }
 
-/** The caller's resolver, asked once for each keyid, each answer kept as the key its did:kash names (KS-H1, `../check-keys`). */
+/**
+ * The caller's resolver, asked once for each keyid, each answer kept as the key its did:kash names (KS-H1, `../check-keys`);
+ * a keyid that names a key and is answered with another is answered with nothing (KS-H1; WS-7's F4).
+ */
 function keysOnce(resolve: (keyid: string) => VerifyKey | null): CheckKeys {
   const answer = askedOnce((keyid: string) => {
     const k = resolve(keyid);
-    return k === null ? null : namedKey(k);
+    return k === null ? null : heldToItsName(keyid, namedKey(k));
   });
   return { key: (keyid) => answer(keyid)?.key ?? null, did: (keyid) => answer(keyid)?.did ?? null };
 }

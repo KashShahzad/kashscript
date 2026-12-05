@@ -3,7 +3,7 @@
 **`specs/session-receipt.md` — v1.1 · 2026-10-10 · PL-3, GP-6 · verification in `@kashscript/attest/exchange` (Apache-2.0) · DST `application/vnd.indorania.session-event+json`, owner `indorania` · anchor leaf `kash-session-head-v1\n` (`merkle-leaf`), owner `@kashscript/attest`.**
 Decisions: ECOSYSTEM d41, d42 §4, d47(d), d49 · builds on [countersign](countersign.md) and [the holder contract](holder-contract.md).
 
-> **What exists, and what does not.** The format and its verifier are built in attest source (`0.2.0-alpha.1`), with vectors, and **unpublished**. No session host, portal queue or wallet thread exists (PL-8, PL-9, PL-10). Nothing here has run at a counter.
+> **What exists, and what does not.** The format and its verifier are built in attest source (`0.2.0-alpha.1`), with vectors, published 2026-09-25 `[v 12-05, registry]`. No session host, portal queue or wallet thread exists (PL-8, PL-9, PL-10). Nothing here has run at a counter.
 >
 > **v1.1 (2026-10-10):** the anchor's second version (§3) is in attest `0.2.0-alpha.4`, **published under the `alpha` tag on 2026-10-10** `[v 10-10, npm view dist-tags]`. No host writes it yet: Indorania's practice anchoring still writes a first-version anchor, with its own RFC 6962 path inside the witness receipt, which attest does not read.
 
@@ -130,6 +130,6 @@ The first-version repair receipt (`session-receipt-complete.v1.json`, attest `al
 
 | Version | Date | Change |
 |---|---|---|
-| **v1.2** | 2026-12-04 | **KS-H1:** the two parties are compared by the keys they name, never by how they are written, so a receipt whose parties are one key fails as `PARTIES_INVALID` and is never proof. No format change; every vector verifies as before. attest `0.3.0-alpha.7`, **not published**. |
+| **v1.2** | 2026-12-04 | **KS-H1:** the two parties are compared by the keys they name, never by how they are written, so a receipt whose parties are one key fails as `PARTIES_INVALID` and is never proof. No format change; every vector verifies as before. attest `0.3.0-alpha.7`, **published 2026-12-05**. |
 | **v1.1** | 2026-10-10 | **The anchor's second version (GP-6)**, by addition: `kashscript-session-anchor/2`, one RFC 6962 tree per batch, each receipt carrying the root and its own audit path. The leaf tag `kash-session-head-v1\n` was registered first (a new `merkle-leaf` family); the batch's size is in every leaf. First-version anchors verify forever and say they carry no inclusion proof; an unknown anchor format is checked by its head only. §6 is a worked example. Verification in attest `0.2.0-alpha.4`, with new vectors in `test/vectors/anchor`; every earlier vector untouched — **published (`alpha`) 2026-10-10**. |
 | **v1** | 2026-09-25 | Lines, both signatures, the chain, the four profiles, salted line items with a shared total, disagreement as a line, the anchor, pending vs complete. Verification in attest `0.2.0-alpha.1`, with vectors — **unpublished**. |
