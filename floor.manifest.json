@@ -15,6 +15,10 @@
     "packages/attest/src/batch/seal.ts#<module>": {
       "kind": "internal",
       "why": "count() here is a schema helper that declares an integer field of a batch's seal; nothing is counted"
+    },
+    "specs/tck/module-manifest@2/make-cases.mjs#<module>": {
+      "kind": "internal",
+      "why": "count(rows) here is a FEEL condition inside a conformance case's manifest (a set-up step's done when, specs/module-manifest.md §10.6), written as data and never run; nothing is counted"
     }
   },
   "waivers": [

@@ -1,0 +1,45 @@
+# @kashscript/module-manifest
+
+The module manifest, `module-manifest/2`. It is one strict document in which a module or a cartridge declares its objects, acts, roles, views, totals and words, and its publisher signs it. This package holds:
+
+- the reader, which refuses any key the format does not name;
+- the fifteen lints;
+- the conditions, written in FEEL and run through `@kashscript/predicate`;
+- the words in each language, each held by its hash;
+- the publisher's signature, checked against the reader's own trusted list;
+- the rules by which a page holds a host's answers (rows, readers, offers).
+
+Apache-2.0. The specification is [specs/module-manifest.md](../../specs/module-manifest.md) (CC BY 4.0). Its conformance cases are in [specs/tck/module-manifest@2/](../../specs/tck/module-manifest@2/), made by a script that uses none of this code. The decision record is [ADR-0041](../../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).
+
+## Who writes the rules
+
+**The manifest's rules are written by Oreoasis, the operations system whose modules it declares (ecosystem decision 102).** This repository publishes the code and the cases, and changes them only after a rule has changed there. ADR-0041 describes the route: the cases change here first, then the code, then the version, and the founder publishes. The package was copied from Oreoasis's workspace at its commit `87b03b0` (OS-11 (2/2), 2026-12-06). It differs only where an open package needs it, and the ADR lists each difference.
+
+## The acts in force are your input
+
+Lint 9 and lint 13 hold an act to the class and the confirmation of an act already in force with the same name. Which acts are in force depends on who is checking, so the package holds no list of them. **Every check takes `inForce`, and none has a default.** A reader with no acts in force passes `NONE_IN_FORCE`. A host passes its own table, read with `readInForce`.
+
+```ts
+import { checkSignedManifest, NONE_IN_FORCE } from "@kashscript/module-manifest";
+
+const result = await checkSignedManifest(envelope, {
+  words: { en, ur, "ur-Latn": urLatn }, // its words document in each language, held by the hashes the signature covers
+  trusted: [publisherDid],              // the publishers you trust; any other key is refused, however valid
+  inForce: NONE_IN_FORCE,               // or your own table: readInForce({ classes, confirmed })
+});
+if (!result.ok) console.log(result.problems);
+```
+
+`readManifest` checks a document's shape alone. `lintManifest` runs the lints on a manifest you have already read. `signManifest` signs it as its publisher, with the key whose `did:kash` or `did:key` the `publisher` field names.
+
+## What it never holds
+
+The package holds no manifest of anyone's, no act's name in force anywhere, and no publisher's key. Its tests read sample manifests from `fixtures/`, which are not in the published package.
+
+## Working on it
+
+```bash
+bun run typecheck
+bun run test       # the tests' typecheck, then every suite, the conformance cases included
+bun run build      # dist/, with declarations
+```

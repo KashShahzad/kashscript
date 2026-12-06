@@ -19,7 +19,7 @@ RW-2 (2026-11-09), carrying out P6 (ECOSYSTEM d84(f)): *revoke the old npm token
 
 Every run, dry or real, uploads `release/` (tarballs, SBOMs, `published.json`) as the workflow artifact `npm-release-<run id>`, kept 30 days.
 
-`scripts/trusted-publishing.json` lists every open package — twelve at RW-2, thirteen since RW-17 added `floor` — so the token path in `publish-to-npmjs.ts` refuses every one of them.
+`scripts/trusted-publishing.json` lists every open package — twelve at RW-2, thirteen since RW-17 added `floor`, fifteen since OS-11 (2/2) added `module-manifest` and `seat` — so the token path in `publish-to-npmjs.ts` refuses every one of them.
 
 ## 2. The founder's steps on npmjs.com — one trusted publisher per package
 
@@ -32,7 +32,7 @@ Each of the twelve exists on npm `[v 11-09, npm view]`, so each can take a trust
 | Workflow filename | `publish.yml` |
 | Environment name | `npm-publish` |
 
-The twelve, in dependency order: `@kashscript/identity-core` · `@kashscript/lexicons` · `@kashscript/attest` · `@kashscript/identity-sdk` · `@kashscript/identity-zkp` · `@kashscript/identity-server` · `@kashscript/muffler` · `@kashscript/terms` · `@kashscript/predicate` · `@kashscript/wallet` · `@kashscript/whiffin` · `@kashscript/kash`. The thirteenth, `@kashscript/floor` (RW-17), depends on none of them and does not exist on npm yet: §2a.
+The twelve, in dependency order: `@kashscript/identity-core` · `@kashscript/lexicons` · `@kashscript/attest` · `@kashscript/identity-sdk` · `@kashscript/identity-zkp` · `@kashscript/identity-server` · `@kashscript/muffler` · `@kashscript/terms` · `@kashscript/predicate` · `@kashscript/wallet` · `@kashscript/whiffin` · `@kashscript/kash`. The thirteenth, `@kashscript/floor` (RW-17), depends on none of them and does not exist on npm yet: §2a. The fourteenth and fifteenth, `@kashscript/module-manifest` and `@kashscript/seat` (OS-11 (2/2), ADR-0041), depend on `attest`, the first on `predicate` too, and do not exist on npm yet either: §2a, its note of 2026-12-06.
 
 ## 2a. A brand-new package — `@kashscript/floor`
 
@@ -51,6 +51,8 @@ npmjs.com takes a trusted publisher in a package's settings, so the package must
 4. If npm made the placeholder `latest`, point `latest` at the real version once you want it there: `npm dist-tag add @kashscript/floor@0.1.0-alpha.0 latest`.
 
 *Dated note, 2026-11-26, from floor's first publish:* `npm trust github …` refuses a package that does not exist yet (npm's own `npm trust` page), so step 1 cannot work for a new package — go straight to step 2. **A new trusted-publisher configuration must complete its first publish within 2 days, or it expires** and must be deleted and made again (npm's trusted-publishers page): run step 3 the same day as the registration. npm made the placeholder `latest` despite `--tag reserve`, so step 4 is needed. A second version, `0.0.0-stage` ("Temporary package placeholder for staged publishing", no code), appeared beside the placeholder; how it was made is not recorded.
+
+*Dated note, 2026-12-06, OS-11 (2/2):* `@kashscript/module-manifest` (directory `packages/module-manifest`) and `@kashscript/seat` (`packages/seat`) take this route too: step 2 for each name, then each one's trusted publisher, then step 3 the same day with `packages` = `attest predicate module-manifest seat` in one run. Both pin their tree's attest (`0.3.0-alpha.9`) exactly, and the manifest's package pins `predicate` `0.3.0-alpha.11`, so those two go first in the same run. Then step 4 for each, if npm made its placeholder `latest`.
 
 ## 3. The canary dry run — `terms`
 

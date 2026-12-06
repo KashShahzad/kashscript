@@ -1,0 +1,337 @@
+{
+  "note": "DST_REGISTRY as published in @kashscript/attest 0.3.0-alpha.8, written before OS-11 (2/2) appended to it. The registry is append-only: every row here stays, unchanged and in this order (test/os11-names.test.ts).",
+  "entries": [
+    {
+      "tag": "kash-record-v1\n",
+      "owner": "@kashscript/identity-core",
+      "family": "kash-event",
+      "kind": "default Kash-Event record"
+    },
+    {
+      "tag": "kash-grant-v1\n",
+      "owner": "duedale → @kashscript/whiffin",
+      "family": "kash-event",
+      "kind": "purpose-bound grant (grant→deliver→redeem)"
+    },
+    {
+      "tag": "kash-report-v1\n",
+      "owner": "duedale → @kashscript/whiffin",
+      "family": "kash-event",
+      "kind": "every-rupee reconciliation report"
+    },
+    {
+      "tag": "oreoasis-ledger-v1\n",
+      "owner": "oreoasis → @kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "signed action-ledger row"
+    },
+    {
+      "tag": "oreoasis-attestation-v1\n",
+      "owner": "oreoasis → @kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "compile-SOP attestation"
+    },
+    {
+      "tag": "application/vnd.oreoasis.audit-bundle+json",
+      "owner": "oreoasis → @kashscript/hudhud",
+      "family": "dsse-type",
+      "kind": "DSSE audit-bundle payloadType"
+    },
+    {
+      "tag": "application/vnd.oreoasis.agent-receipt+json",
+      "owner": "oreoasis → @oreoasis/sdk",
+      "family": "dsse-type",
+      "kind": "DSSE Agent Receipt payloadType — one signed AI-agent action"
+    },
+    {
+      "tag": "application/vnd.oreoasis.work-record+json",
+      "owner": "oreoasis → @oreoasis/sdk",
+      "family": "dsse-type",
+      "kind": "DSSE Work Record payloadType — one signed unit of work, by a person, an agent or a system"
+    },
+    {
+      "tag": "application/vnd.oreoasis.predicate+json",
+      "owner": "oreoasis → core-host",
+      "family": "dsse-type",
+      "kind": "DSSE predicate payloadType — a signed yes/no over the work ledger, naming its window and the rule version it was judged against"
+    },
+    {
+      "tag": "application/vnd.oreoasis.improvement-statement-request+json",
+      "owner": "oreoasis → core-host",
+      "family": "dsse-type",
+      "kind": "DSSE holder request for an improvement statement — signed by the author's per-relationship key"
+    },
+    {
+      "tag": "application/vnd.oreoasis.improvement-statement+json",
+      "owner": "oreoasis → core-host",
+      "family": "dsse-type",
+      "kind": "DSSE improvement statement — the establishment attests n adopted revisions by this holder, in a period, to these rules; issued only on the holder's request"
+    },
+    {
+      "tag": "application/vnd.oreoasis.holder-export-request+json",
+      "owner": "oreoasis → core-host",
+      "family": "dsse-type",
+      "kind": "DSSE holder request for their own work history — signed by the doer's per-relationship did:kash"
+    },
+    {
+      "tag": "indus.poe.v1.qr",
+      "owner": "indusland",
+      "family": "indus",
+      "kind": "IPOE1 proof-of-experience QR"
+    },
+    {
+      "tag": "indus.vfc.v1.cert",
+      "owner": "indusland",
+      "family": "indus",
+      "kind": "IVFC1 verified-footfall certificate"
+    },
+    {
+      "tag": "indus.bps.v1.bpass",
+      "owner": "indusland",
+      "family": "indus",
+      "kind": "IBPS1 booking pass"
+    },
+    {
+      "tag": "indus.poe.v1.geo",
+      "owner": "indusland",
+      "family": "indus",
+      "kind": "IGEO1 device geo check-in"
+    },
+    {
+      "tag": "indus.label.v1\n",
+      "owner": "indusland",
+      "family": "kash-event",
+      "kind": "platform-signed org trust label"
+    },
+    {
+      "tag": "indus.mark.v1\n",
+      "owner": "indusland",
+      "family": "kash-event",
+      "kind": "Tehzeeb mark — one service, one standard version, held until expiry unless revoked"
+    },
+    {
+      "tag": "indus.mark.revoke.v1\n",
+      "owner": "indusland",
+      "family": "kash-event",
+      "kind": "Tehzeeb mark revocation — carries the reason's SHA-256, never its text"
+    },
+    {
+      "tag": "application/vnd.indusland.tehzeeb-enrolment+json",
+      "owner": "indusland",
+      "family": "dsse-type",
+      "kind": "DSSE payloadType — a business's countersigned acceptance of one Tehzeeb standard version"
+    },
+    {
+      "tag": "application/vnd.indorania.visa+json",
+      "owner": "indorania",
+      "family": "dsse-type",
+      "kind": "DSSE visitor-visa payloadType — a model-session receipt: attests a session in the model, never a real-world fact"
+    },
+    {
+      "tag": "application/vnd.indorania.day+json",
+      "owner": "indorania",
+      "family": "dsse-type",
+      "kind": "DSSE working-day payloadType — a model-session receipt: attests a session in the model, never a real-world fact; rows carry the day's event chain"
+    },
+    {
+      "tag": "kash-countersign-request-v1\n",
+      "owner": "@kashscript/identity-server",
+      "family": "kash-event",
+      "kind": "countersign request — a holder addresses a counterparty"
+    },
+    {
+      "tag": "kash-countersign-v1\n",
+      "owner": "@kashscript/identity-server",
+      "family": "kash-event",
+      "kind": "countersign acceptance — binds request, subject digest, key custody and signing time"
+    },
+    {
+      "tag": "kash-countersign-withdrawal-v1\n",
+      "owner": "@kashscript/identity-server",
+      "family": "kash-event",
+      "kind": "countersign withdrawal — a holder withdraws a request (presented, never looked up)"
+    },
+    {
+      "tag": "kash-key-claim-v1\n",
+      "owner": "@kashscript/identity-server",
+      "family": "kash-event",
+      "kind": "key succession — a prior key and its successor sign one body; or, after a loss, the successor and a quorum of the helpers the prior key named (specs/recovery.md)"
+    },
+    {
+      "tag": "kash-recovery-helpers-v1\n",
+      "owner": "@kashscript/attest",
+      "family": "kash-event",
+      "kind": "recovery helpers — the helper keys a key names in advance, and how many of them must agree to move its authority to a successor"
+    },
+    {
+      "tag": "kash-exception-classification-v1\n",
+      "owner": "@kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "exception classification v1 — model-failure class, operator-signed (deprecated for new records)"
+    },
+    {
+      "tag": "kash-exception-classification-v2\n",
+      "owner": "@kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "exception classification v2 — deviation class (d43) + optional model-failure class, operator-signed"
+    },
+    {
+      "tag": "kash-exception-doer-account-v1\n",
+      "owner": "@kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "doer's own account + countersignature over a v2 classification, per-classification key (unlinkable)"
+    },
+    {
+      "tag": "application/vnd.kash.work-certificate+json",
+      "owner": "@kashscript/hudhud",
+      "family": "dsse-type",
+      "kind": "DSSE Work Certificate payloadType (formats kash-work-certificate/1 and /2)"
+    },
+    {
+      "tag": "application/vnd.kash.trust-list+json",
+      "owner": "@kashscript/attest",
+      "family": "dsse-type",
+      "kind": "DSSE trust list — a publisher's signed, versioned list of issuers, the exact DSTs each may issue, and their validity windows"
+    },
+    {
+      "tag": "application/vnd.kash.status-list+json",
+      "owner": "@kashscript/attest",
+      "family": "dsse-type",
+      "kind": "DSSE status list — an issuer's signed revocation bitstring (W3C Bitstring Status List encoding, ≥131,072 entries so no index stands out)"
+    },
+    {
+      "tag": "https://kashscript.com/vct/predicate/1",
+      "owner": "@kashscript/attest",
+      "family": "sd-jwt-vct",
+      "kind": "SD-JWT VC predicate credential — a yes over records, naming its rule version (d43) and window; record hashes selectively disclosable"
+    },
+    {
+      "tag": "application/vnd.indorania.session-event+json",
+      "owner": "indorania",
+      "family": "dsse-type",
+      "kind": "DSSE session event — one line of a session, signed by the establishment's and the person's relationship keys over the same bytes, never by Indorania"
+    },
+    {
+      "tag": "https://kashscript.com/vct/thank-you/1",
+      "owner": "indorania",
+      "family": "sd-jwt-vct",
+      "kind": "SD-JWT VC thank-you — an issuer's non-transferable promise for the answering, never the answer; value as text, no balance"
+    },
+    {
+      "tag": "kash-recovery-v1\n",
+      "owner": "@kashscript/identity-sdk",
+      "family": "kash-event",
+      "kind": "recovery quorum — the user's signed enrolment naming advisors and a strict-majority threshold, and each advisor's attestation over a recovery claim"
+    },
+    {
+      "tag": "kash-rotation-v1\n",
+      "owner": "@kashscript/identity-sdk",
+      "family": "kash-event",
+      "kind": "key rotation — the retiring key signs a numbered link naming its successor"
+    },
+    {
+      "tag": "kash-revocation-v1\n",
+      "owner": "@kashscript/identity-sdk",
+      "family": "kash-event",
+      "kind": "credential revocation — the issuer signs that a credential it issued is no longer valid"
+    },
+    {
+      "tag": "kash-session-head-v1\n",
+      "owner": "@kashscript/attest",
+      "family": "merkle-leaf",
+      "kind": "session anchor leaf — a session receipt's head as one leaf of an RFC 6962 batch; the receipt carries only its own audit path"
+    },
+    {
+      "tag": "application/vnd.kash.rule+json",
+      "owner": "@kashscript/predicate",
+      "family": "dsse-type",
+      "kind": "DSSE door rule — what a door decides, its criteria (OpenID4VP DCQL queries plus FEEL conditions), reasons, contest window, renewal and end dates; signed by the authoring organisation"
+    },
+    {
+      "tag": "https://kashscript.com/vct/decision/1",
+      "owner": "@kashscript/predicate",
+      "family": "sd-jwt-vct",
+      "kind": "SD-JWT VC decision receipt — an outcome under one rule version, its reasons and fired rows, and hashes of the receipts relied on; signed by the deciding organisation to the person"
+    },
+    {
+      "tag": "https://kashscript.com/vct/own-word/1",
+      "owner": "@kashscript/predicate",
+      "family": "sd-jwt-vct",
+      "kind": "SD-JWT VC the person's own word — a statement a rule accepts on the person's word, self-issued under a fresh key for one viewer; never an issuer's claim"
+    },
+    {
+      "tag": "application/vnd.kash.adoption+json",
+      "owner": "@kashscript/predicate",
+      "family": "dsse-type",
+      "kind": "DSSE rule adoption — an anchor adopts one version of a rule with local values for its bounded parameters; signed by the adopting organisation"
+    },
+    {
+      "tag": "kash-log-entry-v1\n",
+      "owner": "@kashscript/attest",
+      "family": "merkle-leaf",
+      "kind": "trust-log leaf — one closed entry (trust-list, status-list, issuer-key, attestation by salted hash) in RFC 8785 canonical form; a mirror rebuilds the same root from the entries alone"
+    },
+    {
+      "tag": "application/vnd.kash.log-checkpoint+json",
+      "owner": "@kashscript/attest",
+      "family": "dsse-type",
+      "kind": "DSSE trust-log checkpoint — the log's signed tree head: size, root, the log's claimed time and the previous head; signed only by the log's own key; its payload hash is what a public witness stamps"
+    },
+    {
+      "tag": "application/vnd.kash.attestation+json",
+      "owner": "@kashscript/attest",
+      "family": "dsse-type",
+      "kind": "DSSE attestation — the record of truth: kash.attestation@1.0.0 or 1.1.0 (a receipt may carry a batch accepted on a sample), canonical, signed by its issuer or by a delegate under a cited mandate"
+    },
+    {
+      "tag": "application/vnd.kash.mandate+json",
+      "owner": "@kashscript/attest",
+      "family": "dsse-type",
+      "kind": "DSSE mandate — kash.mandate@1.0.0: a principal grants one key the authority to sign within a scope until a date; signed by the principal"
+    },
+    {
+      "tag": "https://kashscript.com/vct/attestation/1",
+      "owner": "@kashscript/attest",
+      "family": "sd-jwt-vct",
+      "kind": "SD-JWT VC attestation copy — one per verifier, issued by the attestation's issuer; what could join two copies (a private reference, the exact time, the record id, a mandate) is selectively disclosable"
+    },
+    {
+      "tag": "kash-batch-item-v1\n",
+      "owner": "@kashscript/attest",
+      "family": "merkle-leaf",
+      "kind": "batch item leaf — one item of a kash-items/1 tree: the size, the batch's salt and the item's digest; the root is what a batch's seal fixes before its draw"
+    },
+    {
+      "tag": "application/vnd.kash.ledger-entry+json",
+      "owner": "oreoasis",
+      "family": "dsse-type",
+      "kind": "DSSE ledger entry — one act in an establishment's ledger (ledger-entry/1): the act and its version, the actor (a seat's passkey key and this sign-in's device key, or the host), the organisation as principal, the work mandate cited; signed by the device key, inside an oreoasis-ledger-v1 row the host signs"
+    },
+    {
+      "tag": "application/vnd.kash.ledger-export-request+json",
+      "owner": "oreoasis",
+      "family": "dsse-type",
+      "kind": "DSSE ledger export request — a seat asks its establishment's host for the ledger, the audit trail or its own export (ledger-export-request/1); signed by the seat's device key, carrying its sign-in"
+    },
+    {
+      "tag": "application/vnd.kash.seat-export+json",
+      "owner": "oreoasis",
+      "family": "dsse-type",
+      "kind": "DSSE seat export — everything an establishment holds about one seat: the seat as kept and every row of the ledger naming it (seat-export/1); signed by the establishment's host key"
+    },
+    {
+      "tag": "hudhud-action-ledger-v1\n",
+      "owner": "@kashscript/hudhud",
+      "family": "kash-event",
+      "kind": "reserved: hudhud action ledger",
+      "reserved": true
+    },
+    {
+      "tag": "kash-identity-event-v1\n",
+      "owner": "@kashscript/identity-server",
+      "family": "kash-event",
+      "kind": "reserved: identity server event",
+      "reserved": true
+    }
+  ]
+}

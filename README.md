@@ -1,8 +1,8 @@
 # KashScript — the open protocol
 
-Thirteen packages for issuing, holding and checking signed records: identity keys, evidence bundles,
-the holder's wallet, countersigning, rules and agreements. Each is published to npm under
-`@kashscript/*` and licensed under Apache-2.0.
+Fifteen packages for issuing, holding and checking signed records: identity keys, evidence bundles,
+the holder's wallet, countersigning, rules and agreements, a module's manifest and a seat's sign-in.
+Each is published to npm under `@kashscript/*` and licensed under Apache-2.0.
 
 **Checking never needs us.** A record carries its signatures, and the verifier runs offline on your own
 machine. Nothing here searches for people, scores them or moves money.
@@ -24,6 +24,8 @@ machine. Nothing here searches for people, scores them or moves money.
 | [`@kashscript/whiffin`](packages/whiffin) | Purpose-bound mandates. It never moves money |
 | [`@kashscript/kash`](packages/kash) | The `kash` CLI: a station's own keys, issuing and countersigning records as files, checking them |
 | [`@kashscript/floor`](packages/floor) | The floor as tests: a scanner (`kash-floor`) that checks a repository against the manifest it keeps — no person lookups, no scores of persons, no price per record, every exported count suppressed at *k* = 5 — and the `suppress` it requires. It also runs under Node 20 |
+| [`@kashscript/module-manifest`](packages/module-manifest) | A module's manifest (`module-manifest/2`): its strict reader, its fifteen lints, its conditions, its words in each language held by their hashes, and the publisher's signature. The acts already in force are the checker's own input, never the package's. Its rules are written by Oreoasis (decision 102) |
+| [`@kashscript/seat`](packages/seat) | A seat's device, alone: its key, the sign-in statement each part checks (a passkey signs it through a tagged hash), the entries it signs, the ledger's heads it holds the host to (an RFC 6962 tree), and the check of a row's evidence. It names no act and reads no manifest |
 
 The specifications are in [`specs/`](specs), the decision records in [`docs/adr/`](docs/adr), and
 open rulebooks in [`docs/rulebooks/`](docs/rulebooks).

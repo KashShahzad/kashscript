@@ -11,7 +11,7 @@
     },
     "packages/attest": {
       "name": "@kashscript/attest",
-      "version": "0.3.0-alpha.8",
+      "version": "0.3.0-alpha.9",
       "bin": {
         "attest": "./src/bin/attest.ts",
       },
@@ -127,6 +127,19 @@
         "typescript": "^5.6.3",
       },
     },
+    "packages/module-manifest": {
+      "name": "@kashscript/module-manifest",
+      "version": "0.1.0-alpha.0",
+      "dependencies": {
+        "@kashscript/attest": "workspace:*",
+        "@kashscript/predicate": "workspace:*",
+      },
+      "devDependencies": {
+        "@kashscript/identity-core": "workspace:*",
+        "@types/bun": "^1.2.5",
+        "typescript": "^5.6.3",
+      },
+    },
     "packages/muffler": {
       "name": "@kashscript/muffler",
       "version": "0.2.0-alpha.1",
@@ -149,11 +162,23 @@
     },
     "packages/predicate": {
       "name": "@kashscript/predicate",
-      "version": "0.3.0-alpha.10",
+      "version": "0.3.0-alpha.11",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
         "@kashscript/lexicons": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.2.5",
+        "typescript": "^5.6.3",
+      },
+    },
+    "packages/seat": {
+      "name": "@kashscript/seat",
+      "version": "0.1.0-alpha.0",
+      "dependencies": {
+        "@kashscript/attest": "workspace:*",
+        "@kashscript/identity-core": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.2.5",
@@ -217,9 +242,13 @@
 
     "@kashscript/lexicons": ["@kashscript/lexicons@workspace:packages/lexicons"],
 
+    "@kashscript/module-manifest": ["@kashscript/module-manifest@workspace:packages/module-manifest"],
+
     "@kashscript/muffler": ["@kashscript/muffler@workspace:packages/muffler"],
 
     "@kashscript/predicate": ["@kashscript/predicate@workspace:packages/predicate"],
+
+    "@kashscript/seat": ["@kashscript/seat@workspace:packages/seat"],
 
     "@kashscript/terms": ["@kashscript/terms@workspace:packages/terms"],
 

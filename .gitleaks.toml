@@ -42,3 +42,8 @@ paths = ['''^packages/attest/src/(succession|countersign)\.ts$''']
 description = "attestation specification examples and conformance cases (SAMPLE, keys thrown away)"
 targetRules = ["jwt", "generic-api-key"]
 paths = ['''^specs/attestation/(examples|tck)/''']
+
+[[allowlists]]
+description = "OS-11 (2/2): the module manifest's and the seat's specifications, conformance cases and their generators hold public SAMPLE values only (did:key names, public keys, payloads, signatures, authenticator data); every key comes from SHA-256 of a public label, and each package's tck.test.ts checks that no seed or private scalar is in the cases"
+targetRules = ["generic-api-key"]
+paths = ['''^specs/(module-manifest|seat)\.md$''', '''^specs/tck/[^/]+/(cases\.json|make-cases\.mjs)$''']

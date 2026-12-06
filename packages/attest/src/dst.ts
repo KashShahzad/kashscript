@@ -25,7 +25,12 @@ export type DstFamily =
   /** An RFC 6962 leaf: `SHA-256( 0x00 ‖ tag ‖ data )`, `data` fixed-length per
    *  tag. Nothing signs a leaf — a witness signs the tree's root; the tag keeps
    *  a leaf of one kind from being read as another. Tag ends with `\n`. */
-  | "merkle-leaf";
+  | "merkle-leaf"
+  /** A tagged hash: `SHA-256( tag ‖ JCS(value) )`, a hash that something else
+   *  signs or lists. As with a leaf, nothing signs the tag alone: it keeps a
+   *  hash of one kind from being read as another. Tag ends with `\n`
+   *  (OS-11 (2/2), ADR-0041). */
+  | "tagged-hash";
 
 export interface DstEntry {
   /** The exact tag string (Kash-Event tags include the trailing `\n`). */
@@ -193,6 +198,18 @@ const ENTRIES: DstEntry[] = [
   { tag: "application/vnd.kash.ledger-entry+json", owner: "oreoasis", family: "dsse-type", kind: "DSSE ledger entry — one act in an establishment's ledger (ledger-entry/1): the act and its version, the actor (a seat's passkey key and this sign-in's device key, or the host), the organisation as principal, the work mandate cited; signed by the device key, inside an oreoasis-ledger-v1 row the host signs" },
   { tag: "application/vnd.kash.ledger-export-request+json", owner: "oreoasis", family: "dsse-type", kind: "DSSE ledger export request — a seat asks its establishment's host for the ledger, the audit trail or its own export (ledger-export-request/1); signed by the seat's device key, carrying its sign-in" },
   { tag: "application/vnd.kash.seat-export+json", owner: "oreoasis", family: "dsse-type", kind: "DSSE seat export — everything an establishment holds about one seat: the seat as kept and every row of the ledger naming it (seat-export/1); signed by the establishment's host key" },
+  // The module manifest and the seat's device (OS-11 (2/2), ADR-0041; specs/module-manifest.md, specs/seat.md). Their
+  // rules are Oreoasis's to write (ECOSYSTEM d102); their code is published from this protocol as
+  // @kashscript/module-manifest and @kashscript/seat. A manifest is one strict document in which a module or a cartridge
+  // declares its objects, acts, roles, views, totals and words, signed by its publisher. A seat's device signs its sign-in
+  // over every part's challenge, its entries and its reads, and holds the ledger's host to the heads it has checked. The
+  // versions live inside these types and tags, and in FORMAT_REGISTRY below. No tag names a product.
+  { tag: "application/vnd.kash.module-manifest+json", owner: "oreoasis → @kashscript/module-manifest", family: "dsse-type", kind: "DSSE module manifest — module-manifest/2: a module's or a cartridge's objects, acts, roles, views, totals and the hashes of its words, canonical; signed by its publisher, whose key a reader must hold on its own trusted list" },
+  { tag: "application/vnd.kash.seat-request+json", owner: "oreoasis → @kashscript/seat", family: "dsse-type", kind: "DSSE seat request — seat-request/1: a seat's signed read, or the request that carries its sign-in, naming what it asks and nothing else; signed by the seat's device key in a live sign-in; kept by nobody" },
+  { tag: "kash-seat-part-v1\n", owner: "oreoasis → @kashscript/seat", family: "tagged-hash", kind: "a part's entry in a sign-in statement: SHA-256 of this tag and the canonical { part, challenge }, so each part finds its own challenge's hash in the list a passkey signs" },
+  { tag: "kash-seat-statement-v1\n", owner: "oreoasis → @kashscript/seat", family: "tagged-hash", kind: "what a passkey is given to sign at a sign-in or when it is made: SHA-256 of this tag and the canonical statement (seat-sign-in/2 or seat-register/2), so no part can hand a passkey a hash of its own choosing" },
+  { tag: "kash-ledger-row-v1\n", owner: "oreoasis → @kashscript/seat", family: "merkle-leaf", kind: "ledger row leaf — one row of an establishment's ledger: SHA-256(0x00 ‖ tag ‖ the row's chain hash, 32 bytes); the RFC 6962 tree whose heads each entry names (ledger-entry/2)" },
+  { tag: "kash-ledger-head-v1\n", owner: "oreoasis → @kashscript/seat", family: "merkle-leaf", kind: "ledger head leaf — one signed head of a ledger: SHA-256(0x00 ‖ tag ‖ the head's payload SHA-256, 32 bytes); one leaf of the batch the public witnesses stamp" },
   // reserved — protocol-layer slots (ROADMAP)
   { tag: "hudhud-action-ledger-v1\n", owner: "@kashscript/hudhud", family: "kash-event", kind: "reserved: hudhud action ledger", reserved: true },
   { tag: "kash-identity-event-v1\n", owner: "@kashscript/identity-server", family: "kash-event", kind: "reserved: identity server event", reserved: true },
@@ -230,4 +247,73 @@ export function registerDst(entry: DstEntry): void {
   }
   ENTRIES.push(entry);
   BY_TAG.set(entry.tag, entry);
+}
+
+/* ── Format ids (OS-11 (2/2), ADR-0041) ───────────────────────────────────── */
+
+/**
+ * A format id: the version a document carries inside signed or hashed bytes (its `v`, or the field named for it), saying
+ * how those bytes are read. It is never itself a signing context — the DST it rides under is — so `isRegisteredDst` never
+ * reads this list, and a trust list cannot name a format id as a DST. Append-only, like the DSTs: an id is never edited or
+ * given to another shape, and one that readers refuse stays registered so that its name is never reused.
+ */
+export interface FormatEntry {
+  /** The exact id, as the bytes carry it. */
+  readonly id: string;
+  /** Who writes its rules, and the package that holds it (`origin → package`), as for the DSTs. */
+  readonly owner: string;
+  /** What it is, and the DST or the document it rides in. */
+  readonly kind: string;
+  /** Set on an id that every reader refuses: registered only so that its name is never reused. */
+  readonly refused?: true;
+}
+
+const MANIFEST = "oreoasis → @kashscript/module-manifest";
+const SEAT = "oreoasis → @kashscript/seat";
+
+const FORMATS: readonly FormatEntry[] = Object.freeze(
+  ([
+    // The manifest's (specs/module-manifest.md).
+    { id: "module-manifest/2", owner: MANIFEST, kind: "the module manifest's format, its `format`: inside application/vnd.kash.module-manifest+json" },
+    { id: "words/1", owner: MANIFEST, kind: "one language's words for a manifest, its `v`: held by its SHA-256 under the manifest's signature, never signed alone" },
+    { id: "procedure-steps/1", owner: MANIFEST, kind: "the compiler named in every draft a seat compiles (the act's `compiler` input), so a ledger replays each draft the same way" },
+    // The seat's device (specs/seat.md).
+    { id: "seat-sign-in/2", owner: SEAT, kind: "a sign-in statement, its `v`: the device key, the address, each part's tagged hash; hashed under kash-seat-statement-v1\\n for the passkey, and carried in the seat's entry or request" },
+    { id: "seat-register/2", owner: SEAT, kind: "the statement a seat's passkey is made over, in the same shape as a sign-in's" },
+    { id: "challenge/2", owner: SEAT, kind: "a part's challenge, its `v`: its purpose, the part's address, the establishment, the page's address, a nonce, its times and a code only that part can check; hashed under kash-seat-part-v1\\n, and carried in the entry it opened" },
+    { id: "seat-request/1", owner: SEAT, kind: "a seat's signed read, or the request that carries its sign-in: inside application/vnd.kash.seat-request+json; kept by nobody" },
+    { id: "seat-evidence/2", owner: SEAT, kind: "a row's evidence, as its signers and the owner are given it: every envelope placed in the ledger under a head the device holds; unsigned itself, each part signed and checked alone; kept by nobody" },
+    { id: "seat-evidence/1", owner: SEAT, kind: "a row's evidence, first form: refused since OS-11r, because it carried each envelope alone, so a host could make up a seat of its own; nothing outside the tests ever carried it", refused: true },
+    { id: "ledger-entry/2", owner: SEAT, kind: "an entry's body in an establishment's ledger: inside application/vnd.kash.ledger-entry+json; every entry but the opening names the head its signer had checked (`after`)" },
+    { id: "/log/ledger", owner: SEAT, kind: "the name of a ledger's log in its signed heads (application/vnd.kash.log-checkpoint+json): `<the host's key>/log/ledger`" },
+    { id: "work-mandate/1", owner: SEAT, kind: "a work mandate: kash.mandate's shape, with a scope that names acts; carried in a ledger entry" },
+    { id: "ledger-export-request/1", owner: SEAT, kind: "a seat's signed request for its establishment's ledger, the audit trail or its own export: inside application/vnd.kash.ledger-export-request+json" },
+    // First forms the seat's device still holds: read in what was recorded, so earlier ledgers still check; never made or
+    // admitted again.
+    { id: "ledger-entry/1", owner: SEAT, kind: "the first entry body (OS-3): it names no head; read in what was written, never opened or signed again" },
+    { id: "seat-sign-in/1", owner: SEAT, kind: "the first sign-in statement (OS-3), its passkey given the bare hash of it: read in what was recorded, never made or admitted again" },
+    { id: "seat-register/1", owner: SEAT, kind: "the first registration statement (OS-3): read in what was recorded, never made or admitted again" },
+    { id: "challenge/1", owner: SEAT, kind: "the input of the first form's challenge code (an HMAC under the host's secret): read in what was recorded" },
+    // Oreoasis's own: they stay in its code, and are registered so their names are never reused.
+    { id: "audit-line/1", owner: "oreoasis", kind: "a line of an establishment's audit trail: what was done to the system, signed by the host" },
+    { id: "seat-export/1", owner: "oreoasis", kind: "everything an establishment holds about one seat: inside application/vnd.kash.seat-export+json" },
+    { id: "ledger-witnesses/1", owner: "oreoasis", kind: "the witnessed heads as a seat takes them away: a file beside the ledger holding hashes and the witnesses' own proofs" },
+    { id: "prepared/1", owner: "oreoasis", kind: "a preparation's fingerprint scheme: the bytes a helper laid out for a person to sign, hashed as { v, act, version, rule, data }; a helper's entry carries the hash" },
+    { id: "helper-key/1", owner: "oreoasis", kind: "the label each helper's key is derived under, one way, for one establishment and one helper" },
+    { id: "model-acceptance/1", owner: "oreoasis", kind: "a model's written test's result: its hash is what the act choosing a model carries" },
+    { id: "model-recording/1", owner: "oreoasis", kind: "a recorded run of a model: the requests' fingerprints and the answers, never a request's words; in fixture files only" },
+  ] satisfies FormatEntry[]).map((e) => Object.freeze(e)),
+);
+
+const FORMAT_BY_ID = new Map<string, FormatEntry>(FORMATS.map((e) => [e.id, e]));
+
+/** Immutable view of the format ids. */
+export const FORMAT_REGISTRY: readonly FormatEntry[] = FORMATS;
+
+export function lookupFormat(id: string): FormatEntry | null {
+  return FORMAT_BY_ID.get(id) ?? null;
+}
+
+export function isRegisteredFormat(id: string): boolean {
+  return FORMAT_BY_ID.has(id);
 }

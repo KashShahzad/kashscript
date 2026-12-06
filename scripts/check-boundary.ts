@@ -57,6 +57,8 @@ const PERMISSIVE_PUBLIC = new Set<string>([
   "@kashscript/predicate", // KS-Q1 the wallet's rule engine — checking needs it (d59); Apache-2.0
   "@kashscript/identity-zkp", // d87 — checking and the wallet need it and the open whiffin depends on it; Apache-2.0 from 0.2.4 (0.2.1–0.2.3 stay SSLA)
   "@kashscript/floor", // RW-17 the floor as tests — Apache-2.0 by its prompt: anyone checks a system against the floor, free and without us (d85(b)11)
+  "@kashscript/module-manifest", // OS-11 (2/2), ADR-0041 a module's manifest: the reader, the lints, the words and the signature — Apache-2.0: anyone checks a manifest from npm, without us; its rules are Oreoasis's to write (d102)
+  "@kashscript/seat", // OS-11 (2/2), ADR-0041 a seat's device: the sign-in statement, the ledger's tree and the evidence — Apache-2.0: anyone checks a seat's signature from npm, without us (d102)
 ]);
 
 const COMMERCIAL_RESTRICTED = new Set<string>([

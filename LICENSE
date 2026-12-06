@@ -13,8 +13,10 @@ that file, and only that file. Each is the Apache License, Version 2.0:
   packages/identity-zkp     @kashscript/identity-zkp
   packages/kash             @kashscript/kash
   packages/lexicons         @kashscript/lexicons
+  packages/module-manifest  @kashscript/module-manifest
   packages/muffler          @kashscript/muffler
   packages/predicate        @kashscript/predicate
+  packages/seat             @kashscript/seat
   packages/terms            @kashscript/terms
   packages/wallet           @kashscript/wallet
   packages/whiffin          @kashscript/whiffin

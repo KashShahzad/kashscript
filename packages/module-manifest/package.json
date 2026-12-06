@@ -1,0 +1,43 @@
+{
+  "name": "@kashscript/module-manifest",
+  "version": "0.1.0-alpha.0",
+  "description": "The module manifest (module-manifest/2): one strict document in which a module or a cartridge declares its objects, acts, roles, views, totals and words, signed by its publisher. Its reader, its fifteen lints, its conditions (FEEL, through @kashscript/predicate), its words in each language held by their hashes, its signature and the reader's own trusted list, and the rules a page holds a host's answers to (rows, readers, offers). The acts in force are the checker's input, never the package's. Its rules are written by Oreoasis (ECOSYSTEM d102); specs/module-manifest.md. Apache-2.0.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@kashscript/attest": "workspace:*",
+    "@kashscript/predicate": "workspace:*"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build":          "tsc -p tsconfig.json",
+    "typecheck":      "tsc --noEmit",
+    "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
+    "test":           "bun run typecheck:test && bun test",
+    "clean":          "rm -rf dist .turbo"
+  },
+  "devDependencies": {
+    "@kashscript/identity-core": "workspace:*",
+    "typescript": "^5.6.3",
+    "@types/bun": "^1.2.5"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/KashShahzad/kashscript.git", "directory": "packages/module-manifest" },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

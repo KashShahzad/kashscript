@@ -22,3 +22,5 @@ specs/attestation/tck/
 # apply to test paths (.gitleaks.toml).
 test/
 tests/
+# OS-11 (2/2): the conformance cases are generated data (2.4 MB of JSON); their generators stay scanned.
+specs/tck/*/cases.json
