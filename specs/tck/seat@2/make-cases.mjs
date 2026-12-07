@@ -1287,6 +1287,14 @@ const seatsAB = (L, grantB = 3) => ({
   addEvidence("take-another-passkey-names-first", { ledger: LF, evidence: evidenceOf(LF, { entries: [LF.placed(6), LF.placed(7)], seats: seatsAB(LF) }) });
   const LS = tckLedger([opening, takeA, takeB, grantM, linkA2, takeA2, actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), signSecond()]);
   addEvidence("take-another-passkey-names-second", { ledger: LS, evidence: evidenceOf(LS, { entries: [LS.placed(6), LS.placed(7)], seats: seatsAB(LS) }) });
+  // A take that names another key than its COSE key (the founder's ruling, 2026-12-07): seat B's take carries seat A's
+  // passkey under B's did, and B's entry is signed in by A's passkey. A take's did and alg are its COSE key's own, so
+  // the take is not placed, and one passkey never stands behind two seats unseen.
+  const FB = { ...B, passkey: { ...A.passkey, record: { ...A.passkey.record, did: B.passkey.record.did } } };
+  const bByA = { ...SIGN_IN.b, assertion: assertionBy(A.passkey, passkeyChallengeFor(SIGN_IN.b.statement)) };
+  const takeFB = takeRow(FB, bByA, { invitation: "inv_000000000000000000000b01", role: "member", passkey: FB.passkey.record });
+  const LT = tckLedger([opening, takeA, takeFB, grantM, signFirst(), actRow(FB, bByA, "example.sign-second", { mandate: CITE_M, objects: [OBJ_1] })]);
+  addEvidence("take-names-another-key", { ledger: LT, evidence: evidenceOf(LT, { entries: [LT.placed(4), LT.placed(5)], seats: seatsAB(LT) }) });
 
   // Recommended (§11.5). The owner, seat A, puts a new passkey (b2) in seat B's place: it answers as A.
   const putRows = (beside, actAt) => {

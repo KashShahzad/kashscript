@@ -67,6 +67,7 @@ The packages are copied from Oreoasis's commit `87b03b0`. They change only where
 **The generators were written from the specifications alone,** by people who never opened the packages. That tests whether a stranger can build from the text.
 - **The manifest:** the generator wrote `cases.json` byte for byte on its first run, matching the size and SHA-256 the specification gives. Its author named six things the text left them to infer, and §10 now says them (text v1.1). The package passes all 159 cases.
 - **The seat:** the generator wrote all 270 cases, across the 30 kinds `specs/seat.md` §11 defines, and the package agrees with every one. Its author was stopped before reporting what the text left them to infer (the founder's budget, 2026-12-07), so the seat's text has had no such pass yet.
+- **The forged take, fixed on 2026-12-07 at the founder's ruling:** evidence took a seat's take at its word for the passkey's `did` and `alg`, so one passkey could stand behind two seats under two names. It now derives them from the take's COSE key, as `rememberSignIn` already did. The case `take-names-another-key` was added first and failed, then passed: 271 cases.
 
 ### 5. How a change to the rules arrives
 

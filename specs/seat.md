@@ -1,6 +1,6 @@
 # The seat's device: its sign-in, its entries, the ledger's heads, evidence and the day
 
-**`specs/seat.md` — seat-sign-in/2 and the seat's formats · BUILT 2026-12-06 · `@kashscript/seat` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
+**`specs/seat.md` — seat-sign-in/2 and the seat's formats · BUILT 2026-12-06, changed 2026-12-07 (§7: a take's key is its COSE key's own) · `@kashscript/seat` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
 
 > **Not available to anyone yet.** `@kashscript/seat` 0.1.0-alpha.0 is in this repository and is not published. Neither is attest 0.3.0-alpha.9, which registers the names this text uses. No surface may describe the seat's device as available until the founder publishes it.
 
@@ -506,7 +506,7 @@ Each part of the evidence is signed and checked alone. The document itself is no
    3. Its `objects` include `{ kind: shown.object, id: shown.id }`.
    4. Its actor is a seat (a helper's signature never makes a row green), and it is signed by the device key the actor names.
    5. Its `ceremony.signIn` reads: `readStatement` for `seat-sign-in/2`, `readChallenge` for sign-in, and an object `assertion`. The statement's `carrier` is the actor's device, the statement's and the challenge's `origin` are `ctx.origin`, the challenge's `establishment` is the ledger's, and `partHashOf(challenge.part, challenge)` is in its `parts`. The challenge's code and times are not checked: no device can check them.
-   6. The seat's take, `seats[seat].take`, is placed. Its body's actor is a seat with this seat id, and it is signed by the device key it names. Its `data.passkey` has the actor's `key` as its `did`, a string `credentialId` and `cose`, and `alg` `"ES256"` or `"EdDSA"`; here the take's word for `did` and `alg` is taken, and they are not derived from `cose`. That passkey is the chain's first: put by nobody, answering as this seat, and working from the take's `claimedAt`.
+   6. The seat's take, `seats[seat].take`, is placed. Its body's actor is a seat with this seat id, and it is signed by the device key it names. Its `data.passkey` has the actor's `key` as its `did`, a string `credentialId` and `cose`, and `alg` `"ES256"` or `"EdDSA"`. Its `did` and `alg` are the key's own: `passkeyOfCose(credentialId, cose)` reads the key and must give the same `did` and `alg`, as `rememberSignIn` does (§5.7), or the take is not placed; this holds for every take evidence reads, the chain's too. Before 2026-12-07 the take's word for them was taken, so one passkey could stand behind two seats under two names (the founder's ruling). That passkey is the chain's first: put by nobody, answering as this seat, and working from the take's `claimedAt`.
    7. `passkeys` holds pairs: each link, then the take on it. Both are placed, both bodies read, and both are in this establishment.
       - A link a seat signed names this seat (`data.seat`) and an `invitation` object, and is signed by its device key. When this seat made it, it must have been made under a passkey already in the chain (the link's actor `key`): the new passkey takes that one's mark and whom it answers as, and works from the take's `claimedAt`. When another seat made it, the new passkey is put, answers as the seat that made the link, and works from the take's `claimedAt` plus 72 hours (`PUT_WAIT_MS`).
       - A link the host signed (the owner's recovery) has the host's key as its actor and a `data.claim` object, and is signed by the host's key. The new passkey is put, answers as this seat, and works from the link's `claimedAt` plus 72 hours.
@@ -536,6 +536,7 @@ Each of these was checked against the package, and §11 holds a case for each:
 | placed under another head than the one held, or a path from another head | not checked | null |
 | an entry naming the seat's first passkey, signed by another passkey | not checked | null |
 | an entry naming a passkey the seat is not shown taking | not checked | null |
+| a take whose `did` or `alg` is not its COSE key's own | not checked | null |
 | a passkey another seat put in place, signing before its wait | not checked | null |
 | the same, after its wait | checked: 1, 1, 1 | `one-key` |
 | the same, beside the putting seat's own signature | checked: 2, 1, 1 | `one-seat` |
@@ -978,5 +979,5 @@ Each name below must be in `cases.json`. A refusal's code is in brackets. A gene
 - `inclusion`: `row-0-of-7` to `row-6-of-7`; not valid: `wrong-index`, `index-at-size`, `uppercase-row`, `short-path`, `long-path`.
 - `see`: `extends` (held 3, shown 5), `same-head`, `two-held-both-shown` (held 2 and 3, shown 6); refusals: `shorter` [`LEDGER_SHORTER`], `fork` and `no-proof` [`LEDGER_CHANGED`], `other-host` and `unsigned-head` [`HEAD_NOT_THIS_LEDGERS`].
 - `admitted`: `ok`, `clocks-differ` (10 minutes and 1 ms), `clocks-at-limit` (10 minutes exactly, not different), `no-after` (an entry naming no head: both heads stay held); refusals: `other-hash`, `uppercase-hash`, `other-claimed-at` and `not-in-head` [`ROW_NOT_WHAT_WAS_SIGNED`], `no-extension` [`LEDGER_CHANGED`], `unsigned-head` [`HEAD_NOT_THIS_LEDGERS`].
-- `evidence`, required: `two-seats` (`every-signature`), `one-seat-twice` (`one-seat`), `one-key` (`one-key`), `another-key`, `another-row-shown`, `another-row-objects`, `another-head-within` (the head held is the ledger's head of one row fewer), `another-head-path`, `take-another-passkey-names-first`, `take-another-passkey-names-second`, the last seven not checked.
+- `evidence`, required: `two-seats` (`every-signature`), `one-seat-twice` (`one-seat`), `one-key` (`one-key`), `another-key`, `another-row-shown`, `another-row-objects`, `another-head-within` (the head held is the ledger's head of one row fewer), `another-head-path`, `take-another-passkey-names-first`, `take-another-passkey-names-second`, `take-names-another-key` (2026-12-07), the last eight not checked.
 - `evidence`, recommended: `put-before-wait`, `put-after-wait`, `put-beside-maker`, `own-new-passkey`, `recovery-after-wait`, `mandate-not-granted`, `first-form`, `state-changed`, `helper-signed`, `odd-passkeys`, `no-head-held`, `made-by-differs`, `field-differs`, `time-field-differs`.

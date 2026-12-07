@@ -47,7 +47,7 @@ import { EVIDENCE_FORMAT, EVIDENCE_FORMAT_FIRST, HEX64, ISO_INSTANT, ledgerChain
 import { rowHashOf, rowInHead } from "./proof.ts";
 import { partHashOf, passkeyChallengeFor, readChallenge, readStatement } from "./statement.ts";
 import { type HeadRef, isHeadRef } from "./tree.ts";
-import { checkAssertion, type RegisteredPasskey } from "./webauthn.ts";
+import { checkAssertion, passkeyOfCose, type RegisteredPasskey } from "./webauthn.ts";
 
 /** Where an envelope is in the ledger: what the kernel hashes its row from, but for the entry, and its path under the head the device holds. */
 export interface RowAt {
@@ -174,7 +174,12 @@ async function passkeyOfTake(take: DsseEnvelope | undefined, seat: string, key: 
   if (!(await signedBy(take, body.actor.device))) return null;
   const p = (body.data as { passkey?: Record<string, unknown> } | undefined)?.passkey;
   if (!isObj(p) || p.did !== key || typeof p.credentialId !== "string" || typeof p.cose !== "string" || (p.alg !== "ES256" && p.alg !== "EdDSA")) return null;
-  return { credentialId: p.credentialId, alg: p.alg, cose: p.cose, did: p.did };
+  // Its algorithm and did:kash are the key's own, never the take's word for them, as `rememberSignIn` reads them: else one
+  // passkey could stand behind two seats under two names, and the one-key check would not see it (the founder's ruling,
+  // 2026-12-07).
+  const derived = passkeyOfCose(p.credentialId, p.cose);
+  if (!derived.ok || derived.passkey.did !== p.did || derived.passkey.alg !== p.alg) return null;
+  return derived.passkey;
 }
 
 /** A passkey a seat signed with, how it came to be, and who answers for it. */
