@@ -160,13 +160,18 @@ export function namesOf(m: Manifest): Array<{ readonly at: string; readonly name
   }
   for (const [a, d] of Object.entries(m.acts)) {
     out.push({ at: `acts.${a}`, name: a });
-    for (const i of Object.keys(d.inputs)) out.push({ at: `acts.${a}.inputs.${i}`, name: i });
+    for (const [i, id] of Object.entries(d.inputs)) {
+      out.push({ at: `acts.${a}.inputs.${i}`, name: i });
+      for (const v of id.oneOf ?? []) out.push({ at: `acts.${a}.inputs.${i}.oneOf`, name: v });
+    }
   }
   for (const r of Object.keys(m.roles)) out.push({ at: `roles.${r}`, name: r });
   for (const v of Object.keys(m.views)) out.push({ at: `views.${v}`, name: v });
   for (const t of Object.keys(m.totals)) out.push({ at: `totals.${t}`, name: t });
   for (const s of Object.keys(m.settings ?? {})) out.push({ at: `settings.${s}`, name: s });
   for (const s of Object.keys(m.setup ?? {})) out.push({ at: `setup.${s}`, name: s });
+  for (const dev of m.devices ?? []) out.push({ at: "devices", name: dev });
+  for (const ex of m.exchanges ?? []) out.push({ at: "exchanges", name: ex });
   return out;
 }
 
@@ -273,10 +278,22 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     }
   }
   for (const [a, d] of Object.entries(m.acts)) {
-    for (const i of Object.keys(d.inputs)) {
+    for (const [i, id] of Object.entries(d.inputs)) {
       const personal = personalWordIn(i);
       if (personal !== null) add(`acts.${a}.inputs.${i}`, `an input about a person ("${personal}")`);
+      for (const v of id.oneOf ?? []) {
+        const vp = personalWordIn(v);
+        if (vp !== null) add(`acts.${a}.inputs.${i}.oneOf`, `a choice about a person ("${vp}")`);
+      }
     }
+  }
+  for (const dev of m.devices ?? []) {
+    const personal = personalWordIn(dev);
+    if (personal !== null) add("devices", `a device about a person ("${personal}")`);
+  }
+  for (const ex of m.exchanges ?? []) {
+    const personal = personalWordIn(ex);
+    if (personal !== null) add("exchanges", `an exchange about a person ("${personal}")`);
   }
 
   /* ── 2, 3, 5: no score, no position, no money, in any name ──────────── */
@@ -345,6 +362,34 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     for (const [lang, text] of Object.entries(w)) {
       const who = poweredByIn(text);
       if (who !== null) add(`words.${k}.${lang}`, `says who powers it ("${who}")`);
+    }
+  }
+  for (const [o, d] of Object.entries(m.objects)) {
+    const who = poweredByIn(d.term);
+    if (who !== null) add(`objects.${o}.term`, `says who powers it ("${who}")`);
+  }
+  for (const [a, d] of Object.entries(m.acts)) {
+    const entryWho = poweredByIn(d.entry);
+    if (entryWho !== null) add(`acts.${a}.entry`, `says who powers it ("${entryWho}")`);
+    if (d.joint !== undefined) {
+      const jointWho = poweredByIn(d.joint);
+      if (jointWho !== null) add(`acts.${a}.joint`, `says who powers it ("${jointWho}")`);
+    }
+    if (d.boundary !== "inside") {
+      const recWho = poweredByIn(d.boundary.receipt);
+      if (recWho !== null) add(`acts.${a}.boundary.receipt`, `says who powers it ("${recWho}")`);
+    }
+  }
+  for (const [v, d] of Object.entries(m.views)) {
+    for (const [f, src] of Object.entries(d.rows?.compute ?? {})) {
+      const who = poweredByIn(src);
+      if (who !== null) add(`views.${v}.rows.compute.${f}`, `says who powers it ("${who}")`);
+    }
+    for (const [n, nd] of Object.entries(d.rows?.nest ?? {})) {
+      for (const [f, src] of Object.entries(nd.compute ?? {})) {
+        const who = poweredByIn(src);
+        if (who !== null) add(`views.${v}.rows.nest.${n}.compute.${f}`, `says who powers it ("${who}")`);
+      }
     }
   }
 

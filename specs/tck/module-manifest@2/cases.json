@@ -45927,6 +45927,2454 @@
       "faults": [
         "words-doc"
       ]
+    },
+    {
+      "name": "lint-8-term",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept by Oreoasis."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-8"
+      ],
+      "at": "objects.tool.term"
+    },
+    {
+      "name": "lint-2-one-of",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "oneOf": [
+                    "spanner",
+                    "score"
+                  ],
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-2"
+      ],
+      "at": "acts.tool.add.inputs.name.oneOf"
+    },
+    {
+      "name": "lint-1-one-of-personal",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "oneOf": [
+                    "spanner",
+                    "phone"
+                  ],
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-1"
+      ],
+      "at": "acts.tool.add.inputs.name.oneOf"
+    },
+    {
+      "name": "lint-8-exchange",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "exchanges": [
+            "duedale-sync"
+          ],
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "494508da771bddf14ad583d8df344773ffb8b801e266ebc142e1d10d547c8685",
+            "ur": "a5b38e24cabbfdbabf52496d213a3e477ee9b39d2bcd36e0639792a2b0f76f9c",
+            "ur-Latn": "27836e6af4376591001df094502af5a471c882f50eec2a58e63ccc9bbac2012b"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "exchange.duedale-sync": "Sync",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "exchange.duedale-sync": "ہم آہنگی",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "exchange.duedale-sync": "Sync",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-8"
+      ],
+      "at": "exchanges"
+    },
+    {
+      "name": "lint-8-compute",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "compute": {
+                  "name": "\"Powered by Oreoasis\""
+                },
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-8"
+      ],
+      "at": "views.tools.rows.compute.name"
+    },
+    {
+      "name": "lint-14-seat-view-name",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "seat": {
+              "about": "seat",
+              "fields": {
+                "key": {
+                  "type": "label"
+                },
+                "name": {
+                  "type": "label"
+                },
+                "role": {
+                  "type": "role"
+                }
+              },
+              "moves": [
+                "-> taken"
+              ],
+              "states": [
+                "taken"
+              ],
+              "subject": "name",
+              "term": "Kept with the ledger."
+            },
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "seats": {
+              "acts": [],
+              "fields": [
+                "role",
+                "name",
+                "key"
+              ],
+              "frame": true,
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "seat",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "when": "name = \"Alice\""
+              }
+            },
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-14",
+        "words-written"
+      ],
+      "at": "views.seats.rows.when"
+    },
+    {
+      "name": "lint-15-setup-seat-key",
+      "kind": "manifest",
+      "input": {
+        "inForce": {
+          "classes": {},
+          "confirmed": []
+        },
+        "manifest": {
+          "acts": {
+            "tool.add": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "-> in",
+              "entry": "ledger-entry/2",
+              "helper": "prepares",
+              "inputs": {
+                "name": {
+                  "type": "label"
+                },
+                "tool": {
+                  "kind": "tool",
+                  "type": "new-id"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.lend": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "in -> lent",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "dueBack": {
+                  "starts": 7,
+                  "type": "day"
+                },
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "giver",
+                "receiver"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            },
+            "tool.return": {
+              "boundary": "inside",
+              "consequence": "routine",
+              "effect": "lent -> in",
+              "entry": "ledger-entry/2",
+              "helper": "no",
+              "inputs": {
+                "tool": {
+                  "fills": {
+                    "from": "row"
+                  },
+                  "kind": "tool",
+                  "type": "ref"
+                }
+              },
+              "on": "tool",
+              "rule": null,
+              "signs": [
+                "actor"
+              ],
+              "version": 1,
+              "who": [
+                "keeper"
+              ]
+            }
+          },
+          "format": "module-manifest/2",
+          "id": "tool-room",
+          "kind": "module",
+          "objects": {
+            "seat": {
+              "about": "seat",
+              "fields": {
+                "key": {
+                  "type": "label"
+                },
+                "name": {
+                  "type": "label"
+                },
+                "role": {
+                  "type": "role"
+                }
+              },
+              "moves": [
+                "-> taken"
+              ],
+              "states": [
+                "taken"
+              ],
+              "subject": "name",
+              "term": "Kept with the ledger."
+            },
+            "tool": {
+              "about": "thing",
+              "fields": {
+                "dueBack": {
+                  "type": "day"
+                },
+                "lentBy": {
+                  "type": "seat"
+                },
+                "name": {
+                  "type": "label"
+                }
+              },
+              "id": "tool",
+              "moves": [
+                "-> in",
+                "in -> lent",
+                "lent -> in"
+              ],
+              "states": [
+                "in",
+                "lent"
+              ],
+              "subject": "name",
+              "term": "Kept while the tool room keeps the tool."
+            }
+          },
+          "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+          "requires": [],
+          "roles": {
+            "keeper": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ]
+            }
+          },
+          "setup": {
+            "first": {
+              "done": {
+                "view": "seats",
+                "when": "some r in rows satisfies r.key = \"did:kash:abc\""
+              },
+              "view": "seats"
+            }
+          },
+          "totals": {
+            "tools-lent": {
+              "at": "lent",
+              "by": [
+                "period"
+              ],
+              "counts": "tool"
+            }
+          },
+          "version": 1,
+          "views": {
+            "seats": {
+              "acts": [],
+              "fields": [
+                "role",
+                "name",
+                "key"
+              ],
+              "frame": true,
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "seat",
+              "params": [],
+              "readers": "every-seat"
+            },
+            "tools": {
+              "acts": [
+                "tool.add",
+                "tool.lend",
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ]
+              },
+              "whenEmpty": [
+                "tool.add"
+              ]
+            },
+            "tools.due": {
+              "acts": [
+                "tool.return"
+              ],
+              "fields": [
+                "name",
+                "dueBack",
+                "lentBy"
+              ],
+              "groupBy": "nothing",
+              "kind": "list",
+              "object": "tool",
+              "params": [],
+              "readers": "every-seat",
+              "rows": {
+                "order": [
+                  "dueBack",
+                  "id"
+                ],
+                "when": "state = \"lent\" and dueBack != null and dueBack <= asOf"
+              }
+            }
+          },
+          "words": {
+            "en": "0cb68d50028aa16c57526be5eb101662d821eab65fbc49c8ef2de463d323ba10",
+            "ur": "3ef98b8424098272c242411b637beb0084a10ea702521578ec02ed6386d14e1d",
+            "ur-Latn": "64019e9f60e392e47286df79866d06e955966a122a9bf0d26c6ea259400a0d40"
+          }
+        },
+        "others": [],
+        "words": {
+          "en": {
+            "lang": "en",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Add a tool",
+              "act.tool.lend": "Lend",
+              "act.tool.lend.confirm": "Lend {tool}, back by {dueBack}.",
+              "act.tool.return": "Take back",
+              "class.at-risk": "At risk",
+              "class.error": "Error",
+              "class.improvement": "Improvement",
+              "class.reckless": "Reckless",
+              "consequence.about-a-person": "About a person",
+              "consequence.binds": "Binds",
+              "consequence.prepare": "Prepares",
+              "consequence.reaches-out": "Reaches out",
+              "consequence.read": "Reads",
+              "consequence.routine": "Routine",
+              "field.dueBack": "Due back",
+              "field.lentBy": "Lent by",
+              "field.name": "Name",
+              "field.tool": "Tool",
+              "grouping.nothing": "No grouping",
+              "grouping.period": "By period",
+              "grouping.place": "By place",
+              "grouping.procedure": "By procedure",
+              "grouping.project": "By project",
+              "grouping.thing": "By thing",
+              "helper.does": "A helper does it",
+              "helper.no": "No helper",
+              "helper.prepares": "A helper prepares it",
+              "object.tool": "Tool",
+              "role.keeper": "Keeper",
+              "state.tool.in": "In the room",
+              "state.tool.lent": "Lent out",
+              "total.tools-lent": "Tools lent",
+              "view.tools": "All tools",
+              "view.tools.due": "Tools due back",
+              "view.tools.due.empty": "Nothing is due back.",
+              "view.tools.empty": "No tools yet."
+            }
+          },
+          "ur": {
+            "lang": "ur",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "اوزار شامل کریں",
+              "act.tool.lend": "ادھار دیں",
+              "act.tool.lend.confirm": "{tool} ادھار دیں، واپسی {dueBack} تک۔",
+              "act.tool.return": "واپس لیں",
+              "class.at-risk": "خطرے میں",
+              "class.error": "غلطی",
+              "class.improvement": "بہتری",
+              "class.reckless": "بے احتیاطی",
+              "consequence.about-a-person": "کسی شخص کے بارے میں",
+              "consequence.binds": "پابند کرنا",
+              "consequence.prepare": "تیاری",
+              "consequence.reaches-out": "باہر رابطہ",
+              "consequence.read": "پڑھنا",
+              "consequence.routine": "معمول کا کام",
+              "field.dueBack": "واپسی کی تاریخ",
+              "field.lentBy": "ادھار دینے والا",
+              "field.name": "نام",
+              "field.tool": "اوزار",
+              "grouping.nothing": "کوئی گروہ نہیں",
+              "grouping.period": "مدت",
+              "grouping.place": "جگہ",
+              "grouping.procedure": "طریقہ کار",
+              "grouping.project": "منصوبہ",
+              "grouping.thing": "چیز",
+              "helper.does": "مددگار کرتا ہے",
+              "helper.no": "مددگار نہیں",
+              "helper.prepares": "مددگار تیار کرتا ہے",
+              "object.tool": "اوزار",
+              "role.keeper": "نگران",
+              "state.tool.in": "کمرے میں",
+              "state.tool.lent": "ادھار پر",
+              "total.tools-lent": "ادھار دیے گئے اوزار",
+              "view.tools": "سب اوزار",
+              "view.tools.due": "واپسی کے منتظر اوزار",
+              "view.tools.due.empty": "کوئی اوزار واپسی کا منتظر نہیں۔",
+              "view.tools.empty": "ابھی کوئی اوزار نہیں۔"
+            }
+          },
+          "ur-Latn": {
+            "lang": "ur-Latn",
+            "v": "words/1",
+            "words": {
+              "act.tool.add": "Auzaar shaamil karein",
+              "act.tool.lend": "Udhaar dein",
+              "act.tool.lend.confirm": "{tool} udhaar dein, wapsi {dueBack} tak.",
+              "act.tool.return": "Wapas lein",
+              "class.at-risk": "Khatre mein",
+              "class.error": "Ghalti",
+              "class.improvement": "Behtari",
+              "class.reckless": "Be-ehtiyaati",
+              "consequence.about-a-person": "Kisi shakhs ke baare mein",
+              "consequence.binds": "Paaband karna",
+              "consequence.prepare": "Tayyari",
+              "consequence.reaches-out": "Bahar raabta",
+              "consequence.read": "Parhna",
+              "consequence.routine": "Mamool ka kaam",
+              "field.dueBack": "Wapsi ki tareekh",
+              "field.lentBy": "Udhaar dene wala",
+              "field.name": "Naam",
+              "field.tool": "Auzaar",
+              "grouping.nothing": "Koi giroh nahin",
+              "grouping.period": "Muddat",
+              "grouping.place": "Jagah",
+              "grouping.procedure": "Tareeqa-e-kaar",
+              "grouping.project": "Mansooba",
+              "grouping.thing": "Cheez",
+              "helper.does": "Madadgaar karta hai",
+              "helper.no": "Madadgaar nahin",
+              "helper.prepares": "Madadgaar tayyar karta hai",
+              "object.tool": "Auzaar",
+              "role.keeper": "Nigraan",
+              "state.tool.in": "Kamre mein",
+              "state.tool.lent": "Udhaar par",
+              "total.tools-lent": "Udhaar diye gaye auzaar",
+              "view.tools": "Sab auzaar",
+              "view.tools.due": "Wapsi ke muntazir auzaar",
+              "view.tools.due.empty": "Koi auzaar wapsi ka muntazir nahin.",
+              "view.tools.empty": "Abhi koi auzaar nahin."
+            }
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "lint-15",
+        "words-written"
+      ],
+      "at": "setup.first.done.when"
     }
   ]
 }

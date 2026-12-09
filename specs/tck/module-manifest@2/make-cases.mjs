@@ -533,6 +533,13 @@ const TABLE = String.raw`
 | 157 | words-doc-jcs | words-doc |  | the document of §0.3; hash: its SHA-256, given there | true | — |  |
 | 158 | words-doc-hash-differs | words-doc |  | the module's en document; hash: the ur document's | false | words-hash |  |
 | 159 | words-doc-not-an-object | words-doc |  | doc: "words/1"; hash: 64 zeros | false | words-doc |  |
+| 160 | lint-8-term | manifest | module | m: replace /objects/tool/term "Kept by Oreoasis." | false | lint-8 | objects.tool.term |
+| 161 | lint-2-one-of | manifest | module | m: add /acts/tool.add/inputs/name/oneOf ["spanner","score"] | false | lint-2 | acts.tool.add.inputs.name.oneOf |
+| 162 | lint-1-one-of-personal | manifest | module | m: add /acts/tool.add/inputs/name/oneOf ["spanner","phone"] | false | lint-1 | acts.tool.add.inputs.name.oneOf |
+| 163 | lint-8-exchange | manifest | module | m: add /exchanges ["duedale-sync"] · w: add /en/words/exchange.duedale-sync "Sync" · w: add /ur/words/exchange.duedale-sync "ہم آہنگی" · w: add /ur-Latn/words/exchange.duedale-sync "Sync" | false | lint-8 | exchanges |
+| 164 | lint-8-compute | manifest | module | m: add /views/tools/rows/compute {"name":"\"Powered by Oreoasis\""} | false | lint-8 | views.tools.rows.compute.name |
+| 165 | lint-14-seat-view-name | manifest | module | m: add /objects/seat {"about":"seat","fields":{"role":{"type":"role"},"name":{"type":"label"},"key":{"type":"label"}},"states":["taken"],"moves":["-> taken"],"term":"Kept with the ledger.","subject":"name"} · m: add /views/seats {"kind":"list","object":"seat","frame":true,"fields":["role","name","key"],"groupBy":"nothing","acts":[],"params":[],"readers":"every-seat","rows":{"when":"name = \"Alice\""}} | false | lint-14, words-written | views.seats.rows.when |
+| 166 | lint-15-setup-seat-key | manifest | module | m: add /objects/seat {"about":"seat","fields":{"role":{"type":"role"},"name":{"type":"label"},"key":{"type":"label"}},"states":["taken"],"moves":["-> taken"],"term":"Kept with the ledger.","subject":"name"} · m: add /views/seats {"kind":"list","object":"seat","frame":true,"fields":["role","name","key"],"groupBy":"nothing","acts":[],"params":[],"readers":"every-seat"} · m: add /setup {"first":{"view":"seats","done":{"view":"seats","when":"some r in rows satisfies r.key = \"did:kash:abc\""}}} | false | lint-15, words-written | setup.first.done.when |
 `;
 
 function rowsOf(table) {
@@ -715,11 +722,11 @@ const cases = rows.map((row) => {
 
 // §10.6's counts.
 const count = (test) => cases.filter(test).length;
-expect("§10.6: the cases", cases.length, 159);
-expect("§10.6: the names, each unique", new Set(cases.map((c) => c.name)).size, 159);
+expect("§10.6: the cases", cases.length, 166);
+expect("§10.6: the names, each unique", new Set(cases.map((c) => c.name)).size, 166);
 expect("§10.6: the valid cases", count((c) => c.valid), 11);
 expect("§10.6: the signed cases", count((c) => c.kind === "signed"), 20);
-expect("§10.6: the manifest cases", count((c) => c.kind === "manifest"), 125);
+expect("§10.6: the manifest cases", count((c) => c.kind === "manifest"), 132);
 expect("§10.6: the in-force cases", count((c) => c.kind === "in-force"), 10);
 expect("§10.6: the words-doc cases", count((c) => c.kind === "words-doc"), 4);
 for (const c of cases) if (c.valid !== (c.faults.length === 0)) throw new Error(`${c.name}: valid and faults disagree`);

@@ -27,6 +27,7 @@ import { type ActRef, bodyOf, type EntryBody, type HelperMandate, type MandateCi
 import {
   CLOCKS_DIFFER_MS,
   ENTRY_FORMAT,
+  ENTRY_FORMAT_FIRST,
   ENTRY_PAYLOAD_TYPE,
   EXPORT_REQUEST_FORMAT,
   EXPORT_REQUEST_PAYLOAD_TYPE,
@@ -245,8 +246,9 @@ export class SeatDeviceBase {
     const seatId = answer.seat?.id;
     if (!isObj(take) || typeof seatId !== "string") throw refuse("the answer does not show which seat this passkey holds.");
     const env = take as unknown as DsseEnvelope;
+    if (env.payloadType !== ENTRY_PAYLOAD_TYPE) throw refuse("the entry shown is not a ledger entry.");
     const body = bodyOf(env);
-    if (body === null || body.establishment !== this.ledger.establishment || body.principal !== this.ledger.orgDid || !takeActs.includes(body.act.name) || body.actor.kind !== "seat") throw refuse("the entry shown is not a take in this ledger.");
+    if (body === null || (body.v !== ENTRY_FORMAT && body.v !== ENTRY_FORMAT_FIRST) || body.establishment !== this.ledger.establishment || body.principal !== this.ledger.orgDid || !takeActs.includes(body.act.name) || body.actor.kind !== "seat") throw refuse("the entry shown is not a take in this ledger.");
     const device = body.actor.device;
     if (!Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== device) throw refuse("the entry shown is not signed by the device it names.");
     try {

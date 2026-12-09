@@ -57,10 +57,15 @@ export function staticTypeOf(type: FieldType, rowsOf?: () => StaticType): Static
   }
 }
 
-/** The fields of one object as a condition reads them: seats opaque, nested rows typed by their kind, two levels down. */
+/** Fields on `objects.seat` that identify a person: hidden from conditions and runtime evaluation (OS-11 (2/2)f: F6). */
+const SEAT_HIDDEN_IN_CONDITION = new Set(["name", "key"]);
+
+/** The fields of one object as a condition reads them: seats opaque, nested rows typed by their kind, two levels down. On `about: "seat"`, `id`, `name` and `key` are omitted so no condition filters by a person. */
 export function fieldTypesOf(obj: ObjectDecl, objectOf?: (kind: string) => ObjectDecl | undefined, depth = 2): Record<string, StaticType> {
-  const names: Record<string, StaticType> = { id: T.string, state: T.string };
+  const aboutSeat = obj.about === "seat";
+  const names: Record<string, StaticType> = aboutSeat ? { state: T.string } : { id: T.string, state: T.string };
   for (const [f, d] of Object.entries(obj.fields)) {
+    if (aboutSeat && SEAT_HIDDEN_IN_CONDITION.has(f)) continue;
     const child = d.type === "rows" && d.kind !== undefined && depth > 0 ? objectOf?.(d.kind) : undefined;
     names[f] = staticTypeOf(d.type, child === undefined ? undefined : () => T.list(T.context(fieldTypesOf(child, objectOf, depth - 1))));
   }
@@ -291,12 +296,13 @@ export function toFeel(decl: FieldDecl | { readonly type: FieldType }, value: un
  * no object, a row is its id and state alone, as the lint types it.
  */
 export function rowsAsFeel(rows: readonly { readonly id: string; readonly state: string; readonly fields: Readonly<Record<string, unknown>> }[], obj: ObjectDecl | undefined): FeelValue {
+  const aboutSeat = obj?.about === "seat";
   return rows.map((r) => {
-    const entries = new Map<string, FeelValue>([
-      ["id", r.id],
-      ["state", r.state],
-    ]);
-    for (const [f, d] of Object.entries(obj?.fields ?? {})) entries.set(f, toFeel(d, r.fields[f]));
+    const entries = new Map<string, FeelValue>(aboutSeat ? [["state", r.state]] : [["id", r.id], ["state", r.state]]);
+    for (const [f, d] of Object.entries(obj?.fields ?? {})) {
+      if (aboutSeat && SEAT_HIDDEN_IN_CONDITION.has(f)) continue;
+      entries.set(f, toFeel(d, r.fields[f]));
+    }
     return new FeelContext(entries);
   });
 }

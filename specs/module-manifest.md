@@ -376,7 +376,9 @@ The reader and the lints do not check the following:
   | a state (every state of an object shares one path) | `objects.<o>.states` |
   | an act | `acts.<a>` |
   | an input | `acts.<a>.inputs.<i>` |
+  | a choice in an input's `oneOf` | `acts.<a>.inputs.<i>.oneOf` |
   | a role, a view, a total, a setting, a set-up step | `roles.<r>`, `views.<v>`, `totals.<t>`, `settings.<s>`, `setup.<s>` |
+  | a device, an exchange | `devices`, `exchanges` |
 
   Only the manifest's own names are matched. The others' names are not.
 
@@ -389,6 +391,7 @@ The word lists are in §5.5.
 - `objects.seat.fields.<f>`: the object named `seat` has a field other than `role`, `name`, `key` and `mandate`.
 - `objects.<o>.fields.<f>`: a field's name has a word in PERSONAL_WORDS, whatever the object says it is about.
 - `acts.<a>.inputs.<i>`: an input's name has a word in PERSONAL_WORDS.
+- `acts.<a>.inputs.<i>.oneOf`, `devices`, `exchanges`: an entry has a word in PERSONAL_WORDS.
 
 **Lint 2. No name is a score, a rank, a rate or a count of mistakes.** `[lint-2]` At the name's path (§3.2), a name is refused when any of these holds:
 - one of its words is in SCORE_WORDS;
@@ -422,6 +425,7 @@ The word lists are in §5.5.
 - `manifest.id`, for the manifest's id;
 - the name's path, for every name (§3.2);
 - `words.<key>.<lang>`, for every word in the manifest's own `words`. The others' words are not checked.
+- `objects.<o>.term`, `acts.<a>.entry`, `acts.<a>.joint`, `acts.<a>.boundary.receipt`, `views.<v>.rows.compute.<f>`, and `views.<v>.rows.nest.<n>.compute.<f>`.
 
 **Lint 9. No act declares a consequence below its floor, or below an act in force's class.** `[lint-9]` At `acts.<a>`, one problem at most:
 - the declared consequence ranks below the act's floor (§7.1);
@@ -579,7 +583,7 @@ The static type each field type has inside a condition (`staticTypeOf`):
 | `rows` | a list of contexts of the nested kind's fields (with `id` and `state`), typed two levels down. A `rows` field whose kind is not found, or that is more than two levels down, is a list of `{ id: string, state: string }` |
 | every other type | string |
 
-An object's fields as a condition reads them (`fieldTypesOf`) are `id` (string), `state` (string) and each field by its static type.
+An object's fields as a condition reads them (`fieldTypesOf`) are `id` (string), `state` (string) and each field by its static type, except that for an object with `about: "seat"`, `id`, `name` and `key` are omitted from both `fieldTypesOf` and runtime `rowsAsFeel` so no condition over a seat view can filter by a person's chosen name, passkey or seat id.
 
 ### 4.4 Scopes
 
@@ -823,7 +827,7 @@ The package also holds the rules by which a page holds a host's answers, so that
   - `totalReadsHidden` refuses a total over, or grouped by, what the seat may not read. That includes the label of the grouping: `procedure.title`, `place.name`, `thing.name` or `project.title`.
 - **Offers:**
   - An offer (`Offer`) replaces an act's bare name on a row with what is fixed, made and asked, its class, its confirmation, its frame, its mandate and its rule. It may carry only the keys in `OFFER_KEYS`: act, version, class, confirm, frame, mandate, rule, ruleFrom, fixed, make, ask, samePerson, exactlyOne, joint, fromChoice.
-  - `heldOffer(offer, place, manifests, inForce)` returns null when the act is undeclared or at another version. Otherwise it re-reads, from the row the device shows, what is fixed and made and the rule (`placedOf`). It raises the class to at least the held class and the step's own class (`stepClassOf`), confirms whenever the act is held confirmed, sets `frame` whenever the frame is required, and keeps only the asks for the act's own inputs that are not fixed or made.
+  - `heldOffer(offer, place, manifests, inForce)` returns null when the act is undeclared or at another version. Otherwise it constructs a closed offer from the declared act and the row the device shows: it re-reads what is fixed and made and the rule (`placedOf`), takes `ruleFrom` and `exactlyOne` only from the act's declaration, raises the class to at least the held class and the step's own class (`stepClassOf`), confirms whenever the act is held confirmed, sets `frame` whenever the frame is required, keeps `joint` only when the act declares a joint whose `gives` is a declared input, keeps only asks for the act's own inputs that are not fixed, made or filled by a joint, keeps `fromChoice` only for own inputs declaring `fills: { from: "choice" }` whose source input is asked, and strips every unknown key.
   - `offerProblems` checks an offer before it leaves a host. Its problems are written `<act>: <text>`.
   - `drawable` says whether a page can complete an offer from the offer alone. The typed inputs are label, role, text, source, time, day, date, class, quantity, bool and version.
 - **Objects an act's data names:**

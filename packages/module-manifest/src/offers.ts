@@ -238,19 +238,32 @@ export function heldOffer(o: Offer, place: OfferPlace, manifests: readonly Manif
   if (step !== null && CLASS_RANK[step] > CLASS_RANK[cls]) cls = step;
   if (CLASS_RANK[o.class] > CLASS_RANK[cls]) cls = o.class;
   const ownInput = (n: string) => has(d.inputs, n) && !(n in fixed) && !make.some((m) => m.input === n);
+  const ask = Array.isArray(o.ask) ? o.ask.filter((a) => ownInput(a.input)) : [];
+  const joint = d.joint !== undefined && o.joint !== undefined && has(d.inputs, o.joint.gives) ? o.joint : undefined;
+  const keptAsk = joint !== undefined ? ask.filter((a) => a.input !== joint.gives) : ask;
+  const fromChoice = Array.isArray(o.fromChoice)
+    ? o.fromChoice.filter((x) => {
+        if (!ownInput(x.input)) return false;
+        const inp = d.inputs[x.input];
+        return inp?.fills?.from === "choice" && inp.fills.input === x.of && keptAsk.some((a) => a.input === x.of);
+      })
+    : undefined;
   return {
-    ...o,
+    act: o.act,
     version: d.version,
     class: cls,
     confirm: o.confirm === true || CLASS_RANK[cls] >= CLASS_RANK["reaches-out"] || heldConfirm(o.act, d, lookup, inForce),
     frame: o.frame === true || d.frame === true || frameRequired(d, lookup.aboutOf),
     mandate: Array.isArray(d.who),
     rule,
+    ...(d.rule !== null && d.ruleFrom !== undefined ? { ruleFrom: d.ruleFrom } : {}),
     fixed,
     make,
-    ask: o.ask.filter((a) => ownInput(a.input)),
+    ask: keptAsk,
     samePerson: o.samePerson === true || d.samePerson === true,
-    ...(o.fromChoice !== undefined ? { fromChoice: o.fromChoice.filter((x) => ownInput(x.input) || has(d.inputs, x.input)) } : {}),
+    ...(d.exactlyOne !== undefined ? { exactlyOne: d.exactlyOne } : {}),
+    ...(joint !== undefined ? { joint } : {}),
+    ...(fromChoice !== undefined && fromChoice.length > 0 ? { fromChoice } : {}),
   };
 }
 

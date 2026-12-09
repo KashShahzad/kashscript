@@ -43,7 +43,7 @@ import { resolveVerificationKey } from "@kashscript/attest/signing";
 
 import { isObj } from "./bytes.ts";
 import { bodyOf, type EntryBody, mandateHashOf, type WorkMandate } from "./entry.ts";
-import { EVIDENCE_FORMAT, EVIDENCE_FORMAT_FIRST, HEX64, ISO_INSTANT, ledgerChainOf, SIGN_IN_STATEMENT_FORMAT } from "./format.ts";
+import { ENTRY_FORMAT, ENTRY_FORMAT_FIRST, ENTRY_PAYLOAD_TYPE, EVIDENCE_FORMAT, EVIDENCE_FORMAT_FIRST, HEX64, ISO_INSTANT, ledgerChainOf, SIGN_IN_STATEMENT_FORMAT } from "./format.ts";
 import { rowHashOf, rowInHead } from "./proof.ts";
 import { partHashOf, passkeyChallengeFor, readChallenge, readStatement } from "./statement.ts";
 import { type HeadRef, isHeadRef } from "./tree.ts";
@@ -88,7 +88,7 @@ export interface Evidence {
 }
 
 export const EVIDENCE_LIMIT =
-  "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing later ended the seat or its mandate, or halted or replaced a passkey: a signature after that is in the ledger for good, for anyone checking it to refuse. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
+  "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing ended the seat or its mandate, or halted or replaced a passkey, before or after the signature: a host chooses the rows it shows, and can hide a row that would show it; and the device checks placement and signatures, never admission, so a row the ledger refused — a take, a link, a grant or a signature — may be shown as if admitted, passing only if the host wrote it into the ledger, where it is for good, for anyone checking it to refuse. Leaving rows out never changes whom a row the ledger admitted is answered by. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
 
 /**
  * What a device makes of a row's evidence. Checked, it says how many signatures make the state (each checked here), how
@@ -147,13 +147,20 @@ export interface ShownRow {
 const not = (why: string): EvidenceVerdict => ({ checked: false, why });
 
 async function signedBy(env: DsseEnvelope, key: string): Promise<boolean> {
-  if (!isObj(env) || !Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== key) return false;
+  if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE || !Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== key) return false;
   try {
     const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
     return v.ok && v.verifiedKeyids.includes(key);
   } catch {
     return false;
   }
+}
+
+function entryBodyOf(env: DsseEnvelope): EntryBody | null {
+  if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE) return null;
+  const body = bodyOf(env);
+  if (body === null || (body.v !== ENTRY_FORMAT && body.v !== ENTRY_FORMAT_FIRST)) return null;
+  return body;
 }
 
 /** The id a shown field's value names: a seat's or a ref's, else the value itself. */
@@ -166,11 +173,14 @@ function shownValue(v: unknown): unknown {
   return v;
 }
 
-/** The passkey a seat took, read from its `seat.take` entry, held to the seat and key the signed entry names. */
-async function passkeyOfTake(take: DsseEnvelope | undefined, seat: string, key: string): Promise<RegisteredPasskey | null> {
+/**
+ * The passkey a seat took, read from its `seat.take` or `passkey.take` entry, held to the seat, key, ledger and
+ * passkey-vouched sign-in ceremony the signed entry names — asking the same of a take as `rememberSignIn` (G4).
+ */
+async function passkeyOfTake(take: DsseEnvelope | undefined, seat: string, key: string, ctx: EvidenceContext): Promise<RegisteredPasskey | null> {
   if (!isObj(take)) return null;
-  const body = bodyOf(take);
-  if (body === null || body.actor.kind !== "seat" || body.actor.seat !== seat || body.actor.key !== key) return null;
+  const body = entryBodyOf(take);
+  if (body === null || body.establishment !== ctx.establishment || body.principal !== ctx.orgDid || body.actor.kind !== "seat" || body.actor.seat !== seat || body.actor.key !== key) return null;
   if (!(await signedBy(take, body.actor.device))) return null;
   const p = (body.data as { passkey?: Record<string, unknown> } | undefined)?.passkey;
   if (!isObj(p) || p.did !== key || typeof p.credentialId !== "string" || typeof p.cose !== "string" || (p.alg !== "ES256" && p.alg !== "EdDSA")) return null;
@@ -179,6 +189,8 @@ async function passkeyOfTake(take: DsseEnvelope | undefined, seat: string, key: 
   // 2026-12-07).
   const derived = passkeyOfCose(p.credentialId, p.cose);
   if (!derived.ok || derived.passkey.did !== p.did || derived.passkey.alg !== p.alg) return null;
+  // The take must itself be signed in by the passkey it registers, vouching for the device that signed it, at this address (G4).
+  if ((await checkSignInCeremony(body, derived.passkey, body.actor.device, ctx)) !== null) return null;
   return derived.passkey;
 }
 
@@ -189,10 +201,44 @@ interface ChainedPasskey {
   readonly put: boolean;
   /** Whose signature it counts as: the seat's own, or the seat that put it. */
   readonly answers: string;
+  /** The ledger row index where this passkey was taken. */
+  readonly takenAtStep: number;
+  /** When this passkey was taken (ms). */
+  readonly takenAt: number;
   /** When it first signs. */
   readonly worksFrom: number;
+  /** What this passkey replaces once it works: a passkey did, "all" (host recovery or put-link without a named target), or null (owner's additional passkey). */
+  readonly replaces: string | "all" | null;
 }
 
+/** Whether a later passkey in the chain has already replaced `target` by `at` (G1). */
+function isPasskeyReplacedAt(chain: readonly ChainedPasskey[], target: ChainedPasskey, at: number): boolean {
+  for (const w of chain) {
+    if (w === target || w.takenAtStep <= target.takenAtStep || w.worksFrom > at) continue;
+    if (w.replaces === "all") {
+      if (target.takenAt < w.worksFrom) return true;
+    } else if (w.replaces === target.passkey.did) {
+      return true;
+    }
+  }
+  return false;
+}
+
+
+async function checkSignInCeremony(body: EntryBody, passkey: RegisteredPasskey, device: string, ctx: EvidenceContext): Promise<string | null> {
+  const si = (body.ceremony as { signIn?: Record<string, unknown> } | undefined)?.signIn;
+  if (!isObj(si) || !readStatement(si.statement, SIGN_IN_STATEMENT_FORMAT) || !readChallenge(si.challenge, "sign-in") || !isObj(si.assertion)) {
+    return "A signature here was made in a sign-in this device does not check (the first form).";
+  }
+  const st = si.statement;
+  const ch = si.challenge;
+  if (st.carrier !== device || st.origin !== ctx.origin || ch.origin !== ctx.origin || ch.establishment !== ctx.establishment || !st.parts.includes(await partHashOf(ch.part, ch))) {
+    return "A sign-in here does not vouch for the key that signed, on this address.";
+  }
+  const assertion = await checkAssertion(si.assertion as never, passkey, await passkeyChallengeFor(st), { origin: ctx.origin, rpId: ctx.rpId });
+  if (!assertion.ok) return "A passkey signature here does not verify.";
+  return null;
+}
 
 /**
  * Check a row's evidence, as a device does before it shows the row green. `madeBy` is what the device's own manifest
@@ -221,11 +267,151 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
 
   // The opening: this ledger's first row, signed by the host's key this device knows.
   const opening = await placed(e.opening);
-  const open = opening === null ? null : bodyOf(opening);
+  const open = opening === null ? null : entryBodyOf(opening);
   // The ledger's opening is the first entry its host signs as itself (since WS-10 the owner's recovery is another, never at row 0): read by who signed it and where, never by an act's name.
   if (opening === null || (e.opening.at as RowAt).stepIndex !== 0 || open === null || open.actor.kind !== "host" || open.actor.key !== ctx.hostKey || open.establishment !== ctx.establishment || open.principal !== ctx.orgDid || !(await signedBy(opening, ctx.hostKey))) {
     return not("The ledger's opening is not this ledger's first row, signed by its host.");
   }
+
+  // Resolve a seat's take and passkey chain up to a given ledger step (OS-11 (2/2)f: F1 & F2; OS-11 (2/2)g: G1, G2, G3).
+  // Every seat's take and passkey pairs are placed in the ledger and strictly ordered (G2); resolving another seat's chain
+  // only up to the link's step lets lawful mutual recovery pass while any real cycle still fails (G3).
+  interface PlacedPair {
+    readonly link: DsseEnvelope;
+    readonly lb: EntryBody;
+    readonly linkStep: number;
+    readonly linkAt: number;
+    readonly took: DsseEnvelope;
+    readonly tb: EntryBody;
+    readonly tookStep: number;
+    readonly takenAt: number;
+  }
+  interface LoadedSeat {
+    readonly first: RegisteredPasskey;
+    readonly firstStep: number;
+    readonly firstAt: number;
+    readonly pairs: readonly PlacedPair[];
+  }
+  const loadedSeats = new Map<string, LoadedSeat>();
+  const loadSeat = async (seat: string): Promise<{ readonly ok: true; readonly data: LoadedSeat } | { readonly ok: false; readonly why: string }> => {
+    const cached = loadedSeats.get(seat);
+    if (cached !== undefined) return { ok: true, data: cached };
+    const tk = Object.prototype.hasOwnProperty.call(e.seats, seat) ? e.seats[seat] : undefined;
+    // The take is a row of the ledger this device holds: a seat the host made up of its own is not.
+    const take = await placed(tk?.take);
+    if (take === null) return { ok: false, why: "A seat that signed is not shown taking its seat in the ledger this device holds." };
+    const takeBody = entryBodyOf(take);
+    const firstKey = takeBody?.actor.kind === "seat" ? takeBody.actor.key : "";
+    const first = await passkeyOfTake(take, seat, firstKey, ctx);
+    if (first === null) return { ok: false, why: "A seat that signed is not shown taking its seat in the ledger this device holds." };
+    // The seat's first take is the take that takes the seat, which names its role; a take on a link names none (H1). Else the
+    // host could show a take on a link, a put passkey's, as the seat's own first, unmarked and unwaited.
+    if (typeof (takeBody?.data as { role?: unknown } | undefined)?.role !== "string") return { ok: false, why: "A seat that signed is not shown taking its seat: the take shown is not the one that takes a seat." };
+    const firstStep = (tk!.take.at as RowAt).stepIndex;
+    const firstAt = Date.parse((tk!.take.at as RowAt).claimedAt);
+    const links = tk?.passkeys ?? [];
+    if (links.length % 2 !== 0) return { ok: false, why: "A seat's later passkeys are shown as a link and its take, in pairs." };
+    const pairs: PlacedPair[] = [];
+    let prevStep = firstStep;
+    let prevAt = firstAt;
+    for (let i = 0; i < links.length; i += 2) {
+      const link = await placed(links[i]);
+      const took = await placed(links[i + 1]);
+      const lb = link === null ? null : entryBodyOf(link);
+      const tb = took === null ? null : entryBodyOf(took);
+      if (link === null || took === null || lb === null || tb === null || lb.establishment !== ctx.establishment || tb.establishment !== ctx.establishment || lb.principal !== ctx.orgDid || tb.principal !== ctx.orgDid) return { ok: false, why: "A seat's later passkey is not shown in the ledger this device holds." };
+      // A take on a link names no role: the one that names a role is the seat's first, and a seat has one (H1).
+      if (isObj(tb.data) && Object.prototype.hasOwnProperty.call(tb.data, "role")) return { ok: false, why: "A take on a link here names a role: only the take that takes a seat does." };
+      const linkStep = (links[i]!.at as RowAt).stepIndex;
+      const linkAt = Date.parse((links[i]!.at as RowAt).claimedAt);
+      const tookStep = (links[i + 1]!.at as RowAt).stepIndex;
+      const takenAt = Date.parse((links[i + 1]!.at as RowAt).claimedAt);
+      if (linkStep <= prevStep || tookStep <= linkStep || linkAt < prevAt || takenAt < linkAt) return { ok: false, why: "A seat's passkey chain is not in ledger order." };
+      pairs.push({ link, lb, linkStep, linkAt, took, tb, tookStep, takenAt });
+      prevStep = tookStep;
+      prevAt = takenAt;
+    }
+    const data: LoadedSeat = { first, firstStep, firstAt, pairs };
+    loadedSeats.set(seat, data);
+    return { ok: true, data };
+  };
+
+  const resolvedSeats = new Map<string, readonly ChainedPasskey[]>();
+  const chainOfSeat = async (seat: string, upToStep: number, visiting: ReadonlySet<string>): Promise<{ readonly ok: true; readonly chain: readonly ChainedPasskey[] } | { readonly ok: false; readonly why: string }> => {
+    const loaded = await loadSeat(seat);
+    if (!loaded.ok) return loaded;
+    const { first, firstStep, firstAt, pairs } = loaded.data;
+    if (firstStep >= upToStep) return { ok: false, why: "A seat here was not yet taken in the ledger at that step." };
+    let count = 0;
+    while (count < pairs.length && pairs[count]!.tookStep < upToStep) count += 1;
+    const cacheKey = `${seat}@${count}`;
+    const cached = resolvedSeats.get(cacheKey);
+    if (cached !== undefined) return { ok: true, chain: cached };
+    if (visiting.has(cacheKey)) return { ok: false, why: "A seat's passkey chain loops back to itself." };
+    const nextVisiting = new Set(visiting);
+    nextVisiting.add(cacheKey);
+    const chain: ChainedPasskey[] = [{ passkey: first, put: false, answers: seat, takenAtStep: firstStep, takenAt: firstAt, worksFrom: firstAt, replaces: null }];
+    for (let j = 0; j < count; j += 1) {
+      const { link, lb, linkStep, linkAt, took, tb, tookStep, takenAt } = pairs[j]!;
+      // The link: one a seat signed, naming this seat and a link's id; or the host's own, naming a claim (the owner's recovery).
+      let id: unknown;
+      let put: boolean;
+      let answers: string;
+      let worksFrom: number;
+      let replaces: string | "all" | null;
+      if (lb.actor.kind === "seat") {
+        const d = lb.data as { seat?: unknown; invitation?: { id?: unknown }; replaces?: unknown } | undefined;
+        if (d?.seat !== seat || !isObj(d.invitation) || !(await signedBy(link, lb.actor.device))) return { ok: false, why: "A link for a seat's passkey here is not that seat's, or not signed." };
+        if (d.replaces !== undefined && d.replaces !== null && typeof d.replaces !== "string") return { ok: false, why: "A link for a seat's passkey names at most one passkey it replaces." };
+        id = d.invitation.id;
+        const maker = lb.actor.seat;
+        if (maker === seat) {
+          // Made under this seat's current passkey (G1): never a replaced passkey, and never before its wait is over.
+          const under = chain[chain.length - 1];
+          if (under === undefined || under.passkey.did !== lb.actor.key) return { ok: false, why: "A seat's own link here was not made under its current passkey." };
+          if (linkAt < under.worksFrom) return { ok: false, why: "A seat's own link here was made under a passkey before its wait was over." };
+          if (isPasskeyReplacedAt(chain, under, linkAt)) return { ok: false, why: "A seat's own link here was made under a passkey that had already been replaced." };
+          const siErr = await checkSignInCeremony(lb, under.passkey, lb.actor.device, ctx);
+          if (siErr !== null) return { ok: false, why: siErr };
+          put = under.put;
+          answers = under.answers;
+          worksFrom = Math.max(takenAt, under.worksFrom);
+          replaces = typeof d.replaces === "string" ? d.replaces : null;
+        } else {
+          // Made by another seat: resolve that seat's chain up to this link's step (G3), and require an active (not waiting, not replaced) passkey vouching for the link's device.
+          const makerRes = await chainOfSeat(maker, linkStep, nextVisiting);
+          if (!makerRes.ok) return makerRes;
+          const under = makerRes.chain.find((c) => c.passkey.did === lb.actor.key);
+          if (under === undefined) return { ok: false, why: "A link from another seat here was made under a passkey that seat is not shown holding." };
+          if (linkStep <= under.takenAtStep) return { ok: false, why: "A link from another seat here appears in the ledger before that seat's passkey was taken." };
+          if (linkAt < under.worksFrom) return { ok: false, why: "A link from another seat here was made under a passkey before its wait was over." };
+          if (isPasskeyReplacedAt(makerRes.chain, under, linkAt)) return { ok: false, why: "A link from another seat here was made under a passkey that had already been replaced." };
+          const siErr = await checkSignInCeremony(lb, under.passkey, lb.actor.device, ctx);
+          if (siErr !== null) return { ok: false, why: siErr };
+          put = true;
+          answers = under.answers;
+          worksFrom = takenAt + PUT_WAIT_MS;
+          replaces = typeof d.replaces === "string" ? d.replaces : "all";
+        }
+      } else if (lb.actor.kind === "host") {
+        const d = lb.data as { claim?: { id?: unknown } } | undefined;
+        if (lb.actor.key !== ctx.hostKey || !isObj(d?.claim) || !(await signedBy(link, ctx.hostKey))) return { ok: false, why: "A recovery here is not this ledger's host's." };
+        id = d.claim.id;
+        put = true;
+        answers = seat;
+        worksFrom = linkAt + PUT_WAIT_MS;
+        replaces = "all";
+      } else return { ok: false, why: "A link for a seat's passkey here was signed by neither a seat nor the host." };
+      const tdata = tb.data as { invitation?: unknown } | undefined;
+      if (typeof id !== "string" || tdata?.invitation !== id || tb.actor.kind !== "seat" || tb.actor.seat !== seat || takenAt < linkAt) return { ok: false, why: "A take here is not on the link before it, or not for this seat." };
+      const next = await passkeyOfTake(took, seat, tb.actor.key, ctx);
+      if (next === null) return { ok: false, why: "A seat's later passkey is not shown taken with the key it names." };
+      if (chain.some((c) => c.passkey.did === next.did)) return { ok: false, why: "A seat's passkey cannot be taken twice." };
+      chain.push({ passkey: next, put, answers, takenAtStep: tookStep, takenAt, worksFrom, replaces });
+    }
+    resolvedSeats.set(cacheKey, chain);
+    return { ok: true, chain };
+  };
 
   const seen = new Set<string>();
   const signers = new Set<string>();
@@ -233,7 +419,7 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
   for (const p of e.entries) {
     const entry = await placed(p);
     if (entry === null) return not("A signed entry is not a row of the ledger this device holds.");
-    const body: EntryBody | null = bodyOf(entry);
+    const body: EntryBody | null = entryBodyOf(entry);
     if (body === null || body.establishment !== ctx.establishment || body.principal !== ctx.orgDid) return not("A signed entry is not this ledger's.");
     const act = body.act.name;
     if (!madeBy.includes(act) || seen.has(act)) return not("A signed entry is not one this state is made by, or is here twice.");
@@ -243,76 +429,23 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
     if (body.actor.kind !== "seat") return not("A signature here is not a seat's.");
     const { seat, key, device } = body.actor;
     if (!(await signedBy(entry, device))) return not("A signed entry does not verify under the device key it names.");
-    const si = (body.ceremony as { signIn?: Record<string, unknown> } | undefined)?.signIn;
-    if (!isObj(si) || !readStatement(si.statement, SIGN_IN_STATEMENT_FORMAT) || !readChallenge(si.challenge, "sign-in") || !isObj(si.assertion)) return not("A signature here was made in a sign-in this device does not check (the first form).");
-    const st = si.statement;
-    const ch = si.challenge;
-    if (st.carrier !== device || st.origin !== ctx.origin || ch.origin !== ctx.origin || ch.establishment !== ctx.establishment || !st.parts.includes(await partHashOf(ch.part, ch))) {
-      return not("A sign-in here does not vouch for the key that signed, on this address.");
-    }
     const tk = Object.prototype.hasOwnProperty.call(e.seats, seat) ? e.seats[seat] : undefined;
-    // The take is a row of the ledger this device holds: a seat the host made up of its own is not.
-    const take = await placed(tk?.take);
-    if (take === null) return not("A seat that signed is not shown taking its seat in the ledger this device holds.");
-    const takeBody = bodyOf(take);
-    const firstKey = takeBody?.actor.kind === "seat" ? takeBody.actor.key : "";
-    const first = await passkeyOfTake(take, seat, firstKey);
-    if (first === null) return not("A seat that signed is not shown taking its seat in the ledger this device holds.");
-    // Each later passkey (WS-10): a link, then the take on it, each a row of the ledger this device holds, to the passkey that signed.
-    const chain: ChainedPasskey[] = [{ passkey: first, put: false, answers: seat, worksFrom: Date.parse((tk!.take.at as RowAt).claimedAt) }];
-    const links = tk?.passkeys ?? [];
-    if (links.length % 2 !== 0) return not("A seat's later passkeys are shown as a link and its take, in pairs.");
-    for (let i = 0; i < links.length; i += 2) {
-      const link = await placed(links[i]);
-      const took = await placed(links[i + 1]);
-      const lb = link === null ? null : bodyOf(link);
-      const tb = took === null ? null : bodyOf(took);
-      if (link === null || took === null || lb === null || tb === null || lb.establishment !== ctx.establishment || tb.establishment !== ctx.establishment) return not("A seat's later passkey is not shown in the ledger this device holds.");
-      const linkAt = Date.parse((links[i]!.at as RowAt).claimedAt);
-      const takenAt = Date.parse((links[i + 1]!.at as RowAt).claimedAt);
-      // The link: one a seat signed, naming this seat and a link's id; or the host's own, naming a claim (the owner's recovery).
-      let id: unknown;
-      let put: boolean;
-      let answers: string;
-      let worksFrom: number;
-      if (lb.actor.kind === "seat") {
-        const d = lb.data as { seat?: unknown; invitation?: { id?: unknown } } | undefined;
-        if (d?.seat !== seat || !isObj(d.invitation) || !(await signedBy(link, lb.actor.device))) return not("A link for a seat's passkey here is not that seat's, or not signed.");
-        id = d.invitation.id;
-        const maker = lb.actor.seat;
-        // Made under one of this seat's own passkeys: put only if that one was; made by another seat: put, and theirs.
-        const under = maker === seat ? chain.find((c) => c.passkey.did === lb.actor.key) : undefined;
-        if (maker === seat && under === undefined) return not("A seat's own link here was made under a passkey it is not shown holding.");
-        put = maker !== seat || under!.put;
-        answers = maker !== seat ? maker : under!.answers;
-        // Only a link another seat made waits, as the ledger has it (WS-10r): a seat's own works at once, its mark inherited.
-        worksFrom = maker !== seat ? takenAt + PUT_WAIT_MS : takenAt;
-      } else if (lb.actor.kind === "host") {
-        const d = lb.data as { claim?: { id?: unknown } } | undefined;
-        if (lb.actor.key !== ctx.hostKey || !isObj(d?.claim) || !(await signedBy(link, ctx.hostKey))) return not("A recovery here is not this ledger's host's.");
-        id = d.claim.id;
-        put = true;
-        answers = seat;
-        worksFrom = linkAt + PUT_WAIT_MS;
-      } else return not("A link for a seat's passkey here was signed by neither a seat nor the host.");
-      const tdata = tb.data as { invitation?: unknown } | undefined;
-      if (typeof id !== "string" || tdata?.invitation !== id || tb.actor.kind !== "seat" || tb.actor.seat !== seat || takenAt < linkAt) return not("A take here is not on the link before it, or not for this seat.");
-      const next = await passkeyOfTake(took, seat, tb.actor.key);
-      if (next === null) return not("A seat's later passkey is not shown taken with the key it names.");
-      chain.push({ passkey: next, put, answers, worksFrom });
-    }
+    const signedStep = (p.at as RowAt).stepIndex;
+    const seatRes = await chainOfSeat(seat, signedStep, new Set());
+    if (!seatRes.ok) return not(seatRes.why);
+    const chain = seatRes.chain;
     const signing = chain[chain.length - 1]!;
     if (signing.passkey.did !== key) return not("A seat that signed is not shown taking the passkey that signed.");
     const signedAt = Date.parse((p.at as RowAt).claimedAt);
+    if (signedStep <= signing.takenAtStep) return not("A signed entry appears in the ledger before the passkey that signed it was taken.");
     // A passkey put in another's place signs nothing until its wait is over (the workspace plan's ruling 6).
     if (signedAt < signing.worksFrom) return not("A passkey put in a seat's place by another signed here before its wait was over.");
-    const passkey = signing.passkey;
-    const assertion = await checkAssertion(si.assertion as never, passkey, await passkeyChallengeFor(st), { origin: ctx.origin, rpId: ctx.rpId });
-    if (!assertion.ok) return not("A passkey signature here does not verify.");
+    const siErr = await checkSignInCeremony(body, signing.passkey, device, ctx);
+    if (siErr !== null) return not(siErr);
     // Under a mandate: the one granted to this seat's passkey, as the grant signed it, in the ledger this device holds.
     if (body.mandate !== null) {
       const granted = tk?.grant === null || tk?.grant === undefined ? null : await placed(tk.grant);
-      const grant = granted === null ? null : bodyOf(granted);
+      const grant = granted === null ? null : entryBodyOf(granted);
       const m = (grant?.data as { mandate?: WorkMandate } | undefined)?.mandate;
       // A grant is known by what it carries, never by its act's name: a seat's signed entry whose data holds the very work mandate cited, delegated to this seat's passkey.
       if (granted === null || grant === null || grant.actor.kind !== "seat" || m === undefined || !(await signedBy(granted, grant.actor.device))) return not("A mandate cited here is not shown granted in the ledger this device holds.");

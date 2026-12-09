@@ -352,7 +352,7 @@ function buildLedger({ hostKey, establishment, start, rows: specs }) {
   for (const [i, spec] of specs.entries()) {
     const body = { ...spec.body };
     if (i > 0 && !spec.noAfter) body.after = new Tree(rows.map((r) => r.hash)).head(i);
-    const envelope = envelopeOf(TYPE.entry, body, spec.signer, spec.keyid);
+    const envelope = envelopeOf(spec.payloadType ?? TYPE.entry, body, spec.signer, spec.keyid);
     if (i > 0) t = spec.claimedAt ? Date.parse(spec.claimedAt) : t + MIN;
     const claimedAt = new Date(t).toISOString();
     const previousHash = i === 0 ? ZERO64 : rows[i - 1].hash;
@@ -468,7 +468,7 @@ const WORDS_EN = {
   "refusal.ledger-not-as-seen": "This business's ledger is not what this device saw before: something in it is missing or changed. Keep this device's copy and tell the owner. A stop is still taken.",
   "refusal.day": "That is not a day, as 2027-02-28.",
 };
-const EVIDENCE_LIMIT = "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing later ended the seat or its mandate, or halted or replaced a passkey: a signature after that is in the ledger for good, for anyone checking it to refuse. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
+const EVIDENCE_LIMIT = "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing ended the seat or its mandate, or halted or replaced a passkey, before or after the signature: a host chooses the rows it shows, and can hide a row that would show it; and the device checks placement and signatures, never admission, so a row the ledger refused — a take, a link, a grant or a signature — may be shown as if admitted, passing only if the host wrote it into the ledger, where it is for good, for anyone checking it to refuse. Leaving rows out never changes whom a row the ledger admitted is answered by. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
 
 // ── 8. The worked example (§10), built and checked ──────────────────────────
 
@@ -664,7 +664,10 @@ function keysOf(seat, x, passkeyType) {
 const A = keysOf("seat_000000000000000000000a01", "a", "EdDSA"); // §11.4, seat A
 const B = keysOf("seat_000000000000000000000b01", "b", "ES256"); // §11.4, seat B
 const A2 = keysOf(A.seat, "a2", "EdDSA"); // a later device and passkey of seat A
+const A3 = keysOf(A.seat, "a3", "EdDSA"); // a third device and passkey of seat A
 const B2 = keysOf(B.seat, "b2", "EdDSA"); // a later device and passkey of seat B
+const B3 = keysOf(B.seat, "b3", "EdDSA"); // a third device and passkey of seat B
+const GHOST = keysOf("seat_00000000000000000000g001", "ghost", "EdDSA"); // an unrecorded ghost seat for F2
 
 /** §11.4: a seat's sign-in, a challenge/2 for sign-in, its statement and its passkey's assertion. */
 function signInOf(keys, issuedAt) {
@@ -680,7 +683,9 @@ const SIGN_IN = {
   a: signInOf(A, "2027-03-01T08:00:30.000Z"),
   b: signInOf(B, "2027-03-01T08:01:30.000Z"),
   a2: signInOf(A2, "2027-03-01T08:03:30.000Z"),
+  a3: signInOf(A3, "2027-03-01T08:04:30.000Z"),
   b2: signInOf(B2, "2027-03-01T08:03:30.000Z"),
+  b3: signInOf(B3, "2027-03-01T08:04:30.000Z"),
 };
 /** A registration challenge for a seat's take, and its statement (the tck's, not the worked example's). */
 function registerOf(keys, invitation, issuedAt) {
@@ -892,6 +897,8 @@ function addSeatKey(slug, credentialId, cose, outcome) {
   const standard = b64(W.passkey.coseBytes);
   assert(/[+/=]/.test(standard), "not-base64url must hold a character outside base64url");
   addSeatKey("not-base64url", W.passkey.record.credentialId, standard, "PASSKEY_UNREADABLE");
+  // F4: trailing bytes after a stored COSE key must be refused as PASSKEY_UNREADABLE.
+  addSeatKey("trailing-bytes", W.passkey.record.credentialId, b64url(Buffer.concat([W.passkey.coseBytes, Buffer.from("TRACKING_PAYLOAD")])), "PASSKEY_UNREADABLE");
 }
 
 // device-key ──────────────────────────────────────────────────────────────────
@@ -1103,6 +1110,8 @@ function addAssertion(slug, assertion, passkey, challengeText, fault) {
   const large = byA({ extra: pad });
   assert(Buffer.from(large.clientDataJSON, "base64url").length > 2048, "client-data-too-large must be over 2048 bytes");
   refuse("client-data-too-large", large, "PASSKEY_UNREADABLE");
+  // F4: trailing bytes on passkey.cose must be refused in checkAssertion too.
+  addAssertion("cose-trailing-bytes", byA(), { ...A.passkey.record, cose: b64url(Buffer.concat([A.passkey.coseBytes, Buffer.from("TRACKING_PAYLOAD")])) }, pcA, "PASSKEY_UNREADABLE");
 }
 
 // head ────────────────────────────────────────────────────────────────────────
@@ -1238,9 +1247,9 @@ const signSecond = (more = {}) => actRow(B, SIGN_IN.b, "example.sign-second", { 
 const twoSeatsRows = () => [opening, takeA, takeB, grantM, signFirst(), signSecond()];
 
 /** A link for a new passkey (§5.2, §11.4): its token is a label's hash, and only the token's hash is sent. */
-function linkRow(by, signIn, forSeat, id, expiresAt) {
+function linkRow(by, signIn, forSeat, id, expiresAt, replaces = null) {
   const token = b64url(sha256(`seat@2 tck token ${id}`));
-  return actRow(by, signIn, "example.passkey-link", { data: { seat: forSeat, invitation: { id, tokenSha256: hex(sha256(token)), expiresAt }, replaces: null } });
+  return actRow(by, signIn, "example.passkey-link", { data: { seat: forSeat, invitation: { id, tokenSha256: hex(sha256(token)), expiresAt }, replaces } });
 }
 const takeOnLink = (k, signIn, id) => takeRow(k, signIn, { invitation: id, passkey: k.passkey.record });
 
@@ -1304,14 +1313,139 @@ const seatsAB = (L, grantB = 3) => ({
     return rows;
   };
   const takeB2At = plusMs(LEDGER_START, 4 * MIN); // row 4, the take on the link
-  const putSeats = (P, extra = {}) => ({ ...extra, [B.seat]: { take: P.placed(2), grant: null, passkeys: [P.placed(3), P.placed(4)] } });
+  const putSeats = (P, extra = {}) => ({ [A.seat]: { take: P.placed(1), grant: null }, ...extra, [B.seat]: { take: P.placed(2), grant: null, passkeys: [P.placed(3), P.placed(4)] } });
   const PB = tckLedger(putRows(false, undefined));
   addEvidence("put-before-wait", { ledger: PB, madeBy: ["example.sign-second"], evidence: evidenceOf(PB, { madeBy: ["example.sign-second"], entries: [PB.placed(5)], seats: putSeats(PB) }) });
   const PA = tckLedger(putRows(false, plusMs(takeB2At, 72 * HOUR)));
   assert(PA.rows[4].claimedAt === takeB2At, "the take on the link is row 4");
   addEvidence("put-after-wait", { ledger: PA, madeBy: ["example.sign-second"], evidence: evidenceOf(PA, { madeBy: ["example.sign-second"], entries: [PA.placed(5)], seats: putSeats(PA) }), verdict: { signatures: 1, signers: 1, put: 1, says: "one-key" } });
   const PM = tckLedger(putRows(true, plusMs(takeB2At, 72 * HOUR)));
-  addEvidence("put-beside-maker", { ledger: PM, evidence: evidenceOf(PM, { entries: [PM.placed(5), PM.placed(6)], seats: putSeats(PM, { [A.seat]: { take: PM.placed(1), grant: null } }) }), verdict: { signatures: 2, signers: 1, put: 1, says: "one-seat" } });
+  addEvidence("put-beside-maker", { ledger: PM, evidence: evidenceOf(PM, { entries: [PM.placed(5), PM.placed(6)], seats: putSeats(PM) }), verdict: { signatures: 2, signers: 1, put: 1, says: "one-seat" } });
+
+  // F2: a link from a ghost seat not shown in the ledger (and with no passkey ceremony) must never count as a second signer.
+  const ghostToken = b64url(sha256("seat@2 tck token inv_000000000000000000000g02"));
+  const ghostLink = {
+    body: entryBody("example.passkey-link", seatActor(GHOST), {
+      data: { seat: B.seat, invitation: { id: "inv_000000000000000000000g02", tokenSha256: hex(sha256(ghostToken)), expiresAt: plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY) }, replaces: null },
+    }),
+    signer: GHOST.device,
+  };
+  const PGHOST = tckLedger([
+    opening, takeA, takeB, ghostLink,
+    takeOnLink(B2, SIGN_IN.b2, "inv_000000000000000000000g02"),
+    signFirst(),
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 72 * HOUR) },
+  ]);
+  addEvidence("put-by-unknown-seat", {
+    ledger: PGHOST,
+    evidence: evidenceOf(PGHOST, {
+      entries: [PGHOST.placed(5), PGHOST.placed(6)],
+      seats: { [A.seat]: { take: PGHOST.placed(1), grant: null }, [B.seat]: { take: PGHOST.placed(2), grant: null, passkeys: [PGHOST.placed(3), PGHOST.placed(4)] } },
+    }),
+  });
+
+  // F2: a put-link naming a real seat (A) whose device key is not vouched by A's passkey (no ceremony) must be refused.
+  const unvouchedPutLink = {
+    body: entryBody("example.passkey-link", { kind: "seat", seat: A.seat, key: A.passkey.record.did, device: GHOST.device.did }, {
+      data: { seat: B.seat, invitation: { id: "inv_000000000000000000000g03", tokenSha256: hex(sha256(ghostToken)), expiresAt: plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY) }, replaces: null },
+    }),
+    signer: GHOST.device,
+  };
+  const PUNV = tckLedger([
+    opening, takeA, takeB, unvouchedPutLink,
+    takeOnLink(B2, SIGN_IN.b2, "inv_000000000000000000000g03"),
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 72 * HOUR) },
+  ]);
+  addEvidence("put-link-unvouched", {
+    ledger: PUNV,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(PUNV, {
+      madeBy: ["example.sign-second"],
+      entries: [PUNV.placed(5)],
+      seats: { [A.seat]: { take: PUNV.placed(1), grant: null }, [B.seat]: { take: PUNV.placed(2), grant: null, passkeys: [PUNV.placed(3), PUNV.placed(4)] } },
+    }),
+  });
+
+  // F2: a self-link whose device key is not vouched by the seat's passkey (no ceremony) must also be refused.
+  const unvouchedSelfLink = {
+    body: entryBody("example.passkey-link", { kind: "seat", seat: A.seat, key: A.passkey.record.did, device: GHOST.device.did }, {
+      data: { seat: A.seat, invitation: { id: "inv_000000000000000000000g04", tokenSha256: hex(sha256(ghostToken)), expiresAt: plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN) }, replaces: null },
+    }),
+    signer: GHOST.device,
+  };
+  const SUNV = tckLedger([
+    opening, takeA, takeB, unvouchedSelfLink,
+    takeOnLink(A2, SIGN_IN.a2, "inv_000000000000000000000g04"),
+    actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }),
+  ]);
+  addEvidence("self-link-unvouched", {
+    ledger: SUNV,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(SUNV, {
+      madeBy: ["example.sign-first"],
+      entries: [SUNV.placed(5)],
+      seats: { [A.seat]: { take: SUNV.placed(1), grant: null, passkeys: [SUNV.placed(3), SUNV.placed(4)] } },
+    }),
+  });
+
+  // F2: a put-link made by a passkey whose own 72-hour wait is not over must be refused.
+  const PWAIT = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_000000000000000000000b02", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY)),
+    takeOnLink(B2, SIGN_IN.b2, "inv_000000000000000000000b02"),
+    linkRow(B2, SIGN_IN.b2, A.seat, "inv_000000000000000000000a04", plusMs(SIGN_IN.b2.challenge.issuedAt, 7 * DAY)),
+    takeOnLink(A2, SIGN_IN.a2, "inv_000000000000000000000a04"),
+    { ...actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 80 * HOUR) },
+  ]);
+  addEvidence("put-by-waiting-seat", {
+    ledger: PWAIT,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(PWAIT, {
+      madeBy: ["example.sign-first"],
+      entries: [PWAIT.placed(7)],
+      seats: {
+        [A.seat]: { take: PWAIT.placed(1), grant: null, passkeys: [PWAIT.placed(5), PWAIT.placed(6)] },
+        [B.seat]: { take: PWAIT.placed(2), grant: null, passkeys: [PWAIT.placed(3), PWAIT.placed(4)] },
+      },
+    }),
+  });
+
+  // F1: a put passkey cannot bypass its 72-hour wait by chaining a self-link before its wait is over.
+  const putSelfBefore = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_000000000000000000000b02", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY)),
+    takeOnLink(B2, SIGN_IN.b2, "inv_000000000000000000000b02"),
+    linkRow(B2, SIGN_IN.b2, B.seat, "inv_000000000000000000000b03", plusMs(SIGN_IN.b2.challenge.issuedAt, 10 * MIN)),
+    takeOnLink(B3, SIGN_IN.b3, "inv_000000000000000000000b03"),
+    actRow(B3, SIGN_IN.b3, "example.sign-second", { objects: [OBJ_1] }),
+  ]);
+  addEvidence("put-self-link-before-wait", {
+    ledger: putSelfBefore,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(putSelfBefore, {
+      madeBy: ["example.sign-second"],
+      entries: [putSelfBefore.placed(7)],
+      seats: { [A.seat]: { take: putSelfBefore.placed(1), grant: null }, [B.seat]: { take: putSelfBefore.placed(2), grant: null, passkeys: [putSelfBefore.placed(3), putSelfBefore.placed(4), putSelfBefore.placed(5), putSelfBefore.placed(6)] } },
+    }),
+  });
+  const putSelfAfter = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_000000000000000000000b02", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY)),
+    takeOnLink(B2, SIGN_IN.b2, "inv_000000000000000000000b02"),
+    { ...linkRow(B2, SIGN_IN.b2, B.seat, "inv_000000000000000000000b03", plusMs(SIGN_IN.b2.challenge.issuedAt, 10 * MIN)), claimedAt: plusMs(takeB2At, 72 * HOUR) },
+    { ...takeOnLink(B3, SIGN_IN.b3, "inv_000000000000000000000b03"), claimedAt: plusMs(takeB2At, 72 * HOUR + MIN) },
+    { ...actRow(B3, SIGN_IN.b3, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 72 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("put-self-link-after-wait", {
+    ledger: putSelfAfter,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(putSelfAfter, {
+      madeBy: ["example.sign-second"],
+      entries: [putSelfAfter.placed(7)],
+      seats: { [A.seat]: { take: putSelfAfter.placed(1), grant: null }, [B.seat]: { take: putSelfAfter.placed(2), grant: null, passkeys: [putSelfAfter.placed(3), putSelfAfter.placed(4), putSelfAfter.placed(5), putSelfAfter.placed(6)] } },
+    }),
+    verdict: { signatures: 1, signers: 1, put: 1, says: "one-key" },
+  });
 
   // Seat A makes a link for itself and takes a2 on it: the new passkey is A's, and not put.
   const OWN = tckLedger([opening, takeA, takeB, linkA2, takeA2, actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] })]);
@@ -1328,6 +1462,25 @@ const seatsAB = (L, grantB = 3) => ({
   ]);
   assert(REC.rows[3].claimedAt === claimAt, "the claim is row 3");
   addEvidence("recovery-after-wait", { ledger: REC, madeBy: ["example.sign-first"], evidence: evidenceOf(REC, { madeBy: ["example.sign-first"], entries: [REC.placed(5)], seats: { [A.seat]: { take: REC.placed(1), grant: null, passkeys: [REC.placed(3), REC.placed(4)] } } }), verdict: { signatures: 1, signers: 1, put: 1, says: "one-key" } });
+
+  // F1: a host owner-recovery passkey cannot bypass its 72-hour wait by chaining a self-link before its wait is over.
+  const recSelfBefore = tckLedger([
+    opening, takeA, takeB,
+    { body: entryBody("example.recover", hostActor, { data: { claim: { id: "clm_000000000000000000000a01" } } }), signer: TCK.host },
+    takeOnLink(A2, SIGN_IN.a2, "clm_000000000000000000000a01"),
+    linkRow(A2, SIGN_IN.a2, A.seat, "inv_000000000000000000000a03", plusMs(SIGN_IN.a2.challenge.issuedAt, 10 * MIN)),
+    takeOnLink(A3, SIGN_IN.a3, "inv_000000000000000000000a03"),
+    actRow(A3, SIGN_IN.a3, "example.sign-first", { objects: [OBJ_1] }),
+  ]);
+  addEvidence("recovery-self-link-before-wait", {
+    ledger: recSelfBefore,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(recSelfBefore, {
+      madeBy: ["example.sign-first"],
+      entries: [recSelfBefore.placed(7)],
+      seats: { [A.seat]: { take: recSelfBefore.placed(1), grant: null, passkeys: [recSelfBefore.placed(3), recSelfBefore.placed(4), recSelfBefore.placed(5), recSelfBefore.placed(6)] } },
+    }),
+  });
 
   addEvidence("mandate-not-granted", { ledger: L, evidence: evidenceOf(L, { entries: [L.placed(4), L.placed(5)], seats: seatsAB(L, null) }) });
   addEvidence("first-form", { ledger: L, evidence: { ...base, v: "seat-evidence/1" } });
@@ -1348,6 +1501,317 @@ const seatsAB = (L, grantB = 3) => ({
   addEvidence("time-field-differs", { ledger: L, shown: { ...SHOWN, fields: { signedAt: plusMs(L.rows[4].claimedAt, MIN) } }, declared: madeAt, evidence: base });
   // A generator's own: the same fields agreeing, a seat shown as an object (§7, step 9.14).
   addEvidence("fields-match", { ledger: LD, shown: { ...SHOWN, fields: { size: "large", by: { seat: A.seat }, signedAt } }, declared: madeAt, evidence: evD, verdict: { signatures: 2, signers: 2, put: 0, says: "every-signature" } });
+
+  // F3: DSSE payloadType (domain separation) and body.v must match a ledger entry.
+  const LPT_OPEN = tckLedger([{ ...opening, payloadType: "application/vnd.kash.seat-request+json" }, takeA, takeB, grantM, signFirst(), signSecond()]);
+  addEvidence("wrong-payload-type-opening", { ledger: LPT_OPEN, evidence: evidenceOf(LPT_OPEN, { entries: [LPT_OPEN.placed(4), LPT_OPEN.placed(5)], seats: seatsAB(LPT_OPEN) }) });
+  const LPT_ENT = tckLedger([opening, takeA, takeB, grantM, { ...signFirst(), payloadType: "application/vnd.kash.seat-request+json" }, signSecond()]);
+  addEvidence("wrong-payload-type-entry", { ledger: LPT_ENT, evidence: evidenceOf(LPT_ENT, { entries: [LPT_ENT.placed(4), LPT_ENT.placed(5)], seats: seatsAB(LPT_ENT) }) });
+  const LV = tckLedger([opening, takeA, takeB, grantM, { ...signFirst(), body: { ...signFirst().body, v: "seat-request/1" } }, signSecond()]);
+  addEvidence("wrong-entry-version", { ledger: LV, evidence: evidenceOf(LV, { entries: [LV.placed(4), LV.placed(5)], seats: seatsAB(LV) }) });
+
+  // G1: a replaced passkey can never make a later link (self-link, put-link, or after host recovery).
+  const g1SelfRepl = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, A.seat, "inv_00000000000000000000g101", plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN), A.passkey.record.did),
+    takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g101"),
+    linkRow(A, SIGN_IN.a, A.seat, "inv_00000000000000000000g102", plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN), null),
+    takeOnLink(A3, SIGN_IN.a3, "inv_00000000000000000000g102"),
+    actRow(A3, SIGN_IN.a3, "example.sign-first", { objects: [OBJ_1] }),
+  ]);
+  addEvidence("self-link-under-replaced-passkey", {
+    ledger: g1SelfRepl,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g1SelfRepl, {
+      madeBy: ["example.sign-first"],
+      entries: [g1SelfRepl.placed(7)],
+      seats: { [A.seat]: { take: g1SelfRepl.placed(1), grant: null, passkeys: [g1SelfRepl.placed(3), g1SelfRepl.placed(4), g1SelfRepl.placed(5), g1SelfRepl.placed(6)] } },
+    }),
+  });
+
+  const g1PutRepl = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g103", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g103"),
+    { ...linkRow(B, SIGN_IN.b, B.seat, "inv_00000000000000000000g104", plusMs(SIGN_IN.b.challenge.issuedAt, 10 * MIN), null), claimedAt: plusMs(takeB2At, 73 * HOUR) },
+    { ...takeOnLink(B3, SIGN_IN.b3, "inv_00000000000000000000g104"), claimedAt: plusMs(takeB2At, 73 * HOUR + MIN) },
+    { ...actRow(B3, SIGN_IN.b3, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 73 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("put-replaces-then-old-self-link", {
+    ledger: g1PutRepl,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(g1PutRepl, {
+      madeBy: ["example.sign-second"],
+      entries: [g1PutRepl.placed(7)],
+      seats: {
+        [A.seat]: { take: g1PutRepl.placed(1), grant: null },
+        [B.seat]: { take: g1PutRepl.placed(2), grant: null, passkeys: [g1PutRepl.placed(3), g1PutRepl.placed(4), g1PutRepl.placed(5), g1PutRepl.placed(6)] },
+      },
+    }),
+  });
+
+  const g1RecRepl = tckLedger([
+    opening, takeA, takeB,
+    { body: entryBody("example.recover", hostActor, { data: { claim: { id: "clm_00000000000000000000g101" } } }), signer: TCK.host },
+    takeOnLink(A2, SIGN_IN.a2, "clm_00000000000000000000g101"),
+    { ...linkRow(A, SIGN_IN.a, A.seat, "inv_00000000000000000000g105", plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN), null), claimedAt: plusMs(claimAt, 73 * HOUR) },
+    { ...takeOnLink(A3, SIGN_IN.a3, "inv_00000000000000000000g105"), claimedAt: plusMs(claimAt, 73 * HOUR + MIN) },
+    { ...actRow(A3, SIGN_IN.a3, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(claimAt, 73 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("recovery-replaces-then-old-self-link", {
+    ledger: g1RecRepl,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g1RecRepl, {
+      madeBy: ["example.sign-first"],
+      entries: [g1RecRepl.placed(7)],
+      seats: { [A.seat]: { take: g1RecRepl.placed(1), grant: null, passkeys: [g1RecRepl.placed(3), g1RecRepl.placed(4), g1RecRepl.placed(5), g1RecRepl.placed(6)] } },
+    }),
+  });
+
+  const g1MakerRepl = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, A.seat, "inv_00000000000000000000g106", plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN), A.passkey.record.did),
+    takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g106"),
+    linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g107", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g107"),
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(LEDGER_START, 73 * HOUR) },
+  ]);
+  addEvidence("put-link-under-replaced-maker-passkey", {
+    ledger: g1MakerRepl,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(g1MakerRepl, {
+      madeBy: ["example.sign-second"],
+      entries: [g1MakerRepl.placed(7)],
+      seats: {
+        [A.seat]: { take: g1MakerRepl.placed(1), grant: null, passkeys: [g1MakerRepl.placed(3), g1MakerRepl.placed(4)] },
+        [B.seat]: { take: g1MakerRepl.placed(2), grant: null, passkeys: [g1MakerRepl.placed(5), g1MakerRepl.placed(6)] },
+      },
+    }),
+  });
+
+  // G2: passkey pairs and the signing entry must run in ledger order (stepIndex strictly increasing, claimedAt never decreasing).
+  const g2Rev = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g201", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g201"),
+    { ...linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g202", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B2.passkey.record.did), claimedAt: plusMs(takeB2At, 73 * HOUR) },
+    { ...takeOnLink(B3, SIGN_IN.b3, "inv_00000000000000000000g202"), claimedAt: plusMs(takeB2At, 73 * HOUR + MIN) },
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(takeB2At, 73 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("passkeys-reversed-pairs", {
+    ledger: g2Rev,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(g2Rev, {
+      madeBy: ["example.sign-second"],
+      entries: [g2Rev.placed(7)],
+      seats: {
+        [A.seat]: { take: g2Rev.placed(1), grant: null },
+        [B.seat]: { take: g2Rev.placed(2), grant: null, passkeys: [g2Rev.placed(5), g2Rev.placed(6), g2Rev.placed(3), g2Rev.placed(4)] },
+      },
+    }),
+  });
+
+  const g2TakeBeforeLink = tckLedger([
+    opening, takeA, takeB,
+    { ...takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g203"), claimedAt: plusMs(LEDGER_START, 3 * MIN) },
+    { ...linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g203", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did), claimedAt: plusMs(LEDGER_START, 3 * MIN) },
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(LEDGER_START, 73 * HOUR) },
+  ]);
+  addEvidence("passkey-take-before-link-step", {
+    ledger: g2TakeBeforeLink,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(g2TakeBeforeLink, {
+      madeBy: ["example.sign-second"],
+      entries: [g2TakeBeforeLink.placed(5)],
+      seats: {
+        [A.seat]: { take: g2TakeBeforeLink.placed(1), grant: null },
+        [B.seat]: { take: g2TakeBeforeLink.placed(2), grant: null, passkeys: [g2TakeBeforeLink.placed(4), g2TakeBeforeLink.placed(3)] },
+      },
+    }),
+  });
+
+  const g2LinkBeforeTime = tckLedger([
+    opening, takeA,
+    { ...takeB, claimedAt: plusMs(LEDGER_START, 5 * MIN) },
+    { ...linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g204", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did), claimedAt: plusMs(LEDGER_START, 2 * MIN) },
+    { ...takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g204"), claimedAt: plusMs(LEDGER_START, 3 * MIN) },
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(LEDGER_START, 73 * HOUR) },
+  ]);
+  addEvidence("passkey-link-before-take-time", {
+    ledger: g2LinkBeforeTime,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(g2LinkBeforeTime, {
+      madeBy: ["example.sign-second"],
+      entries: [g2LinkBeforeTime.placed(5)],
+      seats: {
+        [A.seat]: { take: g2LinkBeforeTime.placed(1), grant: null },
+        [B.seat]: { take: g2LinkBeforeTime.placed(2), grant: null, passkeys: [g2LinkBeforeTime.placed(3), g2LinkBeforeTime.placed(4)] },
+      },
+    }),
+  });
+
+  const g2EntryBeforeTake = tckLedger([
+    opening, takeA,
+    { ...actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(LEDGER_START, 4 * MIN) },
+    { ...linkRow(A, SIGN_IN.a, A.seat, "inv_00000000000000000000g205", plusMs(SIGN_IN.a.challenge.issuedAt, 10 * MIN), A.passkey.record.did), claimedAt: plusMs(LEDGER_START, 4 * MIN) },
+    { ...takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g205"), claimedAt: plusMs(LEDGER_START, 4 * MIN) },
+  ]);
+  addEvidence("entry-before-passkey-take-step", {
+    ledger: g2EntryBeforeTake,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g2EntryBeforeTake, {
+      madeBy: ["example.sign-first"],
+      entries: [g2EntryBeforeTake.placed(2)],
+      seats: {
+        [A.seat]: { take: g2EntryBeforeTake.placed(1), grant: null, passkeys: [g2EntryBeforeTake.placed(3), g2EntryBeforeTake.placed(4)] },
+      },
+    }),
+  });
+
+  // G3: lawful mutual recovery passes (each seat's chain resolved up to the link's step), while a real cycle is still refused.
+  const g3TakeA2At = plusMs(takeB2At, 72 * HOUR + 2 * MIN);
+  const g3Mutual = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g301", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g301"),
+    { ...linkRow(B2, SIGN_IN.b2, A.seat, "inv_00000000000000000000g302", plusMs(SIGN_IN.b2.challenge.issuedAt, 7 * DAY), A.passkey.record.did), claimedAt: plusMs(takeB2At, 72 * HOUR + MIN) },
+    { ...takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g302"), claimedAt: g3TakeA2At },
+    { ...actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(g3TakeA2At, 72 * HOUR + MIN) },
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(g3TakeA2At, 72 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("mutual-recovery", {
+    ledger: g3Mutual,
+    evidence: evidenceOf(g3Mutual, {
+      entries: [g3Mutual.placed(7), g3Mutual.placed(8)],
+      seats: {
+        [A.seat]: { take: g3Mutual.placed(1), grant: null, passkeys: [g3Mutual.placed(5), g3Mutual.placed(6)] },
+        [B.seat]: { take: g3Mutual.placed(2), grant: null, passkeys: [g3Mutual.placed(3), g3Mutual.placed(4)] },
+      },
+    }),
+    verdict: { signatures: 2, signers: 1, put: 2, says: "one-seat" },
+  });
+
+  const g3ConcTakeA2At = plusMs(takeB2At, 2 * MIN);
+  const g3Concurrent = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A, SIGN_IN.a, B.seat, "inv_00000000000000000000g303", plusMs(SIGN_IN.a.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g303"),
+    { ...linkRow(B, SIGN_IN.b, A.seat, "inv_00000000000000000000g304", plusMs(SIGN_IN.b.challenge.issuedAt, 7 * DAY), A.passkey.record.did), claimedAt: plusMs(takeB2At, MIN) },
+    { ...takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g304"), claimedAt: g3ConcTakeA2At },
+    { ...actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(g3ConcTakeA2At, 72 * HOUR + MIN) },
+    { ...actRow(B2, SIGN_IN.b2, "example.sign-second", { objects: [OBJ_1] }), claimedAt: plusMs(g3ConcTakeA2At, 72 * HOUR + 2 * MIN) },
+  ]);
+  addEvidence("mutual-recovery-concurrent", {
+    ledger: g3Concurrent,
+    evidence: evidenceOf(g3Concurrent, {
+      entries: [g3Concurrent.placed(7), g3Concurrent.placed(8)],
+      seats: {
+        [A.seat]: { take: g3Concurrent.placed(1), grant: null, passkeys: [g3Concurrent.placed(5), g3Concurrent.placed(6)] },
+        [B.seat]: { take: g3Concurrent.placed(2), grant: null, passkeys: [g3Concurrent.placed(3), g3Concurrent.placed(4)] },
+      },
+    }),
+    verdict: { signatures: 2, signers: 2, put: 2, says: "every-signature" },
+  });
+
+  const g3Loop = tckLedger([
+    opening, takeA, takeB,
+    linkRow(A2, SIGN_IN.a2, B.seat, "inv_00000000000000000000g305", plusMs(SIGN_IN.a2.challenge.issuedAt, 7 * DAY), B.passkey.record.did),
+    takeOnLink(B2, SIGN_IN.b2, "inv_00000000000000000000g305"),
+    { ...linkRow(B2, SIGN_IN.b2, A.seat, "inv_00000000000000000000g306", plusMs(SIGN_IN.b2.challenge.issuedAt, 7 * DAY), A.passkey.record.did), claimedAt: plusMs(takeB2At, 72 * HOUR + MIN) },
+    { ...takeOnLink(A2, SIGN_IN.a2, "inv_00000000000000000000g306"), claimedAt: g3TakeA2At },
+    { ...actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] }), claimedAt: plusMs(g3TakeA2At, 72 * HOUR + MIN) },
+  ]);
+  addEvidence("mutual-recovery-real-loop", {
+    ledger: g3Loop,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g3Loop, {
+      madeBy: ["example.sign-first"],
+      entries: [g3Loop.placed(7)],
+      seats: {
+        [A.seat]: { take: g3Loop.placed(1), grant: null, passkeys: [g3Loop.placed(5), g3Loop.placed(6)] },
+        [B.seat]: { take: g3Loop.placed(2), grant: null, passkeys: [g3Loop.placed(3), g3Loop.placed(4)] },
+      },
+    }),
+  });
+
+  // G4: passkeyOfTake requires the same take checks as rememberSignIn (establishment, principal, and passkey-vouched ceremony.signIn).
+  const unvouchedTakeA = {
+    body: entryBody("example.take", seatActor(A), { data: { invitation: "inv_000000000000000000000a01", role: "owner", passkey: A.passkey.record } }),
+    signer: A.device,
+  };
+  const g4TakeUnvouched = tckLedger([opening, unvouchedTakeA, signFirst()]);
+  addEvidence("take-unvouched", {
+    ledger: g4TakeUnvouched,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g4TakeUnvouched, {
+      madeBy: ["example.sign-first"],
+      entries: [g4TakeUnvouched.placed(2)],
+      seats: { [A.seat]: { take: g4TakeUnvouched.placed(1), grant: null } },
+    }),
+  });
+
+  const unvouchedTakeA2 = {
+    body: entryBody("example.take", seatActor(A2), { data: { invitation: "inv_000000000000000000000a02", passkey: A2.passkey.record } }),
+    signer: A2.device,
+  };
+  const g4LaterUnvouched = tckLedger([opening, takeA, takeB, linkA2, unvouchedTakeA2, actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] })]);
+  addEvidence("passkey-take-unvouched", {
+    ledger: g4LaterUnvouched,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g4LaterUnvouched, {
+      madeBy: ["example.sign-first"],
+      entries: [g4LaterUnvouched.placed(5)],
+      seats: { [A.seat]: { take: g4LaterUnvouched.placed(1), grant: null, passkeys: [g4LaterUnvouched.placed(3), g4LaterUnvouched.placed(4)] } },
+    }),
+  });
+
+  const otherPrincipalTakeA = {
+    body: entryBody("example.take", seatActor(A), { principal: TCK.otherHost.did, data: { invitation: "inv_000000000000000000000a01", role: "owner", passkey: A.passkey.record }, ceremony: { signIn: SIGN_IN.a } }),
+    signer: A.device,
+  };
+  const g4OtherPrincipal = tckLedger([opening, otherPrincipalTakeA, signFirst()]);
+  addEvidence("take-other-principal", {
+    ledger: g4OtherPrincipal,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(g4OtherPrincipal, {
+      madeBy: ["example.sign-first"],
+      entries: [g4OtherPrincipal.placed(2)],
+      seats: { [A.seat]: { take: g4OtherPrincipal.placed(1), grant: null } },
+    }),
+  });
+
+  // H1 (OS-11 (2/2)h): a seat's first take is the take that takes the seat, which names a role (§7, step 9.6); a take on a
+  // link names none. A host that shows a take on a link as the seat's first passkey would turn a put passkey into the
+  // seat's own, unmarked and unwaited, so each of these is not checked.
+  addEvidence("put-take-shown-as-first", {
+    ledger: PB,
+    madeBy: ["example.sign-second"],
+    evidence: evidenceOf(PB, { madeBy: ["example.sign-second"], entries: [PB.placed(5)], seats: { [A.seat]: { take: PB.placed(1), grant: null }, [B.seat]: { take: PB.placed(4), grant: null } } }),
+  });
+  addEvidence("put-beside-maker-take-shown-as-first", {
+    ledger: PM,
+    evidence: evidenceOf(PM, { entries: [PM.placed(5), PM.placed(6)], seats: { [A.seat]: { take: PM.placed(1), grant: null }, [B.seat]: { take: PM.placed(4), grant: null } } }),
+  });
+  addEvidence("recovery-take-shown-as-first", {
+    ledger: recSelfBefore,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(recSelfBefore, {
+      madeBy: ["example.sign-first"],
+      entries: [recSelfBefore.placed(7)],
+      seats: { [A.seat]: { take: recSelfBefore.placed(4), grant: null, passkeys: [recSelfBefore.placed(5), recSelfBefore.placed(6)] } },
+    }),
+  });
+  // The other way: a first take that names no role is not the one that takes the seat; a later take that names one is not a take on a link.
+  const takeANoRole = takeRow(A, SIGN_IN.a, { invitation: "inv_000000000000000000000a01", passkey: A.passkey.record });
+  const h1NoRole = tckLedger([opening, takeANoRole, takeB, grantM, signFirst(), signSecond()]);
+  addEvidence("first-take-names-no-role", { ledger: h1NoRole, evidence: evidenceOf(h1NoRole, { entries: [h1NoRole.placed(4), h1NoRole.placed(5)], seats: seatsAB(h1NoRole) }) });
+  const takeA2Role = takeRow(A2, SIGN_IN.a2, { invitation: "inv_000000000000000000000a02", role: "owner", passkey: A2.passkey.record });
+  const h1LaterRole = tckLedger([opening, takeA, takeB, linkA2, takeA2Role, actRow(A2, SIGN_IN.a2, "example.sign-first", { objects: [OBJ_1] })]);
+  addEvidence("later-take-names-a-role", {
+    ledger: h1LaterRole,
+    madeBy: ["example.sign-first"],
+    evidence: evidenceOf(h1LaterRole, { madeBy: ["example.sign-first"], entries: [h1LaterRole.placed(5)], seats: { [A.seat]: { take: h1LaterRole.placed(1), grant: null, passkeys: [h1LaterRole.placed(3), h1LaterRole.placed(4)] } } }),
+  });
 }
 
 // ── 11. The file ────────────────────────────────────────────────────────────

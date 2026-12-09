@@ -345,13 +345,22 @@ export function passkeyOfRegistration(reg: Registration): RegisteredPasskey {
   return { credentialId: reg.credentialId, alg: key.alg, cose: reg.publicKeyCose, did: didOfSeatKey(key) };
 }
 
+/** Decode a stored base64url COSE key map with no trailing bytes (OS-11 (2/2)f: F4). */
+function decodeCoseMap(cose: string): Map<number | string, CborValue> {
+  const bytes = base64UrlToBytes(cose);
+  const decoded = decodeCbor(bytes);
+  if (decoded.end !== bytes.length) throw new Error("COSE key carries trailing bytes");
+  if (!(decoded.value instanceof Map)) throw new Error("COSE key is not a CBOR map");
+  return decoded.value;
+}
+
 /**
  * A passkey named by its credential and its COSE key, as a take with a passkey already held names it (WS-10, 3 of 3): its algorithm and did:kash derived from the key, never taken as given.
  */
 export function passkeyOfCose(credentialId: string, cose: string): { readonly ok: true; readonly passkey: RegisteredPasskey } | PasskeyRefusal {
   let key: { alg: SeatPasskeyAlg; raw: Uint8Array };
   try {
-    key = seatKeyOfCose(decodeCbor(base64UrlToBytes(cose)).value as Map<number | string, CborValue>);
+    key = seatKeyOfCose(decodeCoseMap(cose));
   } catch (e) {
     return refuse(e instanceof Error && e.message === "RS256_PASSKEY" ? "PASSKEY_ALG_REFUSED" : "PASSKEY_UNREADABLE", `This passkey's key cannot be a seat's (${e instanceof Error ? e.message : "unknown"}).`);
   }
@@ -367,7 +376,7 @@ export async function checkAssertion(a: Assertion, passkey: RegisteredPasskey, e
   try {
     cd = parseClientData(base64UrlToBytes(a.clientDataJSON));
     ad = parseAuthenticatorData(base64UrlToBytes(a.authenticatorData));
-    key = seatKeyOfCose(decodeCbor(base64UrlToBytes(passkey.cose)).value as Map<number | string, CborValue>);
+    key = seatKeyOfCose(decodeCoseMap(passkey.cose));
   } catch (e) {
     return refuse("PASSKEY_UNREADABLE", `The passkey's signature cannot be read (${e instanceof Error ? e.message : "unknown"}).`);
   }

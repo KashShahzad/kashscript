@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 
 import { deriveDid, generateKeyPair } from "@kashscript/identity-core";
 
-import { checkSignedManifest, type Language, lintManifest, type Manifest, NONE_IN_FORCE, readManifest, signManifest, type Words, wordKeysOf, confirmSlotsOf, wordsDocsOf, wordsHashesOf } from "../src/index.ts";
+import { checkSignedManifest, evaluateCondition, type Language, lintManifest, type Manifest, NONE_IN_FORCE, readManifest, rowsAsFeel, signManifest, type Words, wordKeysOf, confirmSlotsOf, wordsDocsOf, wordsHashesOf } from "../src/index.ts";
 
 /** A small module: places, work and its steps, the stop; every word it needs, synthesised in all three languages. */
 function fixture(): any {
@@ -129,6 +129,25 @@ describe("lint 7 — a stop is offered wherever work is", () => {
 describe("lint 8 — every name says what a thing does, never who powers it", () => {
   test("a word naming a product", () => expect(plant(() => {}, (t) => (t["view.work"]!.en = "Oreoasis work"))).not.toEqual([]));
   test("an act named for a model's maker", () => expect(plant((m) => (m.acts["claude.ask"] = { ...m.acts["place.define"] }))).not.toEqual([]));
+  test("F5: product, score, and personal words in term, oneOf, exchanges, devices, entry/joint/receipt, and compute", () => {
+    expect(plant((m) => (m.objects.place.term = "Kept by Oreoasis."))).not.toEqual([]);
+    expect(plant((m) => (m.acts["place.define"].inputs.name = { type: "label", oneOf: ["a", "claude"] }))).not.toEqual([]);
+    expect(plant((m) => (m.acts["place.define"].inputs.name = { type: "label", oneOf: ["a", "score"] }))).not.toEqual([]);
+    expect(plant((m) => (m.acts["place.define"].inputs.name = { type: "label", oneOf: ["a", "phone"] }))).not.toEqual([]);
+    expect(plant((m) => (m.exchanges = ["duedale-sync"]))).not.toEqual([]);
+    expect(plant((m) => (m.exchanges = ["rank-export"]))).not.toEqual([]);
+    expect(plant((m) => (m.devices = ["gps-tracker"]))).not.toEqual([]);
+    expect(plant((m) => (m.devices = ["email-reader"]))).not.toEqual([]);
+    expect(plant((m) => (m.acts["place.define"].entry = "oreoasis-entry/1"))).not.toEqual([]);
+    expect(plant((m) => (m.acts["place.define"].joint = "duedale_draft"))).not.toEqual([]);
+    expect(plant((m) => Object.assign(m.acts["place.define"], { consequence: "binds", boundary: { receipt: "indusland.booking/1", side: "issuer" } }))).not.toEqual([]);
+    expect(plant((m) => (m.views.work.rows = { compute: { title: '"Powered by Oreoasis"' } }))).not.toEqual([]);
+    expect(
+      plant((m) => {
+        m.views["work.detail"].rows = { nest: { steps: { kind: "step", compute: { text: '"Made with Claude"' } } } };
+      }),
+    ).not.toEqual([]);
+  });
 });
 
 describe("lint 9 — no act declares a consequence below its floor (R3)", () => {
@@ -210,6 +229,32 @@ describe("lint 14 — conditions: the FEEL subset, never over who somebody is", 
   test("a choice narrowed by who somebody is", () =>
     expect(plant((m) => (m.acts["step.do"].inputs.work.choose = { view: "work.detail", at: "steps", when: "doneBy != null" }))).not.toEqual([]));
   test("a choice from a view that does not exist", () => expect(plant((m) => (m.acts["work.open"].inputs.work.choose = { view: "nowhere" }))).not.toEqual([]));
+  test("F6: conditions over objects.seat cannot filter by name, key, or id, while count(rows) and state/role still pass", () => {
+    const withSeats = (m: any, extra?: (m: any) => void) => {
+      m.objects.seat.fields.key = { type: "label" };
+      m.views.seats = { kind: "list", object: "seat", frame: true, fields: ["role", "name", "key"], groupBy: "nothing", acts: [], params: [], readers: "every-seat" };
+      extra?.(m);
+    };
+    expect(plant((m) => withSeats(m, (x) => (x.views.seats.rows = { when: 'name = "Alice"' })))).not.toEqual([]);
+    expect(plant((m) => withSeats(m, (x) => (x.views.seats.rows = { when: 'key = "did:kash:abc"' })))).not.toEqual([]);
+    expect(plant((m) => withSeats(m, (x) => (x.views.seats.rows = { when: 'id = "seat_1"' })))).not.toEqual([]);
+    expect(plant((m) => withSeats(m, (x) => (x.acts["place.define"].inputs.name.choose = { view: "seats", when: 'name = "Alice"' })))).not.toEqual([]);
+    expect(plant((m) => withSeats(m, (x) => (x.setup = { s1: { view: "seats", done: { view: "seats", when: 'some r in rows satisfies r.name = "Alice"' } } })))).not.toEqual([]);
+    expect(plant((m) => withSeats(m, (x) => (x.setup = { s1: { view: "seats", done: { view: "seats", when: 'some r in rows satisfies r.key = "did:kash:abc"' } } })))).not.toEqual([]);
+    // Counting seats and checking role/state remain allowed.
+    expect(plant((m) => withSeats(m, (x) => {
+      x.views.seats.rows = { when: 'state = "taken" and role = "lead"' };
+      x.setup = { s1: { view: "seats", done: { view: "seats", when: "count(rows) >= 2" } } };
+    }))).toEqual([]);
+    // Runtime defense-in-depth: rowsAsFeel strips id, name, and key on seat rows.
+    const f = fixture();
+    f.objects.seat.fields.key = { type: "label" };
+    const feelRows = rowsAsFeel([{ id: "seat_1", state: "taken", fields: { role: "lead", name: "Alice", key: "did:kash:abc" } }], f.objects.seat);
+    expect(evaluateCondition('some r in rows satisfies r.name = "Alice"', { rows: feelRows })).not.toBe(true);
+    expect(evaluateCondition('some r in rows satisfies r.key = "did:kash:abc"', { rows: feelRows })).not.toBe(true);
+    expect(evaluateCondition('some r in rows satisfies r.id = "seat_1"', { rows: feelRows })).not.toBe(true);
+    expect(evaluateCondition("count(rows) >= 1", { rows: feelRows })).toBe(true);
+  });
 });
 
 describe("lint 15 — settings and set-up", () => {
