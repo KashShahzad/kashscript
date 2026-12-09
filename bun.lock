@@ -129,7 +129,7 @@
     },
     "packages/module-manifest": {
       "name": "@kashscript/module-manifest",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/predicate": "workspace:*",
@@ -175,7 +175,7 @@
     },
     "packages/seat": {
       "name": "@kashscript/seat",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",

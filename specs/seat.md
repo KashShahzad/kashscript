@@ -2,7 +2,7 @@
 
 **`specs/seat.md` — seat-sign-in/2 and the seat's formats · BUILT 2026-12-06, changed 2026-12-07 (§7: a take's key is its COSE key's own) · `@kashscript/seat` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
 
-> **Not available to anyone yet.** `@kashscript/seat` 0.1.0-alpha.0 is in this repository and is not published. Neither is attest 0.3.0-alpha.9, which registers the names this text uses. No surface may describe the seat's device as available until the founder publishes it.
+> **Its reference is `@kashscript/seat` 0.1.0-alpha.1,** with attest 0.3.0-alpha.9 (on npm under `alpha` since 2026-12-07), which registers the names this text uses, published under `alpha` by the founder's step. **0.1.0-alpha.0, published on 2026-12-07 before the review's findings were closed (ADR-0041's dated notes), must not be used.**
 
 Code: [`packages/seat/`](../packages/seat/). The source is the authority. Where this text and the code differ, the code says what a device does, and this text is to be corrected.
 

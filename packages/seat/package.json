@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/seat",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "A seat's device, alone: its key, which never leaves it; the sign-in statement it builds over each part's challenge, which a passkey signs through a tagged hash; the entries, reads and prepared bytes it signs; the ledger's heads it holds the host to (an RFC 6962 tree, witnessed heads); and the check of a row's evidence, which says how many seats answer for it. It names no act, reads no manifest and imports no cartridge. Its rules are written by Oreoasis (ECOSYSTEM d102); specs/seat.md. Apache-2.0.",
   "type": "module",
   "main": "./src/index.ts",

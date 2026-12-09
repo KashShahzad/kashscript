@@ -3,13 +3,13 @@
 **`specs/module-manifest.md` — module-manifest/2 · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
 Code: [`packages/module-manifest/`](../packages/module-manifest/) · conditions in the [FEEL subset](feel-subset.md) · keys named as in [did-kash.md](did-kash.md) · registered names in attest ([attest.md](attest.md)) · conformance cases in `specs/tck/module-manifest@2/`.
 
-> **Not available to anyone yet.** `@kashscript/module-manifest` 0.1.0-alpha.0 is in this repository and is not published. Neither are the versions it names: attest 0.3.0-alpha.9 and predicate 0.3.0-alpha.11. No surface may describe it as available until the founder publishes it.
+> **Its reference is `@kashscript/module-manifest` 0.1.0-alpha.1,** with attest 0.3.0-alpha.9 and predicate 0.3.0-alpha.11 (both on npm under `alpha` since 2026-12-07), published under `alpha` by the founder's step. **0.1.0-alpha.0, published on 2026-12-07 before the review's findings were closed (ADR-0041's dated notes), must not be used.**
 
 A module manifest is one strict JSON document. In it, a module or a cartridge declares its objects, acts, roles, views and totals, its settings and set-up steps, and the hashes of its words in three languages. Its publisher signs it. A part that draws or runs a module reads the manifest, checks it, and refuses it whole if one rule fails.
 
 This text is written so that a stranger can build a reader and a checker from it alone. **The source is the authority.** Where the package does something this text does not expect, the text says what the code does, and §11 lists those places.
 
-In this text, **the host** or **a part** is whoever runs the checker. **The reference** is `@kashscript/module-manifest` 0.1.0-alpha.0.
+In this text, **the host** or **a part** is whoever runs the checker. **The reference** is `@kashscript/module-manifest` 0.1.0-alpha.1.
 
 ## Who writes the rules
 
