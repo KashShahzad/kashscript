@@ -1,0 +1,51 @@
+{
+  "note": "audit paths (RFC 6962 §2.1.1), nearest sibling first — an approval and a row, each in two heads",
+  "cases": [
+    {
+      "what": "entry 3 (approval) in the head of 7",
+      "leafIndex": 3,
+      "treeSize": 7,
+      "rootHash": "3d0e3a264c4898e14c815a0b4626f11acc42bde5abe4eb60244fea4003b4187d",
+      "path": [
+        "3aadaddba9bbabc4eb603ad4958c501563f5509ba61394bd56721e96d101f59d",
+        "23619b1817d2d1f8821b4ba35b26528c3e969c0449ae4cd414698ec1caea3c17",
+        "a9112b87bbdd660d5811b39fbdd2612677014da421eabdd5334b95c5cb48e88e"
+      ]
+    },
+    {
+      "what": "entry 3 (approval) in the head of 12",
+      "leafIndex": 3,
+      "treeSize": 12,
+      "rootHash": "7d77908510917bb4d0b9c25b8c134dc29d80c7f7a367bf14bb4be28d82121474",
+      "path": [
+        "3aadaddba9bbabc4eb603ad4958c501563f5509ba61394bd56721e96d101f59d",
+        "23619b1817d2d1f8821b4ba35b26528c3e969c0449ae4cd414698ec1caea3c17",
+        "cb660eb196b5fe71b36b31d6c9d765d9b9b5fd1ec5ae0525aeea8de123e67b37",
+        "d166b87393fe8a20a799de97e816b3eafbe11e955d0e4888a901a1ba50607823"
+      ]
+    },
+    {
+      "what": "entry 1 (row) in the head of 7",
+      "leafIndex": 1,
+      "treeSize": 7,
+      "rootHash": "3d0e3a264c4898e14c815a0b4626f11acc42bde5abe4eb60244fea4003b4187d",
+      "path": [
+        "2f93c2de40cadae031768e40ad50887387030d27ef9f798e7621b3a05f1cc909",
+        "4978d514ac7a34dd320ff1175f4450c3957231ef25cdb913d835a3b38eeee0dd",
+        "a9112b87bbdd660d5811b39fbdd2612677014da421eabdd5334b95c5cb48e88e"
+      ]
+    },
+    {
+      "what": "entry 1 (row) in the head of 12",
+      "leafIndex": 1,
+      "treeSize": 12,
+      "rootHash": "7d77908510917bb4d0b9c25b8c134dc29d80c7f7a367bf14bb4be28d82121474",
+      "path": [
+        "2f93c2de40cadae031768e40ad50887387030d27ef9f798e7621b3a05f1cc909",
+        "4978d514ac7a34dd320ff1175f4450c3957231ef25cdb913d835a3b38eeee0dd",
+        "cb660eb196b5fe71b36b31d6c9d765d9b9b5fd1ec5ae0525aeea8de123e67b37",
+        "d166b87393fe8a20a799de97e816b3eafbe11e955d0e4888a901a1ba50607823"
+      ]
+    }
+  ]
+}

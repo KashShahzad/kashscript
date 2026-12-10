@@ -177,7 +177,7 @@ describe("dst registry", () => {
       expect(e?.reserved).toBeUndefined();
     }
   });
-  it("registers the session anchor's leaf (GP-6), the trust log's leaf (KS-Q4) and a batch item's leaf (PY-5), owned by attest, and the ledger's row and head leaves (OS-11 (2/2)), owned by the seat's package: five merkle leaves, and no other", () => {
+  it("registers the session anchor's leaf (GP-6), the trust log's leaf (KS-Q4) and a batch item's leaf (PY-5), owned by attest, the ledger's row and head leaves (OS-11 (2/2)), owned by the seat's package, and the book's entry leaf (BK-0; test/book-names.test.ts): six merkle leaves, and no other", () => {
     for (const tag of ["kash-session-head-v1\n", "kash-log-entry-v1\n", "kash-batch-item-v1\n"]) {
       const e = lookupDst(tag);
       expect(e?.family).toBe("merkle-leaf");
@@ -190,7 +190,7 @@ describe("dst registry", () => {
       expect(e?.owner).toBe("oreoasis → @kashscript/seat");
       expect(e?.reserved).toBeUndefined();
     }
-    expect(DST_REGISTRY.filter((x) => x.family === "merkle-leaf").map((x) => x.tag)).toEqual(["kash-session-head-v1\n", "kash-log-entry-v1\n", "kash-batch-item-v1\n", "kash-ledger-row-v1\n", "kash-ledger-head-v1\n"]);
+    expect(DST_REGISTRY.filter((x) => x.family === "merkle-leaf").map((x) => x.tag)).toEqual(["kash-session-head-v1\n", "kash-log-entry-v1\n", "kash-batch-item-v1\n", "kash-ledger-row-v1\n", "kash-ledger-head-v1\n", "kash-book-entry-v1\n"]);
     expect(lookupDst("application/vnd.kash.log-checkpoint+json")?.family).toBe("dsse-type");
   });
   it("holds every tag exactly once — a duplicate row would silently shadow another in the lookup map", () => {

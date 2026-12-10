@@ -210,6 +210,13 @@ const ENTRIES: DstEntry[] = [
   { tag: "kash-seat-statement-v1\n", owner: "oreoasis → @kashscript/seat", family: "tagged-hash", kind: "what a passkey is given to sign at a sign-in or when it is made: SHA-256 of this tag and the canonical statement (seat-sign-in/2 or seat-register/2), so no part can hand a passkey a hash of its own choosing" },
   { tag: "kash-ledger-row-v1\n", owner: "oreoasis → @kashscript/seat", family: "merkle-leaf", kind: "ledger row leaf — one row of an establishment's ledger: SHA-256(0x00 ‖ tag ‖ the row's chain hash, 32 bytes); the RFC 6962 tree whose heads each entry names (ledger-entry/2)" },
   { tag: "kash-ledger-head-v1\n", owner: "oreoasis → @kashscript/seat", family: "merkle-leaf", kind: "ledger head leaf — one signed head of a ledger: SHA-256(0x00 ‖ tag ‖ the head's payload SHA-256, 32 bytes); one leaf of the batch the public witnesses stamp" },
+  // The engine's book (BK-0; specs/book.md; the adopted plan `Duedale 2.0/docs/adr/a-book-a-stranger-can-check-plan.md`;
+  // d41, d91(f) — *book* is the public vocabulary's word for an organisation's holder, not a product's name). An entry is
+  // two hashes — *held*, what whoever holds the record can work out, and *kept*, what only the host knows — and nothing
+  // else reaches the leaf; the tag keeps a book's leaf from being read as a ledger's, a batch's or a session's. The book's
+  // heads are the kernel's checkpoints with no time stated, and no signature is needed to work one out: a head's name is
+  // the SHA-256 of its canonical payload bytes (`checkpointHash`), which is what the Book line a client signs carries.
+  { tag: "kash-book-entry-v1\n", owner: "duedale → core-host", family: "merkle-leaf", kind: "book entry leaf — one entry of an organisation's book: SHA-256(0x00 ‖ tag ‖ held ‖ kept), held and kept each the 32-byte SHA-256 of the RFC 8785 form of a text that names its kind (specs/book.md §1)" },
   // reserved — protocol-layer slots (ROADMAP)
   { tag: "hudhud-action-ledger-v1\n", owner: "@kashscript/hudhud", family: "kash-event", kind: "reserved: hudhud action ledger", reserved: true },
   { tag: "kash-identity-event-v1\n", owner: "@kashscript/identity-server", family: "kash-event", kind: "reserved: identity server event", reserved: true },
@@ -270,6 +277,7 @@ export interface FormatEntry {
 
 const MANIFEST = "oreoasis → @kashscript/module-manifest";
 const SEAT = "oreoasis → @kashscript/seat";
+const BOOK = "duedale → core-host";
 
 const FORMATS: readonly FormatEntry[] = Object.freeze(
   ([
@@ -294,6 +302,13 @@ const FORMATS: readonly FormatEntry[] = Object.freeze(
     { id: "seat-sign-in/1", owner: SEAT, kind: "the first sign-in statement (OS-3), its passkey given the bare hash of it: read in what was recorded, never made or admitted again" },
     { id: "seat-register/1", owner: SEAT, kind: "the first registration statement (OS-3): read in what was recorded, never made or admitted again" },
     { id: "challenge/1", owner: SEAT, kind: "the input of the first form's challenge code (an HMAC under the host's secret): read in what was recorded" },
+    // The engine's book (BK-0; specs/book.md). The whole construction is one version, `book/1`: the line's label, and the
+    // `v` of every held and kept text. The names below are frozen in what clients sign and in hash inputs, and none needs
+    // a release: nothing looks them up when it runs.
+    { id: "book/1", owner: BOOK, kind: "the Book line's label, and the texts' version: `book/1 <64 hex>` in an acceptance request is the fingerprint (the kernel's checkpointHash) of the organisation's book as it stood when the request was composed; every held and kept text carries it as `v`" },
+    { id: "/log/book", owner: BOOK, kind: "the name of an organisation's book in its heads (kashscript-log-checkpoint/1 payloads, unsigned, stating no time): `<the organisation's did:kash as it stood at the opening>/log/book`, fixed at the opening and never changed while the book lives — the same `<did>/log/<slug>` rule as /log/ledger" },
+    { id: "book-outline/1", owner: BOOK, kind: "the outline: every entry's two hashes in the journal's order, the organisation's key, the day it was made, the opening and any restore opened; handed over by the owner, never public — it says how many entries the book has" },
+    { id: "book-whole/1", owner: BOOK, kind: "the whole file: every entry opened — the organisation's own record, on every plan" },
     // Oreoasis's own: they stay in its code, and are registered so their names are never reused.
     { id: "audit-line/1", owner: "oreoasis", kind: "a line of an establishment's audit trail: what was done to the system, signed by the host" },
     { id: "seat-export/1", owner: "oreoasis", kind: "everything an establishment holds about one seat: inside application/vnd.kash.seat-export+json" },

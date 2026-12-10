@@ -1,0 +1,110 @@
+{
+  "check": 5,
+  "says": "an opened entry is not what stands at its place",
+  "outline": {
+    "format": "book-outline/1",
+    "key": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+    "madeAtUnix": 1799002000,
+    "entries": [
+      {
+        "held": "ae4f8b4017172dadf4520b5b4e1d9408cdb189fef826667dec57fe819a732846",
+        "kept": "ca1489e27c1cee255ceb8fdb1a5328b8d63e3f5408293411496e945e8cbf4572",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "opening",
+            "random": "e39925574828cb5197ff492676d57f4c0d5c86363026441f1d7166b0c1277930"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "opening",
+            "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+            "random": "91ea52b8a9bd92f5edc4aaa95aa58a4bc3d9f8282c412a13ff52f06b86b29dd7"
+          }
+        }
+      },
+      {
+        "held": "988605ef6e019093aa084f8746c09d7309579bea1111952e3de72a869389a3c9",
+        "kept": "187196b6eb0dd7eedd8f1939eb280c0a7ae5d25362abb8fd95c4693720681004",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "d2a265f9ab8e1093f7b2b4a0ab7da760ae3bbe452b304c21b18d0107ce7440f4",
+            "receipt": 1
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "7a7d468de378a8277ad70e36ef1c08b3b7caffddb7032f621ccc93991b79a47b",
+            "stream": "SAMPLE-stream-1",
+            "step": 0,
+            "receivedAtUnix": 1799000100,
+            "writtenAtUnix": 1799000101,
+            "random": "68a6d04fc52baa4f86125921a249f8e36e9a3c90e85f05117a4bb45da516c599"
+          }
+        }
+      },
+      {
+        "held": "035abe17624c63425ecb1cd89c351257fc932f04e7666afa9e329008e9087b4c",
+        "kept": "4365f62f87c1d1e418992afdbb2a1ce481dbbbc4d2bba96fde1c1383ad9686d8"
+      },
+      {
+        "held": "9f189bf57a20ab6f521df34c2b7bf4d187cbd10746ed43a70a7a4b91e0cc0990",
+        "kept": "ab3db722d9901ef92a1c72444cea3c63b231c4864ad2a848137fb7a70e32ef9e"
+      },
+      {
+        "held": "c83abe0a8e8ec90d62e4bb6b1229c3bbf1bcc5802d3b75bbfbbbed0bdc4e9d29",
+        "kept": "b2a72f97cac7dcbddc3238a898481e9ea8f5d7f45e18753d58a73196943c8496"
+      },
+      {
+        "held": "74aa7a59bc088020ac7b2b8a4ac258bfd0230ce754d6b2a0f56f89191128f7a9",
+        "kept": "509e3b5fa2abbbd89bb6f86356459d952528efe4da9468df481e651255df1d7f"
+      },
+      {
+        "held": "929fff8588352c4b3061e9bc32ca88caa0234d7416709408232d3088c5c6873a",
+        "kept": "df17072c009845876fda69700b0e9e608667c2c973ffbef0c977a9e5a67f41ab"
+      },
+      {
+        "held": "1bf0792d75b4e595c59b885f5704d3a1f192c37f1ac9579f65536e4536ed3242",
+        "kept": "b351e72e40d77ea1b9b3340bd4a5efd331fb9cf16cb125b9945e5a2ec5af366e",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "restore",
+            "random": "ffe3340d6247a0e7cb4454e9a3feb12252f2473112350beab6aa7aa6bda2374a"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "restore",
+            "restoredAtUnix": 1799000700,
+            "copyOfUnix": 1799000651,
+            "random": "e9d28a4a3c49400819175501073223091a453cb3ce07049e34eab2bc479c467b"
+          }
+        }
+      },
+      {
+        "held": "2ab052b0e0abeffeeec67e9091201a74a7ce33e156ef6fc2b974fb6c4487bc8f",
+        "kept": "96a84d0ecd7a3f5d0f84b639420b7672c64b2e069d90a0e1055c387eb90db7b5"
+      },
+      {
+        "held": "44fccbe77b993733072168867d863f4ec407ee06e7ae5f6c39e55bea4405a7f1",
+        "kept": "c3a25c7da705ed7eb9b743194b084cbee282ab1d38c1e3e83beb723d17684935"
+      },
+      {
+        "held": "5fc3a672d97b143ca73713075a9dd7df504fd57b97147d60f483f40ead6e417e",
+        "kept": "749b4a488f043349b46bef120a2da7216f91cca34fb52e1fb3714a16e6033401"
+      },
+      {
+        "held": "9754ede158d676d1b57e58201ca4f5c7e96a314a8b823eca1d93cee2a35873c5",
+        "kept": "f5e805e5631086d3a1bed30d6375df92588337a59ddcdd3a6743bf3c1c714b81"
+      }
+    ]
+  }
+}

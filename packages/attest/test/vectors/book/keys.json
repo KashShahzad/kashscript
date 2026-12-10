@@ -1,0 +1,6 @@
+{
+  "note": "SAMPLE key, practice only, signing nothing real. The book's heads are unsigned; the signed copies exist solely so the kernel's signed-checkpoint reader can read them (specs/book.md §9).",
+  "did": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+  "publicKeyHex": "d66f2c6cd3d99e1fe79e61429235b7c123253db4763c39293a76e1d5ddd14fc5",
+  "privateKeyPkcs8Hex": "302e020100300506032b657004220420f44db64710bf27f8cfd46883a11b5462928b922e60b0e3ce085ac5121be2b160"
+}

@@ -86,7 +86,9 @@ describe("OS-11 (2/2): the format ids, in a list of their own", () => {
       expect(lookupFormat(id)?.owner).toBe(owner);
       expect((lookupFormat(id)?.kind ?? "").length).toBeGreaterThan(20);
     }
-    expect(FORMAT_REGISTRY.map((e) => e.id).sort()).toEqual(FORMATS.map(([id]) => id).sort());
+    // Registered since this prompt, each held by its own test: BK-0's book names (test/book-names.test.ts).
+    const SINCE = ["book/1", "/log/book", "book-outline/1", "book-whole/1"];
+    expect(FORMAT_REGISTRY.map((e) => e.id).sort()).toEqual([...FORMATS.map(([id]) => id), ...SINCE].sort());
   });
 
   it("marks seat-evidence/1 refused, and no other id", () => {

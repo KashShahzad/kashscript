@@ -1,0 +1,9 @@
+{
+  "check": 3,
+  "says": "a record somebody holds is not in the book",
+  "holds": [
+    {
+      "heldHash": "76b3e6691759709792275e73d86ce2d0eaa44378f8629dec6e02e7f8cb41a79e"
+    }
+  ]
+}

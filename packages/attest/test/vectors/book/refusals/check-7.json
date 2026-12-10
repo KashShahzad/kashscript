@@ -1,0 +1,268 @@
+{
+  "check": 7,
+  "says": "two entries claim one receipt",
+  "whole": {
+    "format": "book-whole/1",
+    "key": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+    "madeAtUnix": 1799002000,
+    "entries": [
+      {
+        "held": "ae4f8b4017172dadf4520b5b4e1d9408cdb189fef826667dec57fe819a732846",
+        "kept": "ca1489e27c1cee255ceb8fdb1a5328b8d63e3f5408293411496e945e8cbf4572",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "opening",
+            "random": "e39925574828cb5197ff492676d57f4c0d5c86363026441f1d7166b0c1277930"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "opening",
+            "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+            "random": "91ea52b8a9bd92f5edc4aaa95aa58a4bc3d9f8282c412a13ff52f06b86b29dd7"
+          }
+        }
+      },
+      {
+        "held": "988605ef6e019093aa084f8746c09d7309579bea1111952e3de72a869389a3c9",
+        "kept": "187196b6eb0dd7eedd8f1939eb280c0a7ae5d25362abb8fd95c4693720681004",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "d2a265f9ab8e1093f7b2b4a0ab7da760ae3bbe452b304c21b18d0107ce7440f4",
+            "receipt": 1
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "7a7d468de378a8277ad70e36ef1c08b3b7caffddb7032f621ccc93991b79a47b",
+            "stream": "SAMPLE-stream-1",
+            "step": 0,
+            "receivedAtUnix": 1799000100,
+            "writtenAtUnix": 1799000101,
+            "random": "68a6d04fc52baa4f86125921a249f8e36e9a3c90e85f05117a4bb45da516c599"
+          }
+        }
+      },
+      {
+        "held": "035abe17624c63425ecb1cd89c351257fc932f04e7666afa9e329008e9087b4c",
+        "kept": "4365f62f87c1d1e418992afdbb2a1ce481dbbbc4d2bba96fde1c1383ad9686d8",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "d09fa4d4aa04d7a789d57f4aa0560f0aa4cafafc6d1a4e9c8955d252761364bc",
+            "receipt": 2
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "926b6d9607d0ebb3623fb6f1a2c4196d0ab3fe26e6c99d7a4f7f9002588e4394",
+            "stream": "SAMPLE-stream-1",
+            "step": 1,
+            "receivedAtUnix": 1799000200,
+            "writtenAtUnix": 1799000201,
+            "random": "9dd986e31270c92064409f597c5801c79421f24061c7832a930ebf9cdc12689f"
+          }
+        }
+      },
+      {
+        "held": "9f189bf57a20ab6f521df34c2b7bf4d187cbd10746ed43a70a7a4b91e0cc0990",
+        "kept": "ab3db722d9901ef92a1c72444cea3c63b231c4864ad2a848137fb7a70e32ef9e",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "approval",
+            "acceptance": "23379a1ce06681630adf5174e02197e901206dcc82ddee39752284835f52b8f2",
+            "request": "SAMPLE-request-1"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "approval",
+            "receivedAtUnix": 1799000300,
+            "random": "6df42392ed4a90102d2b556debc4c31bf86f98eca29468cf9a630ebd4f838e0e"
+          }
+        }
+      },
+      {
+        "held": "c83abe0a8e8ec90d62e4bb6b1229c3bbf1bcc5802d3b75bbfbbbed0bdc4e9d29",
+        "kept": "b2a72f97cac7dcbddc3238a898481e9ea8f5d7f45e18753d58a73196943c8496",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "event",
+            "random": "85b4c9b78d90765e109678f8ca63b39f40e87a9280ba5ed7816dfe3736fb006e"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "event",
+            "what": "the organisation's key changed; the log id does not",
+            "random": "fe3087caa5dd48b251470aea76a1097ac9688e3b44439c5d00ff51c4dea9ee84"
+          }
+        }
+      },
+      {
+        "held": "74aa7a59bc088020ac7b2b8a4ac258bfd0230ce754d6b2a0f56f89191128f7a9",
+        "kept": "509e3b5fa2abbbd89bb6f86356459d952528efe4da9468df481e651255df1d7f",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "8e0c6af63f184df1aa31c84d8d2fa598c2df966146563c1e5af25c00a2985d48",
+            "receipt": 3
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "0785fb75f9a245e4325a69b057b247becfcda2df5aa8ccd9a601504718214a1a",
+            "stream": "SAMPLE-stream-1",
+            "step": 2,
+            "receivedAtUnix": 1799000500,
+            "writtenAtUnix": 1799000501,
+            "random": "327c3dc8c9b816c629e23c791ed9546c220cd8e720372e81f6c2d8d492e7db1d"
+          }
+        }
+      },
+      {
+        "held": "929fff8588352c4b3061e9bc32ca88caa0234d7416709408232d3088c5c6873a",
+        "kept": "df17072c009845876fda69700b0e9e608667c2c973ffbef0c977a9e5a67f41ab",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "approval",
+            "acceptance": "4acdb022a7b54bd5ad59ec361bef3f3526a247d6cbe7e71b84f4db842e85f7ae",
+            "request": "SAMPLE-request-2"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "approval",
+            "receivedAtUnix": 1799000600,
+            "random": "02cc315ea57b465b69a50f20f9f555117de3491f88d60b9aabc52601c4fdbf75"
+          }
+        }
+      },
+      {
+        "held": "1bf0792d75b4e595c59b885f5704d3a1f192c37f1ac9579f65536e4536ed3242",
+        "kept": "b351e72e40d77ea1b9b3340bd4a5efd331fb9cf16cb125b9945e5a2ec5af366e",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "restore",
+            "random": "ffe3340d6247a0e7cb4454e9a3feb12252f2473112350beab6aa7aa6bda2374a"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "restore",
+            "restoredAtUnix": 1799000700,
+            "copyOfUnix": 1799000650,
+            "random": "e9d28a4a3c49400819175501073223091a453cb3ce07049e34eab2bc479c467b"
+          }
+        }
+      },
+      {
+        "held": "2ab052b0e0abeffeeec67e9091201a74a7ce33e156ef6fc2b974fb6c4487bc8f",
+        "kept": "96a84d0ecd7a3f5d0f84b639420b7672c64b2e069d90a0e1055c387eb90db7b5",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "9dd2b55d900edbdb14b2e1a1c671341f277f12edd79ca61afbb7dee97607f565",
+            "receipt": 4
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "9242215e6e6b8b42ff773ac8f3b51c9e8d851880327704d4f3447c40051b0482",
+            "stream": "SAMPLE-stream-1",
+            "step": 3,
+            "receivedAtUnix": 1799000800,
+            "writtenAtUnix": 1799000801,
+            "random": "6bf7a22c5f5c73ca8f7a3376875220f4fc8a3e3ef058c74e2d00028ae56a4d97"
+          }
+        }
+      },
+      {
+        "held": "44fccbe77b993733072168867d863f4ec407ee06e7ae5f6c39e55bea4405a7f1",
+        "kept": "c3a25c7da705ed7eb9b743194b084cbee282ab1d38c1e3e83beb723d17684935",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "event",
+            "random": "a3e4a45f56d99f27e1212e32e14819ad851df9c59ce481e71ebdedc20fa657b6"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "event",
+            "what": "SAMPLE event",
+            "random": "9db4dcbd7cffcaee4236617607130d1264508f8d2ea4e7d7483daf109eda0195"
+          }
+        }
+      },
+      {
+        "held": "5fc3a672d97b143ca73713075a9dd7df504fd57b97147d60f483f40ead6e417e",
+        "kept": "749b4a488f043349b46bef120a2da7216f91cca34fb52e1fb3714a16e6033401",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "approval",
+            "acceptance": "0dd6d42fafa49e333305ef8fe459b8a759269989c814510c263c41cec74be20a",
+            "request": "SAMPLE-request-3"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "approval",
+            "receivedAtUnix": 1799001000,
+            "random": "fc94a1fcc0bc405be7dcf13dcb5291593d0f06f438cbdd732cb97793d919be41"
+          }
+        }
+      },
+      {
+        "held": "2ab052b0e0abeffeeec67e9091201a74a7ce33e156ef6fc2b974fb6c4487bc8f",
+        "kept": "96a84d0ecd7a3f5d0f84b639420b7672c64b2e069d90a0e1055c387eb90db7b5",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "row",
+            "contentId": "9dd2b55d900edbdb14b2e1a1c671341f277f12edd79ca61afbb7dee97607f565",
+            "receipt": 4
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "row",
+            "chainHash": "9242215e6e6b8b42ff773ac8f3b51c9e8d851880327704d4f3447c40051b0482",
+            "stream": "SAMPLE-stream-1",
+            "step": 3,
+            "receivedAtUnix": 1799000800,
+            "writtenAtUnix": 1799000801,
+            "random": "6bf7a22c5f5c73ca8f7a3376875220f4fc8a3e3ef058c74e2d00028ae56a4d97"
+          }
+        }
+      }
+    ]
+  }
+}

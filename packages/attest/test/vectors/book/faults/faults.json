@@ -1,0 +1,17 @@
+{
+  "note": "what each planted fault must do",
+  "cases": [
+    {
+      "file": "head-root-tampered.dsse.json",
+      "fails": "the signature no longer verifies, and the payload's name is no head of the book"
+    },
+    {
+      "file": "consistency-path-tampered.json",
+      "fails": "the consistency proof no longer verifies"
+    },
+    {
+      "file": "inclusion-path-tampered.json",
+      "fails": "the audit path no longer reaches the root"
+    }
+  ]
+}

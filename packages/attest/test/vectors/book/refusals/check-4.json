@@ -1,0 +1,12 @@
+{
+  "check": 4,
+  "says": "an approval names no book, though it was asked after the opening",
+  "holds": [
+    {
+      "signedAtUnix": 1799001000,
+      "askedAfterOpening": true,
+      "line": null,
+      "heldHash": "5fc3a672d97b143ca73713075a9dd7df504fd57b97147d60f483f40ead6e417e"
+    }
+  ]
+}

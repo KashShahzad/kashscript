@@ -1,0 +1,54 @@
+{
+  "check": 6,
+  "says": "an older outline is not the beginning of this one",
+  "olderOutline": {
+    "format": "book-outline/1",
+    "key": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+    "madeAtUnix": 1799000900,
+    "entries": [
+      {
+        "held": "ae4f8b4017172dadf4520b5b4e1d9408cdb189fef826667dec57fe819a732846",
+        "kept": "ca1489e27c1cee255ceb8fdb1a5328b8d63e3f5408293411496e945e8cbf4572",
+        "open": {
+          "held": {
+            "v": "book/1",
+            "side": "held",
+            "kind": "opening",
+            "random": "e39925574828cb5197ff492676d57f4c0d5c86363026441f1d7166b0c1277930"
+          },
+          "kept": {
+            "v": "book/1",
+            "side": "kept",
+            "kind": "opening",
+            "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+            "random": "91ea52b8a9bd92f5edc4aaa95aa58a4bc3d9f8282c412a13ff52f06b86b29dd7"
+          }
+        }
+      },
+      {
+        "held": "988605ef6e019093aa084f8746c09d7309579bea1111952e3de72a869389a3c9",
+        "kept": "187196b6eb0dd7eedd8f1939eb280c0a7ae5d25362abb8fd95c4693720681004"
+      },
+      {
+        "held": "035abe17624c63425ecb1cd89c351257fc932f04e7666afa9e329008e9087b4c",
+        "kept": "4365f62f87c1d1e418992afdbb2a1ce481dbbbc4d2bba96fde1c1383ad9686d8"
+      },
+      {
+        "held": "9f189bf57a20ab6f521df34c2b7bf4d187cbd10746ed43a70a7a4b91e0cc0990",
+        "kept": "ab3db722d9901ef92a1c72444cea3c63b231c4864ad2a848137fb7a70e32ef9e"
+      },
+      {
+        "held": "c83abe0a8e8ec90d62e4bb6b1229c3bbf1bcc5802d3b75bbfbbbed0bdc4e9d29",
+        "kept": "b2a72f97cac7dcbddc3238a898481e9ea8f5d7f45e18753d58a73196943c8496"
+      },
+      {
+        "held": "104f3e419a3ddda9766d03fce93f3f856a7d65da76ea4f5490bd2fecf13b427a",
+        "kept": "2b10923d76075d6a28cb7a23be569cedfc26b133b15d29f6a25a3aa5f97af2de"
+      },
+      {
+        "held": "929fff8588352c4b3061e9bc32ca88caa0234d7416709408232d3088c5c6873a",
+        "kept": "df17072c009845876fda69700b0e9e608667c2c973ffbef0c977a9e5a67f41ab"
+      }
+    ]
+  }
+}

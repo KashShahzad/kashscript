@@ -1,0 +1,10 @@
+{
+  "payloadType": "application/vnd.kash.log-checkpoint+json",
+  "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkZTNGEzZnRSaTFZM051a3V1UG85dEVDOUpOdmlwaVFicTM4c2l2enpvZDNhL2xvZy9ib29rIiwicHJldmlvdXMiOnsicm9vdEhhc2giOiIzYjg5NjcwM2NjYjhhZGI0NWE3MzI3YjgwMGQ2OTg4ZWY5NjE5NTBkMDU1NjQwYzI2NmI2OTkzYzM0Y2U1MWVhIiwidHJlZVNpemUiOjExfSwicm9vdEhhc2giOiJmMzlkMGRiZGZhZGVkOGEzYWQ3MWQ0M2IzMmE0MmU4NzVmOWNjMzkwNjI0YzRlMmZjMGE0NTQ1MGI1MzkyYTJlIiwidGltZXN0YW1wVW5peCI6MCwidHJlZVNpemUiOjEyfQ==",
+  "signatures": [
+    {
+      "keyid": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+      "sig": "E5jGpwzP2+5aJ7ILX2GprJaTfGC5mdcm6XMRkNAXcmcbnlOXElOVagpZiFvkwGe1s05RUuuViMv4lQcPiT24Bg=="
+    }
+  ]
+}

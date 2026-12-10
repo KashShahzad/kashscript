@@ -1,0 +1,12 @@
+{
+  "check": 1,
+  "says": "an approval names a book that this is not",
+  "holds": [
+    {
+      "signedAtUnix": 1799000300,
+      "askedAfterOpening": true,
+      "line": "1dc4a87810a868d865daee04e4725693e884bee6b42113025a7c61e418d60cd3",
+      "heldHash": "9f189bf57a20ab6f521df34c2b7bf4d187cbd10746ed43a70a7a4b91e0cc0990"
+    }
+  ]
+}

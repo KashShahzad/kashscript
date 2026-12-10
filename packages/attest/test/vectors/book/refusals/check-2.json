@@ -1,0 +1,26 @@
+{
+  "check": 2,
+  "says": "an approval names a book that does not yet hold the work it approves; and one that does not hold an approval signed more than a day earlier",
+  "holds": [
+    {
+      "signedAtUnix": 1799000600,
+      "askedAfterOpening": true,
+      "line": "64b7e5933a74d9e6393b765b24e0cb584e5e7c6f90dc69d6599ad8ec9cfe5bd6",
+      "heldHash": "929fff8588352c4b3061e9bc32ca88caa0234d7416709408232d3088c5c6873a",
+      "approves": "74aa7a59bc088020ac7b2b8a4ac258bfd0230ce754d6b2a0f56f89191128f7a9"
+    },
+    {
+      "signedAtUnix": 1799173100,
+      "askedAfterOpening": true,
+      "line": "64b7e5933a74d9e6393b765b24e0cb584e5e7c6f90dc69d6599ad8ec9cfe5bd6",
+      "heldHash": "9f189bf57a20ab6f521df34c2b7bf4d187cbd10746ed43a70a7a4b91e0cc0990",
+      "approves": "988605ef6e019093aa084f8746c09d7309579bea1111952e3de72a869389a3c9"
+    },
+    {
+      "signedAtUnix": 1799000600,
+      "askedAfterOpening": true,
+      "line": "a55d9435981c88b752f00427c52536f4c3cb81c4ebfef7e967c715c1ee0cbe93",
+      "heldHash": "929fff8588352c4b3061e9bc32ca88caa0234d7416709408232d3088c5c6873a"
+    }
+  ]
+}

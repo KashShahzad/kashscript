@@ -1,0 +1,182 @@
+{
+  "note": "every head and its name: the SHA-256 of the payload's RFC 8785 bytes (specs/book.md §3)",
+  "heads": [
+    {
+      "treeSize": 1,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 1,
+        "rootHash": "2f93c2de40cadae031768e40ad50887387030d27ef9f798e7621b3a05f1cc909",
+        "timestampUnix": 0,
+        "previous": null
+      },
+      "name": "a233b48f94a9a2b842363313f8b3ba6970d5df4b8d0f14ef9cb9623deffc788c"
+    },
+    {
+      "treeSize": 2,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 2,
+        "rootHash": "23619b1817d2d1f8821b4ba35b26528c3e969c0449ae4cd414698ec1caea3c17",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 1,
+          "rootHash": "2f93c2de40cadae031768e40ad50887387030d27ef9f798e7621b3a05f1cc909"
+        }
+      },
+      "name": "64b7e5933a74d9e6393b765b24e0cb584e5e7c6f90dc69d6599ad8ec9cfe5bd6"
+    },
+    {
+      "treeSize": 3,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 3,
+        "rootHash": "78d2b0913a0ca6ea261865a780916705d1356f726b67b4d92be1435f1997c417",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 2,
+          "rootHash": "23619b1817d2d1f8821b4ba35b26528c3e969c0449ae4cd414698ec1caea3c17"
+        }
+      },
+      "name": "8cc812e34ce32cbdf9d271ceec92b6420a17898094a04a79ef74e188e39d4663"
+    },
+    {
+      "treeSize": 4,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 4,
+        "rootHash": "2458ba5ad982ab3df790a4a788f32a8a8e373b0d3b41c7b7e3bc76c50e825344",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 3,
+          "rootHash": "78d2b0913a0ca6ea261865a780916705d1356f726b67b4d92be1435f1997c417"
+        }
+      },
+      "name": "ff6cd57ff0e69b94b95f00c710c51482188dde08877f9b2d5179f99b1f76ca5f"
+    },
+    {
+      "treeSize": 5,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 5,
+        "rootHash": "f5b360ff3e5241f71f24f39d613073b09094e27b11d80e13277a6da1dde38002",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 4,
+          "rootHash": "2458ba5ad982ab3df790a4a788f32a8a8e373b0d3b41c7b7e3bc76c50e825344"
+        }
+      },
+      "name": "2d9ccb9bd02d590bec5821678760b7ee2c6e7004c97e64d966a86bb8e6c2f763"
+    },
+    {
+      "treeSize": 6,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 6,
+        "rootHash": "f3ef98609c1d795ebc9b7e5a0bf34ac2b5c0cd1c724f99031738e938352811b9",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 5,
+          "rootHash": "f5b360ff3e5241f71f24f39d613073b09094e27b11d80e13277a6da1dde38002"
+        }
+      },
+      "name": "11cc24d31eb5fa5b86fc45e08fe13526da107ad39ca8cfdf77b31acca61fa68a"
+    },
+    {
+      "treeSize": 7,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 7,
+        "rootHash": "3d0e3a264c4898e14c815a0b4626f11acc42bde5abe4eb60244fea4003b4187d",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 6,
+          "rootHash": "f3ef98609c1d795ebc9b7e5a0bf34ac2b5c0cd1c724f99031738e938352811b9"
+        }
+      },
+      "name": "a55d9435981c88b752f00427c52536f4c3cb81c4ebfef7e967c715c1ee0cbe93"
+    },
+    {
+      "treeSize": 8,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 8,
+        "rootHash": "303d8bcf6673a38b6763566b04c949eb5ea16dd20f1a7bfda53226d987ccfb7b",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 7,
+          "rootHash": "3d0e3a264c4898e14c815a0b4626f11acc42bde5abe4eb60244fea4003b4187d"
+        }
+      },
+      "name": "5206d2416b91ca731f29c4cef9a320f90e82c4c5467f7ed5441f24bbc178389e"
+    },
+    {
+      "treeSize": 9,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 9,
+        "rootHash": "23fe1875e1fd3b89e94950bf5d6222c7c1bad2c020aa59d406d4be0c85fe091f",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 8,
+          "rootHash": "303d8bcf6673a38b6763566b04c949eb5ea16dd20f1a7bfda53226d987ccfb7b"
+        }
+      },
+      "name": "8fa0c85ff550e8375d11427dcd66d5d76dd330ecd3c64aa0593e0294fb85c170"
+    },
+    {
+      "treeSize": 10,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 10,
+        "rootHash": "a3b995b6a3316688641fa6c2a7ae5592acde6054f8cc3e577d4c7eab26b0388f",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 9,
+          "rootHash": "23fe1875e1fd3b89e94950bf5d6222c7c1bad2c020aa59d406d4be0c85fe091f"
+        }
+      },
+      "name": "5b0346287ea78522587337648096b5f8984311eb2eee6dd8db7962669bd25c93"
+    },
+    {
+      "treeSize": 11,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 11,
+        "rootHash": "3b896703ccb8adb45a7327b800d6988ef961950d055640c266b6993c34ce51ea",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 10,
+          "rootHash": "a3b995b6a3316688641fa6c2a7ae5592acde6054f8cc3e577d4c7eab26b0388f"
+        }
+      },
+      "name": "6f5a7e7863ae11137eaea0e3d9871420b84e9fc76c1429706fa1be129a7c7551"
+    },
+    {
+      "treeSize": 12,
+      "payload": {
+        "format": "kashscript-log-checkpoint/1",
+        "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+        "treeSize": 12,
+        "rootHash": "7d77908510917bb4d0b9c25b8c134dc29d80c7f7a367bf14bb4be28d82121474",
+        "timestampUnix": 0,
+        "previous": {
+          "treeSize": 11,
+          "rootHash": "3b896703ccb8adb45a7327b800d6988ef961950d055640c266b6993c34ce51ea"
+        }
+      },
+      "name": "9dfcf3142c64d2fd4c63d150dbb5014ec13bc420b6fc822c5fb08353d8f9988c"
+    }
+  ]
+}

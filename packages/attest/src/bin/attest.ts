@@ -356,7 +356,8 @@ function printCheckpoint(r: CheckpointReport): void {
   out(`  signature          : ${r.ok ? "ok" : `FAIL (${r.reason})`} — by ${r.key ?? "unknown"}, the key inside the log id`);
   out(`  tree size          : ${r.treeSize ?? "?"}`);
   out(`  root               : ${r.rootHash ?? "?"}`);
-  out(`  log's own time     : ${iso(r.timestampUnix)} — a claim until a public witness stamps it`);
+  // A ledger's or a book's head states no time: the field is zero (ADR-0017; specs/book.md §3), and zero is no 1970 date.
+  out(`  log's own time     : ${r.timestampUnix === 0 ? "none — this head states no time" : `${iso(r.timestampUnix)} — a claim until a public witness stamps it`}`);
   out(`  previous head      : ${r.previous === null ? "none — the first" : `${r.previous.treeSize} entries, ${r.previous.rootHash}`}`);
   out(`  witness digest     : ${r.payloadSha256 ?? "?"} — what a public witness stamps`);
   for (const n of r.notes) out(`  note               : ${n}`);

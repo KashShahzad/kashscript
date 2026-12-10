@@ -1,0 +1,35 @@
+{
+  "format": "kashscript-log-consistency/1",
+  "logId": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a/log/book",
+  "first": 7,
+  "second": 12,
+  "path": [
+    "e3f6c1d12c22a7f743b72e17b463de494c78dd24d24f116b5b0cecead9fb1019",
+    "a104871a27bc8fb6660c0e2012b77f18edcb45615a2f293afacf414d38381e37",
+    "40e14597615b11eaf96865f26a944aa9b2fb0c3b5f14d51e971fb6df89d8403c",
+    "2458ba5ad982ab3df790a4a788f32a8a8e373b0d3b41c7b7e3bc76c50e825344",
+    "d166b87393fe8a20a799de97e816b3eafbe11e955d0e4888a901a1ba50607823"
+  ],
+  "checkpoints": {
+    "first": {
+      "payloadType": "application/vnd.kash.log-checkpoint+json",
+      "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkZTNGEzZnRSaTFZM051a3V1UG85dEVDOUpOdmlwaVFicTM4c2l2enpvZDNhL2xvZy9ib29rIiwicHJldmlvdXMiOnsicm9vdEhhc2giOiJmM2VmOTg2MDljMWQ3OTVlYmM5YjdlNWEwYmYzNGFjMmI1YzBjZDFjNzI0Zjk5MDMxNzM4ZTkzODM1MjgxMWI5IiwidHJlZVNpemUiOjZ9LCJyb290SGFzaCI6IjNkMGUzYTI2NGM0ODk4ZTE0YzgxNWEwYjQ2MjZmMTFhY2M0MmJkZTVhYmU0ZWI2MDI0NGZlYTQwMDNiNDE4N2QiLCJ0aW1lc3RhbXBVbml4IjowLCJ0cmVlU2l6ZSI6N30=",
+      "signatures": [
+        {
+          "keyid": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+          "sig": "OAkfnc27QC5bUkaq73WtvLBTJcG6XN8WnDBZjxeRcCCutR0iYREb+0/y1X88W4K5DxA6C3CE3pXK2cz507r8CA=="
+        }
+      ]
+    },
+    "second": {
+      "payloadType": "application/vnd.kash.log-checkpoint+json",
+      "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkZTNGEzZnRSaTFZM051a3V1UG85dEVDOUpOdmlwaVFicTM4c2l2enpvZDNhL2xvZy9ib29rIiwicHJldmlvdXMiOnsicm9vdEhhc2giOiIzYjg5NjcwM2NjYjhhZGI0NWE3MzI3YjgwMGQ2OTg4ZWY5NjE5NTBkMDU1NjQwYzI2NmI2OTkzYzM0Y2U1MWVhIiwidHJlZVNpemUiOjExfSwicm9vdEhhc2giOiI3ZDc3OTA4NTEwOTE3YmI0ZDBiOWMyNWI4YzEzNGRjMjlkODBjN2Y3YTM2N2JmMTRiYjRiZTI4ZDgyMTIxNDc0IiwidGltZXN0YW1wVW5peCI6MCwidHJlZVNpemUiOjEyfQ==",
+      "signatures": [
+        {
+          "keyid": "did:kash:FS4a3ftRi1Y3NukuuPo9tEC9JNvipiQbq38sivzzod3a",
+          "sig": "E5jGpwzP2+5aJ7ILX2GprJaTfGC5mdcm6XMRkNAXcmcbnlOXElOVagpZiFvkwGe1s05RUuuViMv4lQcPiT24Bg=="
+        }
+      ]
+    }
+  }
+}
