@@ -266,7 +266,7 @@ describe("the decision comes back as a receipt the person keeps", () => {
     const body = decisionFromRoute(routed, w.rule, { decidedAt: AS_OF });
     const personKey = await party();
     const held = await issueDecision({ body, rule: w.rule, issuer: w.door, holderPublicKey: personKey.publicKey, iatUnix: T0, expUnix: T0 + 365 * DAY });
-    const read = await readDecision(held, { nowSec: T0 });
+    const read = await readDecision(held, { nowSec: T0, rule: w.rule });
     expect(read!.ok).toBe(true);
     expect(read!.issuer).toBe(w.door.did);
     expect(read!.decision.outcome).toBe("yes");

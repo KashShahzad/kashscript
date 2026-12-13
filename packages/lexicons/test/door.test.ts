@@ -14,6 +14,7 @@ import {
   KASH_RULE_1_2_ID,
   KASH_RULE_1_3_ID,
   KASH_RULE_1_4_ID,
+  KASH_RULE_1_5_ID,
   KASH_RULE_BODY_SCHEMA,
   KASH_RULE_ID,
   SPACE_KINDS,
@@ -194,8 +195,8 @@ describe("kash.adoption@1.0.0", () => {
 });
 
 describe("the published JSON Schemas stay in step with the lexicons", () => {
-  // The published schema is each kind's newest version — the rule's since PD-3 is 1.4.0, the adoption's RW-19 B's 1.1.0.
-  for (const [id, file] of [[KASH_RULE_1_4_ID, "rule.schema.json"], [KASH_ADOPTION_1_1_ID, "adoption.schema.json"]] as const) {
+  // The published schema is each kind's newest version — the rule's since TM-29 is 1.5.0, the adoption's RW-19 B's 1.1.0.
+  for (const [id, file] of [[KASH_RULE_1_5_ID, "rule.schema.json"], [KASH_ADOPTION_1_1_ID, "adoption.schema.json"]] as const) {
     test(file, () => {
       const generated = getSchemaDefinition(id, registry);
       const published = JSON.parse(readFileSync(join(SPECS, file), "utf8"));

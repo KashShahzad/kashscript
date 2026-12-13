@@ -25,7 +25,7 @@ export interface PublicRecordGuardOptions {
   readonly namespaces?: readonly string[];
 }
 
-/** The newest registered version of each NSID: a record in collection `kash.rule` validates as `kash.rule@1.2.0`, since every older body is a 1.2.0 body. */
+/** The newest registered version of each NSID: a record in collection `kash.rule` validates as `kash.rule@1.5.0`, since every older body is a 1.5.0 body. */
 function newestByNsid(lexicons: readonly LexiconDef[]): Map<string, LexiconDef> {
   const newest = new Map<string, LexiconDef>();
   for (const d of lexicons) {

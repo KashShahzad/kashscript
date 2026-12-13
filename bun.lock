@@ -11,7 +11,7 @@
     },
     "packages/attest": {
       "name": "@kashscript/attest",
-      "version": "0.3.0-alpha.10",
+      "version": "0.3.0-alpha.11",
       "bin": {
         "attest": "./src/bin/attest.ts",
       },
@@ -98,7 +98,7 @@
     },
     "packages/kash": {
       "name": "@kashscript/kash",
-      "version": "0.6.0-alpha.4",
+      "version": "0.6.0-alpha.5",
       "bin": {
         "kash": "./src/bin/kash.ts",
       },
@@ -120,7 +120,7 @@
     },
     "packages/lexicons": {
       "name": "@kashscript/lexicons",
-      "version": "0.9.0-alpha.0",
+      "version": "0.10.0-alpha.0",
       "devDependencies": {
         "@kashscript/identity-core": "workspace:*",
         "@types/bun": "^1.2.5",
@@ -142,7 +142,7 @@
     },
     "packages/muffler": {
       "name": "@kashscript/muffler",
-      "version": "0.2.0-alpha.1",
+      "version": "0.2.0-alpha.2",
       "dependencies": {
         "@kashscript/identity-core": "workspace:*",
         "@kashscript/lexicons": "workspace:*",
@@ -162,7 +162,7 @@
     },
     "packages/predicate": {
       "name": "@kashscript/predicate",
-      "version": "0.3.0-alpha.11",
+      "version": "0.3.0-alpha.12",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -199,7 +199,7 @@
     },
     "packages/wallet": {
       "name": "@kashscript/wallet",
-      "version": "0.1.0-alpha.10",
+      "version": "0.1.0-alpha.11",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",

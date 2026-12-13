@@ -26,7 +26,7 @@ import { base64UrlToBytes, bytesToBase64Url } from "../ed25519";
 import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { gunzip, gzip, type InflateFunction } from "./gzip";
-import { decodeEnvelopePayload } from "./trust-list";
+import { decodeEnvelopePayload } from "../envelope-payload";
 import { heldResolver } from "../check-keys";
 import { keyOfResolved, type KeyResolver, type KeySource } from "./keys";
 

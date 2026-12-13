@@ -13,7 +13,7 @@
  * shape follows Indusland's `review-right@1` (IL-V5) without copying its words.
  */
 
-import type { RuleBody1_1 as RuleBody } from "@kashscript/lexicons/extensions/door";
+import type { RuleBody1_1 as RuleBody, RuleBody1_5 } from "@kashscript/lexicons/extensions/door";
 import { PRACTICE_ENDS, PRACTICE_PUBLISHED, PRACTICE_RENEW, WORK_RECORD_TYPE } from "./types";
 
 /** OA-V1's profile, pinned in the query. */
@@ -85,6 +85,37 @@ export function bookingReviewRule(p: BookingParties, over: Partial<RuleBody> = {
       },
     ],
     practice: true,
+    ...over,
+  };
+}
+
+/**
+ * The booking review rule as `kash.rule@1.5.0` writes it (TM-29, ADR-0042): the same door, whose
+ * decisions say **which listing** the review right is for. The query also reads `meta.listing` —
+ * OA-V1's `booking.delivered/1` carries the listing the booking was of — and `about` names that
+ * path, so the engine derives the decision's record from the host-signed, guest-accepted receipt:
+ * publisher equals issuer, one record or none, never typed at the desk.
+ *
+ * The vector `test/vectors/booking-review-about-rule-1.5.0.json` holds this body with KS-Q1's
+ * fixed DID, byte for byte.
+ */
+export function bookingReviewAboutRule(p: BookingParties, over: Partial<RuleBody1_5> = {}): RuleBody1_5 {
+  const base = bookingReviewRule(p);
+  const c = base.criteria[0]!;
+  if (c.answer.by !== "receipts") throw new Error("the booking review rule answers by receipts");
+  const q = c.answer.query[0]!;
+  return {
+    ...base,
+    id: `${p.author}/rule/booking-review-listing`,
+    purpose:
+      "A review is written only by someone a host delivered a booking to, and it belongs to one listing. The host's signed receipt, accepted by the guest, shows the booking was delivered, to whom, and of which listing.",
+    criteria: [
+      {
+        ...c,
+        answer: { ...c.answer, query: [{ ...q, claims: [...(q.claims ?? []), { id: "listing", path: ["meta", "listing"] }] }] },
+      },
+    ],
+    about: { kind: "listing", criterion: "delivered", path: ["meta", "listing"] },
     ...over,
   };
 }

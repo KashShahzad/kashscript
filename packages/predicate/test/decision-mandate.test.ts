@@ -178,7 +178,7 @@ describe("the worked example: decision-person-mandate", () => {
     expect(v.verifiedKeyids).toEqual([context.lender]);
   });
   test("the person's copy reads, and the citation travels inside decidedBy — disclosed only if they choose", async () => {
-    const read = await readDecision(copy, { nowSec: context.checkAt });
+    const read = await readDecision(copy, { nowSec: context.checkAt, rule: await readRule(ruleEnvelope) });
     expect(read?.ok).toBe(true);
     expect(read?.issuer).toBe(context.lender);
     expect(read?.decision.decidedBy).toEqual(body.decidedBy);

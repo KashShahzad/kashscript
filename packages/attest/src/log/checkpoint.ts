@@ -16,7 +16,7 @@ import { sha256Hex } from "../chain";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
-import { decodeEnvelopePayload } from "../holder/trust-list";
+import { decodeEnvelopePayload } from "../envelope-payload";
 import { selfCertifyingTypedKey } from "../holder/keys";
 
 export const DST_LOG_CHECKPOINT = "application/vnd.kash.log-checkpoint+json" as const;

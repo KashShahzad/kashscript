@@ -17,6 +17,7 @@ const SHAPES: Readonly<Record<string, string>> = {
   "kash.rule@1.2.0": "c7347d655c08e190688180b6869b6dbea4b519f51ebba6d8e551394366d8444a",
   "kash.rule@1.3.0": "c7347d655c08e190688180b6869b6dbea4b519f51ebba6d8e551394366d8444a",
   "kash.rule@1.4.0": "191a50dea14b94ba852bf1efb2b051a7dd131008e119c5ce30d6d16cd9f0fa3a",
+  "kash.rule@1.5.0": "b3642779f385db566551c9ea3daced2df5d8bde3e114351e94cd3f0189222b2b",
   "kash.adoption@1.0.0": "55ca322946073d3fb2df327b67cd2c9a1dffac49505d9d6cd81b956aab34ac01",
   "kash.adoption@1.1.0": "55ca322946073d3fb2df327b67cd2c9a1dffac49505d9d6cd81b956aab34ac01",
   "kash.place@1.0.0": "08f17cd1af43b32dd286967dab1cbc91c0ab4e3edbb413a2a72fd394a2687857",

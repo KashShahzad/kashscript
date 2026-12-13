@@ -28,10 +28,17 @@
  */
 
 import { decodeJws, issueSdJwt, jwkOf, parseSdJwt, presentSdJwt, signJws, verifyJws, type DecodedDisclosure, type JwsSigner } from "@kashscript/attest/sd-jwt";
-import { recordIdOf } from "@kashscript/attest/holder";
-import { resolveVerificationKey, type VerifyKey } from "@kashscript/attest/signing";
+import { checkStatus, findListing, keyIdentityOf, recordIdOf, type StatusListReport } from "@kashscript/attest/holder";
+import { ATTESTATION_DST, ATTESTATION_OUTCOMES, checkMandate, MANDATE_DST, payloadSha256, type AttestationOutcome, type MandateBody } from "@kashscript/attest/attestation";
+import { base64ToBytes } from "@kashscript/attest/ed25519";
+import { verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
+import { saltedRecordHash, verifyLogInclusion, type LogInclusionProof } from "@kashscript/attest/log";
+import { canonicalSignerOf, resolveVerificationKey, typedKey, type VerifyKey } from "@kashscript/attest/signing";
+import type { BitcoinHeader, Rfc3161SignatureCheck } from "@kashscript/attest/witness";
 import { deriveDidForKey, isAlgorithmUnsupported } from "@kashscript/identity-core";
 import type { DcqlCredentialQuery } from "@kashscript/lexicons/extensions/door";
+import { didOf, kindOf } from "@kashscript/lexicons/extensions/refs";
+import { ABOUT_ID_PATTERN, type DecisionAbout } from "./decision-schema";
 import { criterionOfQueryId, criterionQueries, matchQuery, OWN_WORD_SUFFIX, PREDICATE_SUFFIX, ruleToDcql, selectClaim } from "./dcql";
 import { asOfSeconds, type MatchedReceipt } from "./criteria";
 import { artifactKindOf, readReceipt, type ReadContext, type ReceiptView } from "./receipts";
@@ -42,6 +49,42 @@ export interface ArtifactPresentation {
   readonly artifact: Readonly<Record<string, unknown>>;
   /** A compact JWS, `typ: kash-artifact-kb+jwt`, over `{aud, nonce, iat, artifact_sha256}`. */
   readonly kb: string;
+  /**
+   * TM-29f (4): the `kash.mandate` the record's signing key holds from its principal, presented beside it — a host's
+   * book or seat key signing for the host (d91(a)). Self-authenticating (the principal signs it), so the binding need
+   * not cover it. Read only where a rule's `about` needs the record's publisher.
+   */
+  readonly mandate?: DsseEnvelope;
+  /**
+   * TM-29g (N1): the record's witness, as the trust log hands it to the holder (`specs/trust-log.md` §3, §5): an
+   * inclusion proof of the record's `attestation` entry and the salt that ties that entry to this record. Where it
+   * gives a final witness's time, that time is held against a mandate's dates in place of the time the record states.
+   */
+  readonly witness?: RecordWitness;
+}
+
+/** What a record carries from the trust log: the inclusion proof of its entry, and the salt (32 bytes, hex) its issuer handed the holder. */
+export interface RecordWitness {
+  readonly inclusion: LogInclusionProof;
+  /** `SHA-256("kash-log-salt-v1\n" ‖ salt ‖ the record's content id)` is the entry's `salted`. */
+  readonly salt: string;
+}
+
+/**
+ * TM-29g (N1): what the desk reads a carried witness with — the Bitcoin headers it holds for OpenTimestamps, and its
+ * RFC 3161 signature check (its trust roots). A witness it cannot finish gives no time, and the record's stated time
+ * is held instead, as when none is carried.
+ */
+export interface WitnessReading {
+  readonly headers?: readonly BitcoinHeader[];
+  readonly verifyRfc3161Signature?: Rfc3161SignatureCheck;
+  /**
+   * TM-29h (finding 1), ruled at the founder's delegation on 2026-12-12: the desk requires a witness. A record a seat
+   * signed under a mandate then counts only at a witness's time — one carried beside it that checks and has a
+   * witnessed time — and never at the time it states, which is its signer's word (d91: time comes from a witness).
+   * Default off: a desk that does not set it reads the stated time where no witness is carried, as TM-29g left it.
+   */
+  readonly required?: boolean;
 }
 
 export type Presentation = string | ArtifactPresentation;
@@ -60,7 +103,14 @@ export type PacketEntry =
       /** Claim ids to disclose. Default: every claim the query names. */
       readonly disclose?: readonly string[];
     }
-  | { readonly kind: "artifact"; readonly queryId: string; readonly artifact: Readonly<Record<string, unknown>>; readonly signer: HolderSigner }
+  | {
+      readonly kind: "artifact";
+      readonly queryId: string;
+      readonly artifact: Readonly<Record<string, unknown>>;
+      readonly signer: HolderSigner;
+      readonly mandate?: DsseEnvelope;
+      readonly witness?: RecordWitness;
+    }
   | {
       readonly kind: "own-word";
       readonly queryId: string;
@@ -181,7 +231,12 @@ export async function buildPacket(input: {
       pres = await presentSdJwt(held, () => true, e.signer, kb);
     } else {
       const sha = await recordIdOf({ kind: artifactKindOf(e.artifact) ?? "dsse", value: e.artifact });
-      pres = { artifact: e.artifact, kb: await signJws({ typ: ARTIFACT_KB_TYP }, { aud: kb.aud, nonce: kb.nonce, iat: kb.iatUnix, artifact_sha256: sha }, e.signer) };
+      pres = {
+        artifact: e.artifact,
+        kb: await signJws({ typ: ARTIFACT_KB_TYP }, { aud: kb.aud, nonce: kb.nonce, iat: kb.iatUnix, artifact_sha256: sha }, e.signer),
+        ...(e.mandate !== undefined ? { mandate: e.mandate } : {}),
+        ...(e.witness !== undefined ? { witness: e.witness } : {}),
+      };
     }
     (vp[e.queryId] ??= []).push(pres);
   }
@@ -197,11 +252,29 @@ export interface CheckedCriterion {
   readonly word: Readonly<Record<string, unknown>> | null;
 }
 
+/**
+ * What the packet's verified evidence says the decision is about (TM-29; ADR-0042) — derived
+ * at the rule's `about` path from every verified receipt of its criterion, never typed:
+ *
+ *   none     — the rule declares no `about`.
+ *   resolved — exactly one record, named by evidence its own publisher signed.
+ *   missing  — no verified evidence names one.
+ *   conflict — more than one distinct record, or an id the evidence cannot carry (malformed
+ *              for the kind, or its signer does not publish it) — nothing is picked.
+ */
+export type PacketAbout =
+  | { readonly state: "none" }
+  | { readonly state: "resolved"; readonly about: DecisionAbout }
+  | { readonly state: "missing"; readonly why: string }
+  | { readonly state: "conflict"; readonly why: string };
+
 export interface PacketCheck {
   readonly rule: { readonly id: string; readonly version: number; readonly hash: string };
   readonly byCriterion: Readonly<Record<string, CheckedCriterion>>;
   /** What did not check, by query id — never counted. */
   readonly problems: readonly { readonly queryId: string; readonly why: string }[];
+  /** What the evidence says the decision is about (TM-29). `{ state: "none" }` when the rule declares no `about`. */
+  readonly about: PacketAbout;
 }
 
 /**
@@ -257,6 +330,8 @@ export async function checkPacket(input: {
   readonly ctx: Omit<ReadContext, "nowSec">;
   readonly asOf: string | number;
   readonly freshness?: { readonly maxKbAgeSec?: number };
+  /** TM-29g (N1): how a witness carried beside a record is read. Without it, a carried witness gives no time. */
+  readonly witness?: WitnessReading;
 }): Promise<PacketCheck> {
   const nowSec = asOfSeconds(input.asOf);
   const ctx: ReadContext = { ...input.ctx, nowSec };
@@ -268,11 +343,18 @@ export async function checkPacket(input: {
   const by: Record<string, { receipts: MatchedReceipt[]; predicates: MatchedReceipt[]; word: Record<string, unknown> | null }> = {};
   for (const c of body.criteria) by[c.id] = { receipts: [], predicates: [], word: null };
   const token = typeof input.vp_token === "string" ? (JSON.parse(input.vp_token) as unknown) : input.vp_token;
-  if (!isPlainObject(token)) return { rule: { id: body.id, version: body.version, hash: input.rule.hash }, byCriterion: by, problems: [{ queryId: "", why: "the vp_token is not an object" }] };
+  if (!isPlainObject(token)) {
+    const problem = [{ queryId: "", why: "the vp_token is not an object" }];
+    return { rule: { id: body.id, version: body.version, hash: input.rule.hash }, byCriterion: by, problems: problem, about: derived(await deriveAbout(body, input.rule.hash, by, problem, new Map(), ctx, input.witness ?? {}), input.rule.hash, []) };
+  }
 
   // 1. Verify each presentation once, under the query it was sent for.
   const verified: { queryId: string; view: ReceiptView }[] = [];
+  const shownKeys: (string | null)[] = [];
   const seen = new Set<string>();
+  /** TM-29f (4): a mandate presented beside a kash-artifact record, by the record's content id — and TM-29g (N1) the witness beside it, unread until a mandate needs the record's time. */
+  const mandates = new Map<string, Beside>();
+  const pendingMandate = new Map<ReceiptView, Beside>();
   for (const [queryId, list] of Object.entries(token)) {
     const q = byId.get(queryId);
     if (q === undefined || criterionOfQueryId(body, queryId) === null) {
@@ -287,6 +369,10 @@ export async function checkPacket(input: {
     for (const [i, item] of items.entries()) {
       const ref = `${queryId}#${i}`;
       let view: ReceiptView | null = null;
+      // TM-29h (the fresh read): every key a presentation shows is remembered, whether or not it counts.
+      const show = (v: ReceiptView | null, binding: string | null = null): void => {
+        if (v !== null) shownKeys.push(v.issuer, v.holder, ...(v.kind === "countersign-bundle" ? v.countersigners : []), binding);
+      };
       try {
         if (q.format === SD_JWT_FORMAT) {
           if (typeof item !== "string") {
@@ -294,6 +380,7 @@ export async function checkPacket(input: {
             continue;
           }
           view = await readReceipt({ ref, value: item }, ctx, { presentedTo: { audience: input.request.client_id, nonce: input.request.nonce }, maxKbAgeSec });
+          show(view);
           // A credential that does not check says why below; only one that checks and still
           // carries no binding is "not bound" (a forged issuer, for one, is named as such).
           if (view !== null && view.counts && view.sdJwt !== null && !view.sdJwt.keyBinding.present) {
@@ -306,6 +393,8 @@ export async function checkPacket(input: {
             continue;
           }
           view = await readReceipt({ ref, value: item.artifact }, ctx);
+          show(view, view === null ? null : artifactHolderOf(q, view, item.artifact));
+          if (view !== null && isPlainObject(item.mandate)) pendingMandate.set(view, { mandate: item.mandate as unknown as DsseEnvelope, ...(item.witness !== undefined ? { witness: item.witness } : {}) });
           if (view !== null) {
             const why = await artifactBindingProblem(q, view, item.artifact, item.kb, input.request, nowSec, maxKbAgeSec);
             if (why !== null) {
@@ -334,6 +423,8 @@ export async function checkPacket(input: {
         continue;
       }
       seen.add(view.contentId);
+      const m = pendingMandate.get(view);
+      if (m !== undefined) mandates.set(view.contentId, m);
       verified.push({ queryId, view });
     }
   }
@@ -373,7 +464,276 @@ export async function checkPacket(input: {
       }
     }
   }
-  return { rule: { id: body.id, version: body.version, hash: input.rule.hash }, byCriterion: by, problems };
+  // TM-29h (5): every key the packet showed — each record's issuer, holder and countersigners, and an artifact's binding
+  // key, whether or not the record counted — stays beside the derivation, so the copy of a decision made on it binds none.
+  return { rule: { id: body.id, version: body.version, hash: input.rule.hash }, byCriterion: by, problems, about: derived(await deriveAbout(body, input.rule.hash, by, problems, mandates, ctx, input.witness ?? {}), input.rule.hash, shownKeys) };
+}
+
+/**
+ * TM-29g (1): the derivations `checkPacket` made, and only those — a module-private brand, so an object a caller builds
+ * with the same fields is never one. Each is frozen, its record too, so nothing can swap the record after the check.
+ */
+const DERIVED = new WeakMap<object, DerivationFacts>();
+
+/** TM-29h (5): what a brand remembers of its packet — the rule's hash it was checked under, and each key the packet showed. */
+interface DerivationFacts {
+  readonly ruleHash: string;
+  readonly shown: ReadonlySet<string>;
+}
+
+/** One spelling per public key, whatever DID or bytes carried it — a P-256 key compressed or not (attest's `keyIdentityOf`, AU-3). */
+const keyMark = (k: VerifyKey): string => keyIdentityOf(typedKey(k));
+
+function derived(pa: PacketAbout, ruleHash: string, shownBy: readonly (string | null)[]): PacketAbout {
+  if (pa.state === "resolved") Object.freeze(pa.about);
+  const shown = new Set<string>();
+  for (const s of shownBy) {
+    const k = s === null ? null : resolveVerificationKey(s.split("#")[0]!);
+    if (k !== null) shown.add(keyMark(k));
+  }
+  DERIVED.set(Object.freeze(pa), { ruleHash, shown });
+  return pa;
+}
+
+/** Whether `checkPacket` made this derivation (TM-29g (1)). `issueDecision` and `decidePerson` sign beside no other. */
+export function isPacketDerivation(pa: unknown): pa is PacketAbout {
+  return typeof pa === "object" && pa !== null && DERIVED.has(pa);
+}
+
+/**
+ * TM-29h (5), ruled at the founder's delegation on 2026-12-12: why a decision may not be signed beside this derivation,
+ * or null. It was made under the rule whose hash is `ruleHash`, and — when `holderKey` is given — the copy's holder key
+ * is one the packet did not show: a copy shown at a door binds a fresh key made for that door, never the key the person
+ * presented with (d62(d)3), so the door cannot join the copy to the packet's records.
+ */
+export function derivationProblem(pa: PacketAbout, use: { readonly ruleHash: string; readonly holderKey?: VerifyKey }): string | null {
+  const f = typeof pa === "object" && pa !== null ? DERIVED.get(pa) : undefined;
+  if (f === undefined) return "it was not made by checkPacket";
+  if (f.ruleHash !== use.ruleHash) return "it was made under another rule than the decision's — check the packet under this rule";
+  if (use.holderKey !== undefined && f.shown.has(keyMark(use.holderKey))) return "the copy's holder key is one the packet showed — bind a fresh key made for this door (d62(d)3)";
+  return null;
+}
+
+/** What a kash-artifact presentation carried beside its record: the mandate its signing key holds, and the record's witness, unread (TM-29f (4), TM-29g (N1)). */
+interface Beside {
+  readonly mandate: DsseEnvelope;
+  readonly witness?: unknown;
+}
+
+/**
+ * Two spellings of one self-certifying key are one publisher (RW-19 B; A7-02's rule); otherwise the exact identifier — a `did:web` is its domain.
+ * The one test of "the same party" for the derivation (publisher equals issuer) and for `readDecision`'s issuer binding (TM-29f (3)).
+ */
+export function samePublisher(publisher: string, issuer: string): boolean {
+  const cp = canonicalSignerOf(publisher);
+  const ci = canonicalSignerOf(issuer);
+  if (cp !== null || ci !== null) return cp !== null && cp === ci;
+  return publisher === issuer;
+}
+
+/**
+ * TM-29 (ADR-0042): derive what the packet says the decision is about — from verified evidence
+ * alone, at the rule's `about` path, so a desk never types it. Each verified receipt of the
+ * rule's criterion must name a record **its own signer publishes** (publisher equals issuer):
+ * a host's booking receipt can name the host's listing, never another's. One distinct record
+ * resolves; none is missing; more than one, or an id the evidence cannot carry, is a conflict —
+ * nothing here picks one, and the route answers `not-yet`, never a yes (Option R2).
+ */
+/** The time a record's signer states — `claimedAt`, a work record's `timestamp`, or an SD-JWT's `iat` — held against a mandate's dates. */
+function claimedSecOf(claims: unknown): number | null {
+  if (!isPlainObject(claims)) return null;
+  for (const k of ["claimedAt", "timestamp"]) {
+    const v = claims[k];
+    if (typeof v === "string") {
+      const ms = Date.parse(v);
+      if (Number.isFinite(ms)) return Math.floor(ms / 1000);
+    }
+  }
+  return typeof claims.iat === "number" && Number.isFinite(claims.iat) ? claims.iat : null;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** TM-29g (N2): the bounds of `kash.mandate`'s scope this check reads — every one the format has today (a test holds them equal). */
+const SCOPE_FIELDS_READ: readonly string[] = ["kinds", "outcomes", "dsts", "profiles", "references"];
+
+/** A record's outcome in d91's words: a `kash.attestation`'s `outcome`, or a work record's `shape` (`accepted`). Null when it states none of the four. */
+function outcomeOf(claims: Readonly<Record<string, unknown>>): AttestationOutcome | null {
+  for (const k of ["outcome", "shape"]) {
+    const v = claims[k];
+    if (typeof v === "string" && (ATTESTATION_OUTCOMES as readonly string[]).includes(v)) return v as AttestationOutcome;
+  }
+  return null;
+}
+
+/**
+ * TM-29g (N1): the time a record is held to against a mandate's dates — a final public witness's where the record
+ * carries one that checks (d91(a): time comes from a witness, never the signer), else the time the record states. A
+ * carried witness that does not check, or is of another record, is a problem: nothing beside a record is ignored.
+ * One that checks and gives no final time (pending, or a token this desk cannot finish) leaves the stated time.
+ */
+async function recordTimeOf(view: ReceiptView, carried: unknown, reading: WitnessReading): Promise<{ readonly at: number; readonly by: string } | { readonly problem: string }> {
+  const stated = claimedSecOf(view.claims);
+  const unwitnessed = { problem: "this desk requires a witness's time for a record signed under a mandate, and none was carried beside it" };
+  const statedTime = reading.required === true ? unwitnessed : stated === null ? { problem: "the record states no time to hold against the mandate's dates" } : { at: stated, by: "the record's stated time" };
+  if (carried === undefined) return statedTime;
+  if (!isPlainObject(carried) || typeof carried.salt !== "string" || !HEX64.test(carried.salt)) return { problem: "the witness beside it is not {inclusion, salt}" };
+  const r = await verifyLogInclusion(carried.inclusion, reading);
+  if (!r.ok || r.entry === null) return { problem: `the witness beside it does not check (${r.reason ?? "unread"})` };
+  if (r.entry.kind !== "attestation" || !HEX64.test(view.contentId) || r.entry.salted !== (await saltedRecordHash(carried.salt, view.contentId))) {
+    return { problem: "the witness beside it is of another record" };
+  }
+  if (r.time !== null && r.time.state === "attested" && r.time.attestedAtUnix !== null) return { at: r.time.attestedAtUnix, by: "its witness's time" };
+  return reading.required === true ? { problem: "this desk requires a witness's time for a record signed under a mandate, and the witness beside it has none yet" } : statedTime;
+}
+
+/**
+ * TM-29f (4): whether a mandate presented beside a record makes its signer speak for `publisher` (d91(a)): a
+ * `kash.mandate` that checks, whose principal is the publisher and signed it, to the very key that signed the
+ * record, covering receipts (and the record's tag and profile, where its scope names them). A citation the record
+ * itself carries (`mandate`, as `kash.attestation` writes it) must be this mandate exactly. Null when it does; else why not.
+ *
+ * TM-29g (N1): **in force at the desk's own time** (`nowSec`), and the record's time inside its dates too — a
+ * witness's where the record carries one, else the time it states (never, at a desk that requires a witness: TM-29h). A mandate counts only while its principal's own
+ * current status list, carried by the desk, shows its bit clear: no list of the principal's at its address, a list
+ * past its cache time, or a bit set, and it does not count — the route then answers *not yet*, never a yes.
+ */
+async function mandateProblem(beside: Beside, publisher: string, signer: string, view: ReceiptView, statusLists: readonly StatusListReport[], nowSec: number, reading: WitnessReading): Promise<string | null> {
+  const envelope = beside.mandate;
+  if (envelope.payloadType !== MANDATE_DST) return `the mandate beside it is not a ${MANDATE_DST} envelope`;
+  let json: unknown;
+  try {
+    json = JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.payload)));
+  } catch {
+    return "the mandate beside it does not read";
+  }
+  const m = checkMandate(json);
+  if (!m.ok || m.body === null) return `the mandate beside it does not check (${m.faults.map((f) => f.code).join(", ")})`;
+  const mb: MandateBody = m.body;
+  if (!samePublisher(publisher, mb.principal)) return `the mandate beside it is not ${publisher}'s`;
+  const v = await verifyEnvelope(envelope, resolveVerificationKey);
+  if (!v.verifiedKeyids.some((k) => samePublisher(mb.principal, k.split("#")[0]!))) return "the mandate's principal did not sign it";
+  if (!samePublisher(mb.delegate.key, signer)) return "the mandate is to another key than the one that signed the record";
+  // TM-29g (N2): every bound the scope names holds, as attest's own scope check reads a kash.attestation. A bound this
+  // check does not know (a field a later format adds) covers nothing here: the mandate does not count.
+  const s = mb.scope;
+  const unread = Object.keys(s).filter((k) => !SCOPE_FIELDS_READ.includes(k));
+  if (unread.length > 0) return `the mandate's scope names ${unread.join(", ")}, which this check does not read — so it covers nothing here`;
+  const c = isPlainObject(view.claims) ? view.claims : {};
+  // TM-29h (finding 2), ruled at the founder's delegation on 2026-12-12: the kinds are read against the record's own kind,
+  // as attest's scope check reads a kash.attestation's — the kind it states, or a receipt where it states none.
+  // The fresh read of TM-29h: only a kash.attestation's own kind is read, which attest holds to its outcome
+  // (OUTCOME_FOR_KIND). Any other record is a receipt, and one that states another kind — which nothing holds it to —
+  // is covered by no mandate.
+  if (s.kinds !== undefined) {
+    const stated = c.kind;
+    if (view.type !== ATTESTATION_DST && stated !== undefined && stated !== "receipt") return "the record states a kind this check cannot hold it to — no mandate covers it";
+    const kind = view.type === ATTESTATION_DST && typeof stated === "string" ? stated : "receipt";
+    if (!(s.kinds as readonly string[]).includes(kind)) return `the mandate's scope does not cover ${kind === "receipt" ? "receipts" : kind}`;
+  }
+  if (s.outcomes !== undefined) {
+    const o = outcomeOf(c);
+    if (o === null || !s.outcomes.includes(o)) return o === null ? "the record states no outcome its mandate's scope could cover" : `the mandate's scope does not cover ${o}`;
+  }
+  if (s.dsts !== undefined && (view.type === null || !s.dsts.includes(view.type))) return "the mandate's scope does not cover this record's tag";
+  if (s.profiles !== undefined) {
+    const profile = typeof c.profile === "string" ? c.profile : isPlainObject(c.meta) && typeof c.meta.profile === "string" ? c.meta.profile : null;
+    if (profile === null || !s.profiles.includes(profile)) return "the mandate's scope does not cover this record's profile";
+  }
+  if (s.references !== undefined) {
+    const ref = isPlainObject(c.reference) ? c.reference : null;
+    if (ref === null || !s.references.some((r) => r.kind === ref.kind && r.sha256 === ref.sha256)) return "the mandate's scope does not cover this record's reference";
+  }
+  const from = Date.parse(mb.dates.from) / 1000;
+  const until = Date.parse(mb.dates.until) / 1000;
+  if (!(nowSec >= from && nowSec < until)) return "the mandate is not in force at this desk's time";
+  const t = await recordTimeOf(view, beside.witness, reading);
+  if ("problem" in t) return t.problem;
+  if (!(t.at >= from && t.at < until)) return `${t.by} is outside the mandate's dates`;
+  const principals = statusLists.filter((l) => l.issuer !== null && samePublisher(mb.principal, l.issuer.split("#")[0]!));
+  const st = checkStatus(mb.credentialStatus, principals, { nowSec });
+  if (st.state === "unknown" || st.state === "no-status-entry") return "no current status list of its principal's for the mandate was carried — whether it was revoked cannot be read, so it does not count";
+  if (st.state !== "not-revoked") return `the mandate is ${st.state} on its principal's status list`;
+  if (st.stale) return "its principal's status list for the mandate is past its cache time — a newer one may say it was revoked";
+  const cited = isPlainObject(view.claims) ? view.claims.mandate : undefined;
+  if (cited !== undefined && (!isPlainObject(cited) || cited.id !== mb.id || cited.hash !== (await payloadSha256(envelope)))) return "the record cites another mandate than the one beside it";
+  return null;
+}
+
+async function deriveAbout(
+  body: ReadRule["body"],
+  ruleHash: string,
+  by: Readonly<Record<string, CheckedCriterion>>,
+  problems: { queryId: string; why: string }[],
+  mandates: ReadonlyMap<string, Beside>,
+  ctx: ReadContext,
+  reading: WitnessReading,
+): Promise<PacketAbout> {
+  const a = body.about;
+  if (a === undefined) return { state: "none" };
+  // TM-29h (the fresh read): a listing scoped to other rules does not count at this door.
+  const listingFor = { reference: { id: body.id, hash: ruleHash } };
+  const slot = by[a.criterion];
+  const found = new Map<string, DecisionAbout>();
+  let fault = false;
+  // Receipts only (own words land there too): an issuer's predicate carries no record id, and
+  // validateRule refuses a predicate on the about criterion (ABOUT_INVALID).
+  for (const m of slot?.receipts ?? []) {
+    const sel = selectClaim(m.view.claims, a.path);
+    if (sel === null) continue; // carries nothing at the path — on a valid 1.5.0 rule this cannot match, so it contributes nothing
+    const v = sel.value;
+    if (typeof v !== "string" || !ABOUT_ID_PATTERN.test(v) || kindOf(v) !== a.kind) {
+      problems.push({ queryId: m.queryId, why: `names no ${a.kind} at the rule's about path — not a public ${a.kind} id` });
+      fault = true;
+      continue;
+    }
+    const issuer = m.view.issuer === null ? null : m.view.issuer.split("#")[0]!;
+    if (issuer === null || issuer === "") {
+      problems.push({ queryId: m.queryId, why: `names a ${a.kind}, and no signer answers for it` });
+      fault = true;
+      continue;
+    }
+    // TM-29g (8), the founder's ruling of 2026-12-12: an own word is signed and presented by one key, which anyone can
+    // mint, so "its signer publishes the record" proves nothing by itself. It names a record only when the desk
+    // recognises that signer: listed for own words on a pinned trust list it carries — the host's book key under
+    // Choice 1. A person's key made for one door is never listed, so a person's own word names nothing.
+    if (m.queryId.endsWith(OWN_WORD_SUFFIX)) {
+      const hit = findListing(issuer, OWN_WORD_VCT, ctx.trustLists ?? [], ctx.nowSec, listingFor);
+      if (hit === null || !hit.pinned) {
+        problems.push({ queryId: m.queryId, why: `names a ${a.kind} on its own word, and its signer is not listed for its own word on a trust list this desk pinned — an own word names a record only for an organisation the desk recognises` });
+        fault = true;
+        continue;
+      }
+    }
+    // TM-29h (finding 4), ruled at the founder's delegation on 2026-12-12, as (8) was for own words: any key can be minted
+    // for a packet, and a minted host's receipt naming its own listing proves nothing. A record names a record only when
+    // the desk recognises its publisher — listed for this record's type on a trust list it pinned. The key that speaks for
+    // the publisher is looked up: the signer when it is the publisher, else the publisher itself (its mandate is then read
+    // below). A query's trusted issuers cannot say this: they check the signing key, which under a mandate is the seat's.
+    const publisher = didOf(v);
+    const speaker = samePublisher(publisher, issuer) ? (m.view.issuer as string) : publisher;
+    const recognised = m.view.type === null ? null : findListing(speaker, m.view.type, ctx.trustLists ?? [], ctx.nowSec, listingFor);
+    if (recognised === null || !recognised.pinned) {
+      problems.push({ queryId: m.queryId, why: `names a ${a.kind} of ${publisher}, which no trust list this desk pinned lists for ${m.view.type ?? "this record's type"} — a record names a ${a.kind} only for a publisher the desk recognises` });
+      fault = true;
+      continue;
+    }
+    if (!samePublisher(publisher, issuer)) {
+      // TM-29f (4): a key the publisher mandated speaks for it — the host's book or seat key (d91(a)).
+      const beside = mandates.get(m.view.contentId);
+      const why = beside === undefined ? "and no mandate from it was presented beside the record" : await mandateProblem(beside, didOf(v), issuer, m.view, ctx.statusLists ?? [], ctx.nowSec, reading);
+      if (why !== null) {
+        problems.push({ queryId: m.queryId, why: `names a ${a.kind} of ${didOf(v)}, which its own signer does not publish — a record speaks only for its publisher, ${why}` });
+        fault = true;
+        continue;
+      }
+    }
+    found.set(v, { id: v });
+  }
+  if (fault) return { state: "conflict", why: "the packet names a record its evidence cannot carry — nothing was derived, and nothing automatic grants" };
+  if (found.size === 0) return { state: "missing", why: `no verified evidence for ${a.criterion} names the ${a.kind} this decision would be about` };
+  if (found.size > 1) return { state: "conflict", why: `the packet names ${found.size} ${a.kind}s — a decision is about one record, so send one per packet` };
+  return { state: "resolved", about: [...found.values()][0]! };
 }
 
 async function artifactBindingProblem(

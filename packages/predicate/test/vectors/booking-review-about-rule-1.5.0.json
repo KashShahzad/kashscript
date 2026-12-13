@@ -1,0 +1,185 @@
+{
+  "id": "did:kash:21UhTqUdjZYWvw3jPz5emqdYskRqdQBLofo3MupZN3Jt/rule/booking-review-listing",
+  "version": 1,
+  "author": "did:kash:21UhTqUdjZYWvw3jPz5emqdYskRqdQBLofo3MupZN3Jt",
+  "title": "Write a review of a delivered booking",
+  "purpose": "A review is written only by someone a host delivered a booking to, and it belongs to one listing. The host's signed receipt, accepted by the guest, shows the booking was delivered, to whom, and of which listing.",
+  "visibility": "public",
+  "parameters": {
+    "writeWindow": {
+      "type": "days and time duration",
+      "value": "P30D",
+      "bounds": {
+        "min": "P7D",
+        "max": "P60D"
+      }
+    }
+  },
+  "dates": {
+    "published": "2026-10-01T00:00:00Z",
+    "renewBy": "2027-09-30T00:00:00Z",
+    "endsAt": "2028-09-30T00:00:00Z"
+  },
+  "decider": {
+    "role": "Reviews desk"
+  },
+  "outcome": {
+    "grants": "The right to write one review of this booking.",
+    "binds": false,
+    "sensitive": false,
+    "automaticYes": true
+  },
+  "reasons": [
+    {
+      "code": "delivered-and-accepted",
+      "outcome": "yes",
+      "text": "A delivered booking you accepted, within the writing window: you may write one review."
+    },
+    {
+      "code": "no-receipt",
+      "outcome": "not-yet",
+      "text": "No delivered booking you accepted was shown, or its writing window has passed."
+    },
+    {
+      "code": "not-met",
+      "outcome": "no",
+      "text": "The reviews desk explains, with the receipt it read, why this booking does not open a review."
+    }
+  ],
+  "contest": {
+    "windowDays": 30,
+    "answerDays": 14,
+    "how": "Reply to the decision receipt, or write to the reviews desk's address on the door's page. A person who did not make the first decision answers."
+  },
+  "anotherWay": "Ask the reviews desk to read the booking with you; the host's own confirmation, on paper, is read by a person.",
+  "address": {
+    "sector": {
+      "classification": "ISIC",
+      "revision": "5",
+      "code": "55"
+    },
+    "anchorFamily": "movement",
+    "authority": {
+      "kind": "institution",
+      "name": "The reviews desk (practice)"
+    },
+    "journey": "leisure",
+    "givens": {
+      "area": {
+        "text": "Wherever the host delivered the booking.",
+        "anywhere": true
+      },
+      "spaces": {
+        "text": "The host's premises, or online for a booking delivered there.",
+        "kinds": [
+          "premises",
+          "online"
+        ]
+      },
+      "capitals": {
+        "text": "A reviews desk to read what the rule cannot.",
+        "needs": [
+          {
+            "kind": "people",
+            "what": "A reviews desk"
+          }
+        ]
+      },
+      "culture": {
+        "text": "The door's review guidelines: about the booking, never the people in it.",
+        "codes": [
+          {
+            "title": "Review guidelines (practice)"
+          }
+        ]
+      },
+      "economy": {
+        "text": "Free to write; the review is the guest's own.",
+        "level": "tertiary"
+      },
+      "time": {
+        "text": "Thirty days from the end of the booking's window; the rule is reviewed yearly.",
+        "lasts": "P30D",
+        "renews": "P1Y"
+      },
+      "relations": {
+        "text": "Reads Oreoasis's delivered-booking receipts, accepted by the guest."
+      }
+    }
+  },
+  "criteria": [
+    {
+      "id": "delivered",
+      "subject": "person",
+      "label": "A delivered booking you accepted",
+      "purpose": "Only someone the booking was delivered to may review it; the host's receipt, countersigned by the one who received it, shows that.",
+      "answer": {
+        "by": "receipts",
+        "query": [
+          {
+            "id": "delivered",
+            "format": "kash-artifact",
+            "meta": {
+              "dst_values": [
+                "application/vnd.oreoasis.work-record+json"
+              ],
+              "attestation": "countersigned",
+              "holder": "countersigner"
+            },
+            "claims": [
+              {
+                "id": "profile",
+                "path": [
+                  "meta",
+                  "profile"
+                ],
+                "values": [
+                  "booking.delivered/1"
+                ]
+              },
+              {
+                "id": "shape",
+                "path": [
+                  "shape"
+                ],
+                "values": [
+                  "accepted"
+                ]
+              },
+              {
+                "id": "windowEnd",
+                "path": [
+                  "meta",
+                  "window",
+                  "end"
+                ]
+              },
+              {
+                "id": "listing",
+                "path": [
+                  "meta",
+                  "listing"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "condition": {
+        "feel": "count(receipts[windowEnd >= asOf - writeWindow]) >= 1",
+        "types": {
+          "windowEnd": "date and time"
+        }
+      }
+    }
+  ],
+  "practice": true,
+  "about": {
+    "kind": "listing",
+    "criterion": "delivered",
+    "path": [
+      "meta",
+      "listing"
+    ]
+  }
+}

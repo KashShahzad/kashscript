@@ -28,4 +28,4 @@ export * from "./profiles";
 export * from "./log";
 
 /** Bumped whenever a wire-level verification behaviour changes. KS-Q4: a presentation needs its audience and nonce; the trust list's standing, class and scope are read; status verdicts carry a cache time; the trust log. RW-14: the attestation and mandate tags, and `./attestation`. OS-3h: an OpenTimestamps proof past the limits is not read. OS-11 (2/2): a trust list may name the module manifest's and the seat's DSTs; the `tagged-hash` family; format ids in `FORMAT_REGISTRY`, which `isRegisteredDst` never reads. BK-0: the book's entry tag and format ids (specs/book.md); a head that states no time prints as such. */
-export const ATTEST_VERSION = "0.3.0-alpha.10" as const;
+export const ATTEST_VERSION = "0.3.0-alpha.11" as const;

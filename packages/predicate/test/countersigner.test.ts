@@ -123,7 +123,7 @@ describe("the countersigner as holder — a guest-held booking at a door", () =>
     expect(holder).toBe(guest.did);
     const body = decisionFromRoute(routed, rule, { decidedAt: AS_OF });
     const held = await issueDecision({ body, rule, issuer: desk, holderPublicKey: resolveVerificationKey(holder!)!, iatUnix: T0, expUnix: T0 + 365 * DAY });
-    const read = (await readDecision(held, { nowSec: T0 }))!;
+    const read = (await readDecision(held, { nowSec: T0, rule }))!;
     expect(read.ok).toBe(true);
     expect(read.holder?.split("#")[0]).toBe(guest.did);
     expect(read.holder?.split("#")[0]).not.toBe(host.did);

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kashscript.com/lexicons/kash.decision@1.2.0",
-  "title": "A decision receipt, citing the mandate its signature was made under",
-  "description": "kash.decision@1.1.0, whose person's decidedBy may cite the mandate the seat signed under (d91(a)), by id and by the SHA-256 of its signed bytes. A 1.1.0 body is a 1.2.0 body. The person's own record: signed to them, never published.",
+  "$id": "https://kashscript.com/lexicons/kash.decision@1.3.0",
+  "title": "A decision receipt, naming the public record it is about",
+  "description": "kash.decision@1.2.0 plus an optional about: the one public record the packet's verified evidence named (kash.rule@1.5.0's about), derived by the engine and never typed by the desk, visible in the copy's head. A 1.2.0 body is a 1.3.0 body. The person's own record: signed to them, never published.",
   "type": "object",
   "properties": {
     "rule": {
@@ -203,6 +203,23 @@
     },
     "practice": {
       "type": "boolean"
+    },
+    "about": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?:did:kash:[1-9A-HJ-NP-Za-km-z]{32,48}|did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}|did:web:[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?:%3A[0-9]{1,5})?(?::[A-Za-z0-9._-]{1,64}){0,8})\\/(?:listing)\\/[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
     }
   },
   "additionalProperties": false,

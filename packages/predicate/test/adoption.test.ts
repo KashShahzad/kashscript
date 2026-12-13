@@ -179,7 +179,8 @@ describe("the decision under an adoption is the anchor's (d85(d))", () => {
     const by = (issuer: Party) => issueDecision({ body: d, rule: w.rule, adoption, issuer, holderPublicKey: person.publicKey, iatUnix: T0, expUnix: T0 + 365 * DAY });
     await expect(by(w.door)).rejects.toThrow("the anchor that adopted the rule");
     const held = await by(anchor);
-    const read = await readDecision(held, { nowSec: T0 });
+    const read = await readDecision(held, { nowSec: T0, rule: w.rule, adoption });
+    expect(read?.ok).toBe(true);
     expect(read?.issuer).toBe(anchor.did);
     expect(read?.decision.adoption).toEqual({ id: adoption.body.id, hash: adoption.hash });
   });

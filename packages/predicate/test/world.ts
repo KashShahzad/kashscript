@@ -21,6 +21,7 @@ import {
   verifyStatusList,
   verifyTrustList,
   makeKeyResolver,
+  type PublicKeyEntry,
   type StatusListReport,
   type TrustListReport,
 } from "@kashscript/attest/holder";
@@ -203,7 +204,12 @@ export async function criterionPredicate(issuer: Party, copyKey: Party, rule: Re
   });
 }
 
-export async function trustList(publisher: Party, listId: string, issuers: readonly { readonly did: string; readonly label: string; readonly dsts: readonly string[] }[]): Promise<TrustListReport> {
+export async function trustList(
+  publisher: Party,
+  listId: string,
+  issuers: readonly { readonly did: string; readonly label: string; readonly dsts: readonly string[]; readonly keys?: readonly PublicKeyEntry[]; readonly references?: readonly { readonly id: string; readonly hash?: string }[] }[],
+  opts: { readonly pinned?: boolean } = {},
+): Promise<TrustListReport> {
   const env = await signTrustList(
     {
       format: TRUST_LIST_FORMAT,
@@ -213,11 +219,13 @@ export async function trustList(publisher: Party, listId: string, issuers: reado
       issuedAtUnix: T0 - 10 * DAY,
       validFromUnix: T0 - 10 * DAY,
       validUntilUnix: T0 + 400 * DAY,
-      issuers: issuers.map((i) => ({ issuerId: i.did, label: i.label, keys: [], dsts: [...i.dsts], validFromUnix: T0 - 10 * DAY, validUntilUnix: T0 + 400 * DAY })),
+      // TM-29h (finding 4): `keys` lists a key that is not self-certifying (a did:web host's) by its keyid.
+      issuers: issuers.map((i) => ({ issuerId: i.did, label: i.label, keys: [...(i.keys ?? [])], dsts: [...i.dsts], ...(i.references !== undefined ? { references: [...i.references] } : {}), validFromUnix: T0 - 10 * DAY, validUntilUnix: T0 + 400 * DAY })),
     },
     publisher,
   );
-  return verifyTrustList(env, { pinnedPublishers: [publisher.did], nowSec: T0 });
+  // TM-29g (8): `pinned: false` reads the list without pinning its publisher, as a desk that carries it unchosen would.
+  return verifyTrustList(env, { pinnedPublishers: opts.pinned === false ? [] : [publisher.did], nowSec: T0 });
 }
 
 export async function statusList(issuer: Party, revoked: readonly number[]): Promise<StatusListReport> {
@@ -225,6 +233,17 @@ export async function statusList(issuer: Party, revoked: readonly number[]): Pro
   for (const i of revoked) setStatusBit(bits, i, true);
   const env = await signStatusList(
     { format: STATUS_LIST_FORMAT, type: "BitstringStatusList", id: STATUS_URL, issuer: issuer.did, statusPurpose: "revocation", encodedList: await encodeStatusList(bits), issuedAtUnix: T0 - DAY, validUntilUnix: null },
+    issuer,
+  );
+  return verifyStatusList(env, { resolveKey: makeKeyResolver(new Map(), new Map()), nowSec: T0 });
+}
+
+/** A revocation list at `url`, signed by `issuer`, as a desk carries it — a principal's list for its mandates (TM-29g (N1)). Issued an hour before T0 by default, so current at T0. */
+export async function statusListAt(issuer: Party, url: string, opts: { readonly revoked?: readonly number[]; readonly issuedAt?: number } = {}): Promise<StatusListReport> {
+  const bits = createStatusBitstring();
+  for (const i of opts.revoked ?? []) setStatusBit(bits, i, true);
+  const env = await signStatusList(
+    { format: STATUS_LIST_FORMAT, type: "BitstringStatusList", id: url, issuer: issuer.did, statusPurpose: "revocation", encodedList: await encodeStatusList(bits), issuedAtUnix: opts.issuedAt ?? T0 - 3600, validUntilUnix: null },
     issuer,
   );
   return verifyStatusList(env, { resolveKey: makeKeyResolver(new Map(), new Map()), nowSec: T0 });

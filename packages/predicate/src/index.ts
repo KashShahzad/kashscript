@@ -39,4 +39,4 @@ export * from "./packet";
 export * from "./route";
 export * from "./decision";
 
-export const PREDICATE_VERSION = "0.2.0-alpha.0" as const;
+export const PREDICATE_VERSION = "0.3.0-alpha.12" as const;

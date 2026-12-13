@@ -69,7 +69,7 @@ async function main(): Promise<void> {
 
   const iat = Date.parse(PRACTICE_AS_OF) / 1000;
   const copy = await issueDecision({ body, rule, issuer: { ...lender, did: lender.did }, holderPublicKey: personAtDesk.publicKey, iatUnix: iat, expUnix: iat + 365 * DAY });
-  const read = await readDecision(copy, { nowSec: iat + 60 });
+  const read = await readDecision(copy, { nowSec: iat + 60, rule });
   if (read === null || !read.ok) throw new Error("the copy does not read");
 
   mkdirSync(OUT, { recursive: true });

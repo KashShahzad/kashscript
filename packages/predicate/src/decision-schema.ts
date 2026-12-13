@@ -14,11 +14,18 @@
  *
  * 1.2.0 (RW-14) lets `decidedBy` cite the mandate its signature was made under
  * (d91(a)). A 1.1.0 decision is a 1.2.0 decision without one.
+ *
+ * 1.3.0 (TM-29; ADR-0042) lets a decision name the public record it is about
+ * (`about`), when its rule (`kash.rule@1.5.0`) declares one. The id is derived
+ * from the packet's verified evidence — never typed by the desk — and sits in
+ * the copy's visible head, so no presentation can strip it. A 1.2.0 decision
+ * is a 1.3.0 decision without one.
  */
 
 import type { LexiconDef } from "@kashscript/lexicons/registry";
 import { S, type ObjectSchema } from "@kashscript/lexicons/schema";
-import { DECISION_OUTCOMES, type DecisionOutcome } from "@kashscript/lexicons/extensions/door";
+import { ABOUT_RECORD_KINDS, DECISION_OUTCOMES, type DecisionOutcome } from "@kashscript/lexicons/extensions/door";
+import { PUBLISHER_DID_SOURCE, SLUG_SOURCE } from "@kashscript/lexicons/extensions/refs";
 
 export const KASH_DECISION_NSID = "kash.decision" as const;
 /** The 1.1.0 id, frozen. The newest is {@link KASH_DECISION_1_2_ID}. */
@@ -41,6 +48,8 @@ export interface DecisionBody {
   readonly rule: { readonly id: string; readonly version: number; readonly hash: string };
   /** The anchor's adoption the door decided under. Absent at the rule author's own door. */
   readonly adoption?: { readonly id: string; readonly hash: string };
+  /** The public record this decision is about (1.3.0, TM-29) — derived from the packet, only under a rule that declares `about`. */
+  readonly about?: DecisionAbout;
   readonly outcome: DecisionOutcome;
   /** Codes from the rule's reasons. At least one — node rule 11. */
   readonly reasons: readonly string[];
@@ -144,4 +153,73 @@ export const KASH_DECISION_1_2_LEXICON: LexiconDef = {
   title: "A decision receipt, citing the mandate its signature was made under",
   description:
     "kash.decision@1.1.0, whose person's decidedBy may cite the mandate the seat signed under (d91(a)), by id and by the SHA-256 of its signed bytes. A 1.1.0 body is a 1.2.0 body. The person's own record: signed to them, never published.",
+};
+
+/* ── kash.decision@1.3.0 — what the decision is about (TM-29) ─────────── */
+
+/**
+ * TM-29 (ADR-0042): a decision at a door whose rule declares `about`
+ * (`kash.rule@1.5.0`) names the one public record its packet's verified
+ * evidence named — a reviews desk's yes says *which listing* the review right
+ * is for, so the host it concerns can read the decision without reading the
+ * person's evidence. The id is **derived, never typed**: `checkPacket` reads it
+ * at the rule's path from every verified receipt of the rule's criterion,
+ * refuses an id its signer does not publish (publisher equals issuer), and
+ * resolves exactly one or none. It sits in the copy's **visible head**, beside
+ * the rule and the outcome, so no presentation can strip it (RW-15's shape).
+ * A 1.2.0 body is a 1.3.0 body; 1.1.0 and 1.2.0 stay frozen and refuse it.
+ */
+export const KASH_DECISION_1_3_ID = "kash.decision@1.3.0" as const;
+
+/** The public record a decision is about (TM-29): derived from the packet's verified evidence, never typed by the desk. */
+export interface DecisionAbout {
+  /** `<publisher DID>/<kind>/<slug>` — a kind in `ABOUT_RECORD_KINDS` (only a listing today). Never a person, an account or a booking. */
+  readonly id: string;
+  /** SHA-256 hex of the record's signed bytes, when a rule version that derives one exists. `kash.rule@1.5.0` derives none (ADR-0042 §8, adopted decision 2). */
+  readonly hash?: string;
+}
+
+/**
+ * A record id a decision may be about: a publisher under a standard method — `did:web`, `did:key`,
+ * or the `did:kash` house spelling, `kash.listing@1.1.0`'s grammar (ADR-0035; d97(h)) — then one
+ * allowed kind, then a slug. Never a bare DID, never a fragment or query.
+ */
+export const ABOUT_ID_PATTERN = new RegExp(`^${PUBLISHER_DID_SOURCE}\\/(?:${ABOUT_RECORD_KINDS.join("|")})\\/${SLUG_SOURCE}$`);
+
+export const DECISION_ABOUT_SCHEMA: ObjectSchema = S.object(
+  { id: S.string({ pattern: ABOUT_ID_PATTERN }), hash: S.optional(HEX64) },
+  ["id"],
+);
+
+export const KASH_DECISION_1_3_BODY_SCHEMA: ObjectSchema = S.object(
+  { ...KASH_DECISION_1_2_BODY_SCHEMA.properties, about: S.optional(DECISION_ABOUT_SCHEMA) },
+  KASH_DECISION_1_2_BODY_SCHEMA.required,
+);
+
+/**
+ * TM-29f (3): the copy's visible head, closed — `rule`, `adoption`, `about`, `outcome`, `automatic`, `practice`
+ * and nothing else, each in the 1.3.0 body's own shape. `readDecision` reads a copy whose head is outside it as
+ * not ok: a head key a reader does not know is never carried through as if it were understood (§4.3's soft edge).
+ */
+export const KASH_DECISION_HEAD_SCHEMA: ObjectSchema = S.object(
+  {
+    rule: KASH_DECISION_1_3_BODY_SCHEMA.properties.rule!,
+    adoption: KASH_DECISION_1_3_BODY_SCHEMA.properties.adoption!,
+    about: KASH_DECISION_1_3_BODY_SCHEMA.properties.about!,
+    outcome: KASH_DECISION_1_3_BODY_SCHEMA.properties.outcome!,
+    automatic: KASH_DECISION_1_3_BODY_SCHEMA.properties.automatic!,
+    practice: KASH_DECISION_1_3_BODY_SCHEMA.properties.practice!,
+  },
+  ["rule", "outcome", "automatic"],
+);
+
+/** For JSON Schema export and tooling only — a decision is never registered for publishing. */
+export const KASH_DECISION_1_3_LEXICON: LexiconDef = {
+  id: KASH_DECISION_1_3_ID,
+  nsid: KASH_DECISION_NSID,
+  semver: { major: 1, minor: 3, patch: 0 },
+  bodySchema: KASH_DECISION_1_3_BODY_SCHEMA,
+  title: "A decision receipt, naming the public record it is about",
+  description:
+    "kash.decision@1.2.0 plus an optional about: the one public record the packet's verified evidence named (kash.rule@1.5.0's about), derived by the engine and never typed by the desk, visible in the copy's head. A 1.2.0 body is a 1.3.0 body. The person's own record: signed to them, never published.",
 };

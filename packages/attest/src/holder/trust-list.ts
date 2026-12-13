@@ -19,9 +19,9 @@
  */
 
 import { AttestError } from "../errors";
-import { base64ToBytes } from "../ed25519";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { isRegisteredDst } from "../dst";
+import { decodeEnvelopePayload } from "../envelope-payload";
 import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { canonicalSignerOf } from "../signing";
 import { selfCertifyingTypedKey, stripFragment, typedKeyOf, type ListedKey, type PublicKeyEntry } from "./keys";
@@ -132,15 +132,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 
-/** JSON inside a DSSE envelope, or null. Never throws. */
-export function decodeEnvelopePayload(envelope: unknown): unknown {
-  if (!isPlainObject(envelope) || typeof envelope.payload !== "string") return null;
-  try {
-    return JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.payload)));
-  } catch {
-    return null;
-  }
-}
+export { decodeEnvelopePayload };
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const shortText = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;

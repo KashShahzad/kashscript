@@ -1,5 +1,5 @@
 /**
- * The rule — `kash.rule@1.4.0`, reading 1.3.0 to 1.0.0 (`@kashscript/lexicons/extensions/door`) — its
+ * The rule — `kash.rule@1.5.0`, reading 1.4.0 to 1.0.0 (`@kashscript/lexicons/extensions/door`) — its
  * validation, its hash, its signed form and the OpenID4VP request a door sends.
  *
  * **Validation refuses a rule that breaks the floor** (ECOSYSTEM d84 (f) P4's
@@ -27,6 +27,14 @@
  * two is refused by the shape. Nothing checks that a new rule names §14.1's:
  * that is a convention. Nothing here reads the givens beyond validating them,
  * so the evaluator never decides on them.
+ *
+ * **Since TM-29 (`kash.rule@1.5.0`, ADR-0042):** a rule may declare what its
+ * decisions are about. Validation refuses one whose `about` could not be
+ * derived from the packet (`ABOUT_INVALID`): the criterion must exist and take
+ * no predicate (an issuer's yes carries no record id); a receipts criterion's
+ * every query reads the about path as a claim, in every `claim_sets` option;
+ * an own-word path names one of the criterion's declared string fields, and
+ * only on a criterion about an organisation or a place (TM-29f (8)).
  */
 
 import { canonicalize, canonicalizeBytes } from "@kashscript/identity-core";
@@ -35,7 +43,7 @@ import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from
 import { base64ToBytes } from "@kashscript/attest/ed25519";
 import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey } from "@kashscript/attest/signing";
 import { validate } from "@kashscript/lexicons/schema";
-import { KASH_RULE_1_4_BODY_SCHEMA, type Criterion1_1 as Criterion, type RuleBody1_1 as RuleBody, type Subject } from "@kashscript/lexicons/extensions/door";
+import { KASH_RULE_1_5_BODY_SCHEMA, type Criterion1_1 as Criterion, type RuleBody1_5 as RuleBody, type Subject } from "@kashscript/lexicons/extensions/door";
 import { addressTexts, checkAddress, completeness, type Completeness } from "./address";
 import { boundsProblems } from "./bounds";
 import { checkCriterionQueries, criterionQueries, ruleToDcql, type DcqlQuery } from "./dcql";
@@ -46,8 +54,8 @@ import { DAY, DECISION_VCT, MAX_LIFE_DAYS, MAX_RENEW_DAYS, RESERVED_NAMES, RULE_
 import { adoptionInForce, readAdoption, type ReadAdoption } from "./adoption";
 import { ATTESTATION_DST, ATTESTATION_VCT } from "@kashscript/attest/attestation";
 
-/** The rule as `kash.rule@1.4.0` reads it — a 1.0.0 body is one with no address; a 1.1.0 body one whose queries name no `holder`; a body whose spaces name the eight earlier kinds, or none, is a 1.3.0 body too. */
-export type { RuleBody1_1 as RuleBody, Criterion1_1 as Criterion, RuleAddress, Subject } from "@kashscript/lexicons/extensions/door";
+/** The rule as `kash.rule@1.5.0` reads it — a 1.0.0 body is one with no address; a 1.1.0 body one whose queries name no `holder`; a body whose spaces name the eight earlier kinds, or none, is a 1.3.0 body too; one that says nothing of `about` is a 1.4.0 body too. */
+export type { RuleBody1_5 as RuleBody, Criterion1_1 as Criterion, RuleAbout, RuleAddress, Subject } from "@kashscript/lexicons/extensions/door";
 
 export type RefusalCode =
   | RefusalCategory
@@ -75,7 +83,8 @@ export type RefusalCode =
   | "ADDRESS"
   | "INCOMPLETE_NOT_DRAFT"
   | "SUBJECT"
-  | "BOUNDS";
+  | "BOUNDS"
+  | "ABOUT_INVALID";
 
 /** `NO_ADDRESS` and `INCOMPLETE` say what a rule lacks; they are answered by completing it, never in writing. */
 export type WarningCode = WarningCategory | "SINGLE_ISSUER" | "NO_ADDRESS" | "INCOMPLETE";
@@ -169,7 +178,7 @@ export function validateRule(body: unknown): RuleValidation {
     refusals.push({ code, path, message });
   };
 
-  const shape = validate<RuleBody>(KASH_RULE_1_4_BODY_SCHEMA, body);
+  const shape = validate<RuleBody>(KASH_RULE_1_5_BODY_SCHEMA, body);
   if (!shape.ok) {
     for (const e of shape.errors) refuse("SHAPE", `$.${e.path.join(".")}`, e.message);
     return { ok: false, refusals, warnings: [], completeness: { addressed: false, complete: false, missing: [] } };
@@ -318,6 +327,49 @@ export function validateRule(body: unknown): RuleValidation {
     if (c.answer.by === "receipts" && c.condition === undefined) refuse("CONDITION", `${at}.condition`, "a criterion answered by receipts says, in FEEL, what about them counts");
     if (c.condition !== undefined) checkCondition(rule, c, at, refuse);
   });
+
+  // TM-29 (ADR-0042): a decision's about is derived from evidence, never typed — so a rule that
+  // declares one must be derivable. The path it names is one the queries already read (a claim's
+  // path, or an own-word field), so the vocabulary has already scanned those words above.
+  if (rule.about !== undefined) {
+    const a = rule.about;
+    const i = rule.criteria.findIndex((x) => x.id === a.criterion);
+    const c = i === -1 ? undefined : rule.criteria[i];
+    if (c === undefined) {
+      refuse("ABOUT_INVALID", "$.about.criterion", `about names the criterion ${a.criterion}, which this rule does not have`);
+    } else {
+      if (c.predicate !== undefined) {
+        refuse("ABOUT_INVALID", "$.about.criterion", "the about criterion takes no predicate — an issuer's yes carries no record id, so a decision's about could not be derived from it");
+      }
+      if (c.answer.by === "receipts") {
+        c.answer.query.forEach((q, j) => {
+          const claim = (q.claims ?? []).find((cl) => cl.path.length === a.path.length && cl.path.every((el, k) => el === a.path[k]));
+          if (claim === undefined) {
+            refuse("ABOUT_INVALID", `$.criteria[${i}].answer.query[${j}].claims`, `every query answering ${a.criterion} reads the about path ${JSON.stringify(a.path)} as a claim — this one does not, so a decision on it could not say what it is about`);
+          } else {
+            for (const set of q.claim_sets ?? []) {
+              if (!set.includes(claim.id)) {
+                refuse("ABOUT_INVALID", `$.criteria[${i}].answer.query[${j}].claim_sets`, `every claim_sets option includes ${claim.id}, the claim at the about path — a copy that hides it could not say what the decision is about`);
+              }
+            }
+          }
+        });
+      } else {
+        const f = a.path.length === 3 && a.path[0] === "word" && a.path[1] === "fields" && typeof a.path[2] === "string" ? a.path[2] : null;
+        if (f === null || c.answer.fields[f] === undefined) {
+          refuse("ABOUT_INVALID", "$.about.path", `an own-word about path is ["word","fields",<field>], naming one of the criterion's declared fields`);
+        } else if (c.answer.fields[f] !== "string") {
+          refuse("ABOUT_INVALID", "$.about.path", `the about field ${f} is typed ${c.answer.fields[f]} — a record's id is a string`);
+        }
+        // TM-29f (8): an own word resolves to an id under its signer's own key, with a slug the signer typed — on a
+        // person's criterion, a free-text channel in the decision's visible head. Only an organisation's own word
+        // (the host naming its listing, ADR-0042's Choice 1) or a place's carries an about.
+        if (c.subject !== "organisation" && c.subject !== "place") {
+          refuse("ABOUT_INVALID", `$.criteria[${i}].subject`, `an own-word about is the host's word naming its own record — its criterion's subject is organisation or place, never ${c.subject ?? "a person's (none named)"}`);
+        }
+      }
+    }
+  }
 
   // A person's identity has no place in a rule.
   const free: { text: string; path: string }[] = [

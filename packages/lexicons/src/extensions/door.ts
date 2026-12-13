@@ -39,6 +39,14 @@
  *     check. Every 1.3.0 body is a 1.4.0 body; the 1.3.0 shape refuses a rule
  *     that names the twelve.
  *
+ *   kash.rule@1.5.0 (TM-29; ADR-0042)
+ *     A rule may declare what its decisions are **about**: a public,
+ *     organisation-authored record kind (only a listing today), the criterion
+ *     whose verified evidence names it, and the scalar claims path where its
+ *     id sits in that evidence. The desk never types it: a decision's `about`
+ *     is derived from the packet, or there is none. Optional, so every 1.4.0
+ *     body is a 1.5.0 body; every older shape refuses a rule that declares it.
+ *
  *   kash.adoption@1.0.0
  *     An anchor — an organisation — adopts one version of a rule with its own
  *     values for the parameters the rule bounds. Public, signed by the anchor
@@ -583,6 +591,64 @@ export const KASH_RULE_1_4_LEXICON: LexiconDef = {
     "kash.rule@1.3.0 with the spaces given in the twelve kinds of what a place is for (INDORANIA.md §14.1; d101(e)), or in the eight kinds of setting 1.1.0 to 1.3.0 named: one list or the other, never both. That new rules name the twelve is a convention this shape does not check. A 1.3.0 body is a 1.4.0 body.",
 };
 
+/* ── kash.rule@1.5.0 — what a decision is about (TM-29) ────────────── */
+
+export const KASH_RULE_1_5_ID = "kash.rule@1.5.0" as const;
+
+/**
+ * The public record kinds a decision may be about (TM-29; ADR-0042). Closed, and only a listing
+ * today: a new kind enters by a new minor version, read against d41 and d84 first — never a
+ * person, an account or a booking (a booking is two parties' private matter; what a decision
+ * may name is the public record the rule's door is for).
+ */
+export const ABOUT_RECORD_KINDS = ["listing"] as const;
+export type AboutRecordKind = (typeof ABOUT_RECORD_KINDS)[number];
+
+/**
+ * What a rule's decisions are about: evidence for `criterion` names the record's id at `path`.
+ * The desk never types the id — `@kashscript/predicate` derives it from the packet's verified
+ * evidence, publisher-equals-issuer, or derives none and no automatic yes is possible.
+ */
+export interface RuleAbout {
+  readonly kind: AboutRecordKind;
+  /** The criterion whose verified evidence names the record. */
+  readonly criterion: string;
+  /** Where in that evidence's claims the record's id sits: keys and indexes only — one record, never a wildcard. */
+  readonly path: readonly (string | number)[];
+}
+
+/** A scalar claims path: keys and non-negative indexes. Unlike DCQL's `PATH`, never `null` — `about` names one record, not many. */
+const SCALAR_PATH = S.array(S.union(S.string({ minLength: 1, maxLength: 128 }), S.number({ integer: true, min: 0 })), { minItems: 1, maxItems: 16 });
+
+export const RULE_ABOUT_SCHEMA: ObjectSchema = S.object(
+  {
+    kind: S.enum(...ABOUT_RECORD_KINDS),
+    criterion: SLUG,
+    path: SCALAR_PATH,
+  },
+  ["kind", "criterion", "path"],
+);
+
+/** The rule as 1.5.0 reads it: a 1.4.0 body (itself a 1.1.0 body in type), plus `about`. */
+export interface RuleBody1_5 extends RuleBody1_1 {
+  readonly about?: RuleAbout;
+}
+
+export const KASH_RULE_1_5_BODY_SCHEMA: ObjectSchema = S.object(
+  { ...KASH_RULE_1_4_BODY_SCHEMA.properties, about: S.optional(RULE_ABOUT_SCHEMA) },
+  KASH_RULE_1_4_BODY_SCHEMA.required,
+);
+
+export const KASH_RULE_1_5_LEXICON: LexiconDef = {
+  id: KASH_RULE_1_5_ID,
+  nsid: KASH_RULE_NSID,
+  semver: { major: 1, minor: 5, patch: 0 },
+  bodySchema: KASH_RULE_1_5_BODY_SCHEMA,
+  title: "A door's rule, saying what its decisions are about",
+  description:
+    "kash.rule@1.4.0 plus an optional about: the public record kind a decision names (only a listing today), the criterion whose verified evidence names it, and the scalar claims path where its id sits. The desk never types it — the engine derives it from the packet, or derives none. A 1.4.0 body is a 1.5.0 body.",
+};
+
 /* ── kash.adoption@1.0.0 ───────────────────────────────────────────── */
 
 export const KASH_ADOPTION_NSID = "kash.adoption" as const;
@@ -636,13 +702,14 @@ export const KASH_ADOPTION_1_1_LEXICON: LexiconDef = {
 
 /* ── bundles ───────────────────────────────────────────────────────── */
 
-/** Every door lexicon: the rule at 1.0.0 to 1.4.0, and the adoption at 1.0.0 and 1.1.0. All public and organisation-authored (d59). */
+/** Every door lexicon: the rule at 1.0.0 to 1.5.0, and the adoption at 1.0.0 and 1.1.0. All public and organisation-authored (d59). */
 export const DOOR_LEXICONS: readonly LexiconDef[] = [
   KASH_RULE_LEXICON,
   KASH_RULE_1_1_LEXICON,
   KASH_RULE_1_2_LEXICON,
   KASH_RULE_1_3_LEXICON,
   KASH_RULE_1_4_LEXICON,
+  KASH_RULE_1_5_LEXICON,
   KASH_ADOPTION_LEXICON,
   KASH_ADOPTION_1_1_LEXICON,
 ];

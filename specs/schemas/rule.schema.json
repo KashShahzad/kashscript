@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kashscript.com/lexicons/kash.rule@1.4.0",
-  "title": "A door's rule, its spaces in INDORANIA.md §14.1's kinds",
-  "description": "kash.rule@1.3.0 with the spaces given in the twelve kinds of what a place is for (INDORANIA.md §14.1; d101(e)), or in the eight kinds of setting 1.1.0 to 1.3.0 named: one list or the other, never both. That new rules name the twelve is a convention this shape does not check. A 1.3.0 body is a 1.4.0 body.",
+  "$id": "https://kashscript.com/lexicons/kash.rule@1.5.0",
+  "title": "A door's rule, saying what its decisions are about",
+  "description": "kash.rule@1.4.0 plus an optional about: the public record kind a decision names (only a listing today), the criterion whose verified evidence names it, and the scalar claims path where its id sits. The desk never types it — the engine derives it from the packet, or derives none. A 1.4.0 body is a 1.5.0 body.",
   "type": "object",
   "properties": {
     "id": {
@@ -1105,6 +1105,44 @@
     },
     "draft": {
       "type": "boolean"
+    },
+    "about": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "listing"
+          ]
+        },
+        "criterion": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "criterion",
+        "path"
+      ]
     }
   },
   "additionalProperties": false,
