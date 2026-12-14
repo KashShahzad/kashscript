@@ -6,7 +6,7 @@ A seat's device, on its own. A seat is one person's place in an organisation: a 
 - **the sign-in statement** it builds over each part's challenge. A passkey signs the statement through a tagged hash, with ES256 or EdDSA, so that several parts can each check one sign-in;
 - **the entries, reads and prepared bytes** it signs;
 - **the ledger's heads** it holds the host to: an RFC 6962 Merkle tree, with consistency and inclusion proofs and witnessed heads;
-- **the rows placed under a head it holds** (`placedIn`): the opening, the zones and a seat's own takes, each proven in the ledger (0.1.0-alpha.2), and each take counted only as evidence counts a take: the seat's own signature, under a sign-in its passkey made at this address (0.1.0-alpha.3);
+- **the rows placed under a head it holds** (`placedIn`): the opening, the zones and a seat's own takes, each proven in the ledger (0.1.0-alpha.2), and each take counted only as evidence counts a take: signed by the device its actor names, under a sign-in a passkey made at this address, never by the host's key (0.1.0-alpha.3). Like evidence, it does not prove the seat was given that passkey, so a caller holding a sign-in's seat to a take matches the take's key to its own passkey;
 - **one touch for a sibling establishment** at the same address (`signInWith`; 0.1.0-alpha.2);
 - **the check of a row's evidence,** which says how many seats answer for the row;
 - **the organisation's day,** in its own time zone.

@@ -13,10 +13,13 @@
 // ledger's establishment and principal. The opening is read by who signed it
 // and where (the host's own key, at row zero), never by an act's name: this
 // package names none. Each take counts only as evidence counts a take
-// (OS-11t; take.ts): the seat's own signature, under a sign-in its passkey
-// made at this address, never a row the host wrote in a seat's name. What the
-// other rows mean is the caller's to read, by each body's act. A placement
-// that does not prove refuses the whole answer: null, and nothing read.
+// (OS-11t; take.ts): signed by the device its actor names, under a sign-in a
+// passkey made at this address, never by the host's key. As in evidence, it
+// does not prove the seat was given that passkey: a device and a passkey the
+// host made itself pass, so a caller holding a sign-in's seat to a take
+// matches the take's key to its own passkey. What the other rows mean is the
+// caller's to read, by each body's act. A placement that does not prove
+// refuses the whole answer: null, and nothing read.
 // ============================================================================
 
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
@@ -86,7 +89,7 @@ export async function placedRows(
   for (const p of placed.takes) {
     const row = await one(p);
     if (row === null || row.body.actor.kind !== "seat" || (seat !== null && row.body.actor.seat !== seat)) return null;
-    // The seat's own signature, as evidence asks it of a take (§7, step 6): never a row the host wrote in a seat's name.
+    // As evidence asks it of a take (§7, step 6): the device its actor names, vouched for by its passkey here; never the host's key.
     if ((await passkeyOfTake(row.entry, row.body.actor.seat, row.body.actor.key, ctx)) === null) return null;
     takes.push(row);
   }
