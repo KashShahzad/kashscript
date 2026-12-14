@@ -16,7 +16,7 @@
     "@kashscript/attest": "workspace:*",
     "@kashscript/identity-core": "workspace:*",
     "@kashscript/predicate": "workspace:*",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   },
   "files": [
     "dist",
@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "typescript": "^5.6.3",
-    "@types/bun": "^1.2.5"
+    "@types/bun": "^1.4.5"
   },
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/KashShahzad/kashscript.git", "directory": "packages/wallet" },
