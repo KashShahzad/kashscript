@@ -7,7 +7,7 @@ The module manifest, `module-manifest/2`. It is one strict document in which a m
 - the conditions, written in FEEL and run through `@kashscript/predicate`;
 - the words in each language, each held by its hash;
 - the publisher's signature, checked against the reader's own trusted list;
-- the classes' floor, with the acts in force as the caller's input.
+- the classes' floor, with the acts in force as the caller's input, held to their shape (`heldInForce`: a table `readInForce` would refuse throws one `TypeError`, as a missing one does; 0.1.0-alpha.3).
 
 What a host computes from a manifest (its rows, readers and offers, and the objects an act's data names) is the host's own and is not here: 0.1.0-alpha.2 dropped the five files 0.1.0-alpha.1 shipped for it ([ADR-0043](../../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md)).
 

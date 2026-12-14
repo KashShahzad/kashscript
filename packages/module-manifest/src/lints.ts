@@ -40,7 +40,7 @@
 // ============================================================================
 
 import { checkCondition, fieldTypesOf, followedTypesOf, REF_HOPS, scopeOf, type StaticType, staticTypeOf, T } from "./conditions.ts";
-import { classFloorOn, CLASS_RANK, frameRequired, heldClass, heldConfirm, type InForce, statesOfEffect } from "./floor.ts";
+import { classFloorOn, CLASS_RANK, frameRequired, heldClass, heldConfirm, heldInForce, type InForce, statesOfEffect } from "./floor.ts";
 import { type ActDecl, CONSEQUENCES, DEVIATION_CLASSES, ENGINE_JOINTS, type FieldDecl, GROUPINGS, HELPER_MODES, ICS_FIELDS, viewOfExport, KEPT_INPUT_TYPES, LANGUAGES, type Manifest, type ObjectDecl, type Readers, type RowsDecl, type SetDecl, type ViewDecl, whoIsRoles, type Words } from "./format.ts";
 
 type ActDeclInputs = ActDecl["inputs"];
@@ -286,6 +286,7 @@ export function writtenOnly(m: Manifest): Set<string> {
 }
 
 export function wordKeysOf(m: Manifest, others: readonly Manifest[], inForce: InForce): string[] {
+  heldInForce(inForce);
   const look = lookups(m, others);
   const keys = new Set<string>();
   const written = writtenOnly(m);
@@ -352,7 +353,8 @@ export interface LintInput {
 declare const KASH_DIAG: boolean | undefined;
 
 export function lintManifest(m: Manifest, input: LintInput): string[] {
-  if (input.inForce === undefined || input.inForce === null) throw new TypeError("The acts in force are the checker's own input: pass NONE_IN_FORCE when there are none.");
+  // The acts in force held to their shape before anything is read (OS-11t; §7.3): one TypeError for a missing table or a malformed one.
+  heldInForce(input.inForce);
   const p: string[] = [];
   const add = (at: string, problem: string): void => void p.push(`${at}: ${problem}`);
   const others = input.others ?? [];

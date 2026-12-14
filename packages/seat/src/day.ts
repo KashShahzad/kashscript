@@ -11,6 +11,9 @@
  * later change of zone never moves a day already signed. The history starts at UTC, the zone before any is set.
  */
 
+/** Defined false by a host's release (BUD-1's D; OS-11t): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** One setting of the business's time zone, and from when it holds. */
 export interface ZoneSetting {
   readonly zone: string;
@@ -50,7 +53,7 @@ export function isDay(day: string): boolean {
 }
 
 function utcMidnight(day: string): number {
-  if (!isDay(day)) throw new Error(`DAY_SHAPE: "${day}" is not a day, as 2027-02-28.`);
+  if (!isDay(day)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`DAY_SHAPE: "${day}" is not a day, as 2027-02-28.`) : "DAY_SHAPE:");
   return Date.parse(`${day}T00:00:00.000Z`);
 }
 

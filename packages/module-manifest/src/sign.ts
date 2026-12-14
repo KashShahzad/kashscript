@@ -16,7 +16,7 @@ import { type DsseEnvelope, signEnvelope, verifyEnvelope } from "@kashscript/att
 import { resolveVerificationKey } from "@kashscript/attest/signing";
 
 import { type Language, MANIFEST_PAYLOAD_TYPE, type Manifest, type Words, type WordsDoc } from "./format.ts";
-import { type InForce } from "./floor.ts";
+import { heldInForce, type InForce } from "./floor.ts";
 import { lintManifest } from "./lints.ts";
 import { readManifest } from "./read.ts";
 import { checkWordsHashes, wordsTableOf } from "./words.ts";
@@ -52,7 +52,8 @@ export interface SignedManifestInput {
  * publisher on the trusted list; its shape; its words, held by the hashes the signature covers; every lint.
  */
 export async function checkSignedManifest(envelope: DsseEnvelope, input: SignedManifestInput): Promise<ManifestCheck> {
-  if (input.inForce === undefined || input.inForce === null) throw new TypeError("The acts in force are the checker's own input: pass NONE_IN_FORCE when there are none.");
+  // The acts in force held to their shape before anything is read (OS-11t; §7.3): one TypeError for a missing table or a malformed one.
+  heldInForce(input.inForce);
   if (envelope.payloadType !== MANIFEST_PAYLOAD_TYPE || envelope.signatures.length !== 1) return { ok: false, problems: ["a manifest is one envelope of its own type, signed once"] };
   let value: unknown;
   try {

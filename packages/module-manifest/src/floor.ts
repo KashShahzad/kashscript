@@ -117,10 +117,12 @@ export const NONE_IN_FORCE: InForce = Object.freeze({ classes: Object.freeze({})
 
 /**
  * An acts-in-force table read from JSON, strictly: exactly `classes` and `confirmed`; each class one of the six; each
- * confirmed act named once. Anything else throws, so a malformed table never quietly holds nothing.
+ * confirmed act named once. Anything else throws, so a malformed table never quietly holds nothing. The table and its
+ * `classes` are plain objects (OS-11t): a `Map` handed over in code is refused, never read as empty.
  */
 export function readInForce(value: unknown): InForce {
-  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
   if (!isObject(value)) throw new Error("acts in force: not an object");
   const keys = Object.keys(value);
   if (keys.length !== 2 || !keys.includes("classes") || !keys.includes("confirmed")) throw new Error("acts in force: exactly { classes, confirmed }");
@@ -138,17 +140,33 @@ export function readInForce(value: unknown): InForce {
 }
 
 /**
+ * The acts in force as every check that takes them holds them (OS-11t; specs/module-manifest.md §7.3): read as
+ * `readInForce` reads them. A missing table, and any table `readInForce` refuses (a `Map` or a `Set`, a class outside the
+ * six, an act that is not a string), throws the one TypeError before anything is read, so a table of the wrong shape is
+ * never quietly read as nothing in force.
+ */
+export function heldInForce(value: unknown): InForce {
+  try {
+    return readInForce(value);
+  } catch {
+    throw new TypeError("The acts in force are the checker's own input: pass NONE_IN_FORCE when there are none.");
+  }
+}
+
+/**
  * The class an act is offered at, as the renderer holds it (R3; OS-11r): the highest of what its manifest declares, the
  * floor of what it does, and the class pinned for an act in force. A manifest that reshapes an act in force (a rule's
  * publishing made to act on a procedure) leaves its shape no floor, and its pinned class still holds.
  */
 export function heldClass(name: string, act: ActDecl, aboutOf: (kind: string) => string | undefined, inForce: InForce): Consequence {
+  const held = heldInForce(inForce);
   const shaped = effectiveClass(act, aboutOf);
-  const pinned = Object.prototype.hasOwnProperty.call(inForce.classes, name) ? inForce.classes[name]! : null;
+  const pinned = Object.prototype.hasOwnProperty.call(held.classes, name) ? held.classes[name]! : null;
   return pinned !== null && CLASS_RANK[pinned] > CLASS_RANK[shaped] ? pinned : shaped;
 }
 
 /** Whether an act is confirmed, as the renderer holds it (R8; OS-11r): by its shape, by its held class, or because it is confirmed in force. */
 export function heldConfirm(name: string, act: ActDecl, lookup: { readonly aboutOf: (kind: string) => string | undefined; readonly madeByOf: (kind: string, state: string) => readonly string[] | undefined }, inForce: InForce): boolean {
-  return inForce.confirmed.includes(name) || CLASS_RANK[heldClass(name, act, lookup.aboutOf, inForce)] >= CLASS_RANK["reaches-out"] || confirmOf(act, lookup);
+  const held = heldInForce(inForce);
+  return held.confirmed.includes(name) || CLASS_RANK[heldClass(name, act, lookup.aboutOf, held)] >= CLASS_RANK["reaches-out"] || confirmOf(act, lookup);
 }

@@ -12,18 +12,21 @@
 // link, the host's signature on the row, and its path — and carries this
 // ledger's establishment and principal. The opening is read by who signed it
 // and where (the host's own key, at row zero), never by an act's name: this
-// package names none. What the other rows mean is the caller's to
-// read, by each body's act. A placement that does not prove refuses the whole
-// answer: null, and nothing read.
+// package names none. Each take counts only as evidence counts a take
+// (OS-11t; take.ts): the seat's own signature, under a sign-in its passkey
+// made at this address, never a row the host wrote in a seat's name. What the
+// other rows mean is the caller's to read, by each body's act. A placement
+// that does not prove refuses the whole answer: null, and nothing read.
 // ============================================================================
 
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
 
 import { isObj } from "./bytes.ts";
 import { bodyOf, type EntryBody } from "./entry.ts";
-import { type RowAt, signedBy } from "./evidence.ts";
+import type { RowAt } from "./evidence.ts";
 import { ENTRY_FORMAT, ENTRY_FORMAT_FIRST, ENTRY_PAYLOAD_TYPE, HEX64, ISO_INSTANT, ledgerChainOf } from "./format.ts";
 import { rowHashOf, rowInHead } from "./proof.ts";
+import { type EvidenceContext, passkeyOfTake, signedBy } from "./take.ts";
 import type { HeadRef } from "./tree.ts";
 
 /** A row proven under a head: its entry, its body as signed, and where it stands. */
@@ -45,12 +48,14 @@ const isPath = (p: unknown): p is readonly string[] => Array.isArray(p) && p.eve
 /**
  * Reads what a head answer placed under a head this device checked. Every row proves its place under that head and is
  * this ledger's; the opening is its first row, signed by the host's key; every take is a seat's own row — the given
- * seat's, where the device knows one. Anything else reads as nothing: null, whole.
+ * seat's, where the device knows one — and counts only as evidence counts a take (OS-11t): signed by the device its
+ * actor names, its passkey the key it names, under a sign-in that passkey made at this address. Anything else reads as
+ * nothing: null, whole.
  */
 export async function placedRows(
   placed: unknown,
   head: HeadRef,
-  ctx: { readonly establishment: string; readonly orgDid: string; readonly hostKey: string },
+  ctx: EvidenceContext,
   seat: string | null,
 ): Promise<PlacedRows | null> {
   if (!isObj(placed) || Object.keys(placed).sort().join() !== "opening,takes,zones" || !Array.isArray(placed.zones) || !Array.isArray(placed.takes)) return null;
@@ -81,6 +86,8 @@ export async function placedRows(
   for (const p of placed.takes) {
     const row = await one(p);
     if (row === null || row.body.actor.kind !== "seat" || (seat !== null && row.body.actor.seat !== seat)) return null;
+    // The seat's own signature, as evidence asks it of a take (§7, step 6): never a row the host wrote in a seat's name.
+    if ((await passkeyOfTake(row.entry, row.body.actor.seat, row.body.actor.key, ctx)) === null) return null;
     takes.push(row);
   }
   return { opening, zones, takes };

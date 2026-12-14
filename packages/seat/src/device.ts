@@ -52,6 +52,9 @@ import { type AskedPart, type Challenge, namesItsPart, partHashOf, passkeyChalle
 import type { HeadRef } from "./tree.ts";
 import { type Assertion, checkAssertion, COSE_EDDSA, COSE_ES256, passkeyOfCose, passkeyOfRegistration, type RegisteredPasskey, type Registration } from "./webauthn.ts";
 
+/** Defined false by a host's release (BUD-1's D; OS-11t): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The browser's passkey calls, as a port: `navigator.credentials` in a page, a software passkey in the tests. */
 export interface AuthenticatorCreateInput {
   readonly rpId: string;
@@ -242,44 +245,44 @@ export class SeatDeviceBase {
   async rememberSignIn(answer: { readonly seat?: { readonly id?: unknown }; readonly take?: unknown }, takeActs: readonly string[]): Promise<{ readonly id: string; readonly passkey: RegisteredPasskey }> {
     const ceremony = this.signInCeremony;
     if (ceremony === null) throw new Error("Sign in first.");
-    const refuse = (why: string): Error => new Error(`SIGN_IN_SEAT: ${why}`);
+    const refuse = (why: string): Error => new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`SIGN_IN_SEAT: ${why}`) : "SIGN_IN_SEAT:");
     const take = answer.take;
     const seatId = answer.seat?.id;
-    if (!isObj(take) || typeof seatId !== "string") throw refuse("the answer does not show which seat this passkey holds.");
+    if (!isObj(take) || typeof seatId !== "string") throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the answer does not show which seat this passkey holds.") : "");
     const env = take as unknown as DsseEnvelope;
-    if (env.payloadType !== ENTRY_PAYLOAD_TYPE) throw refuse("the entry shown is not a ledger entry.");
+    if (env.payloadType !== ENTRY_PAYLOAD_TYPE) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown is not a ledger entry.") : "");
     const body = bodyOf(env);
-    if (body === null || (body.v !== ENTRY_FORMAT && body.v !== ENTRY_FORMAT_FIRST) || body.establishment !== this.ledger.establishment || body.principal !== this.ledger.orgDid || !takeActs.includes(body.act.name) || body.actor.kind !== "seat") throw refuse("the entry shown is not a take in this ledger.");
+    if (body === null || (body.v !== ENTRY_FORMAT && body.v !== ENTRY_FORMAT_FIRST) || body.establishment !== this.ledger.establishment || body.principal !== this.ledger.orgDid || !takeActs.includes(body.act.name) || body.actor.kind !== "seat") throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown is not a take in this ledger.") : "");
     const device = body.actor.device;
-    if (!Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== device) throw refuse("the entry shown is not signed by the device it names.");
+    if (!Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== device) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown is not signed by the device it names.") : "");
     try {
       const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
-      if (!v.ok || !v.verifiedKeyids.includes(device)) throw refuse("the entry shown does not verify.");
+      if (!v.ok || !v.verifiedKeyids.includes(device)) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown does not verify.") : "");
     } catch (e) {
-      throw e instanceof Error && e.message.startsWith("SIGN_IN_SEAT") ? e : refuse("the entry shown does not verify.");
+      throw e instanceof Error && e.message.startsWith("SIGN_IN_SEAT") ? e : refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown does not verify.") : "");
     }
     const p = (body.data as { passkey?: Record<string, unknown> } | undefined)?.passkey;
-    if (!isObj(p) || typeof p.credentialId !== "string" || typeof p.cose !== "string" || typeof p.did !== "string" || (p.alg !== "ES256" && p.alg !== "EdDSA")) throw refuse("the entry shown names no passkey.");
+    if (!isObj(p) || typeof p.credentialId !== "string" || typeof p.cose !== "string" || typeof p.did !== "string" || (p.alg !== "ES256" && p.alg !== "EdDSA")) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown names no passkey.") : "");
     // Its algorithm and did:kash are the key's own, never the entry's word for them (WS-10, 3 of 3).
     const derived = passkeyOfCose(p.credentialId, p.cose);
-    if (!derived.ok || derived.passkey.did !== p.did || derived.passkey.alg !== p.alg) throw refuse("the entry shown names a passkey whose key is not the one it says.");
+    if (!derived.ok || derived.passkey.did !== p.did || derived.passkey.alg !== p.alg) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown names a passkey whose key is not the one it says.") : "");
     const passkey: RegisteredPasskey = derived.passkey;
-    if (passkey.credentialId !== ceremony.assertion.credentialId || body.actor.key !== passkey.did) throw refuse("the entry shown registered another passkey than the one that signed.");
-    if (body.actor.seat !== seatId) throw refuse("the seat named is not the one this passkey took.");
+    if (passkey.credentialId !== ceremony.assertion.credentialId || body.actor.key !== passkey.did) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown registered another passkey than the one that signed.") : "");
+    if (body.actor.seat !== seatId) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the seat named is not the one this passkey took.") : "");
     // The take was itself signed in by that passkey, vouching for the device that signed it, at this address (WS-10r): what
     // the ledger asks of every take. Else a host could sign a take of its own around a passkey it holds the public half of,
     // naming whichever seat it liked, and this device would sign as that seat from then on.
     const taken = (body.ceremony as { signIn?: Record<string, unknown> } | undefined)?.signIn;
-    if (!isObj(taken) || !readStatement(taken.statement, SIGN_IN_STATEMENT_FORMAT) || !readChallenge(taken.challenge, "sign-in") || !isObj(taken.assertion)) throw refuse("the entry shown was not taken in a sign-in this device checks.");
+    if (!isObj(taken) || !readStatement(taken.statement, SIGN_IN_STATEMENT_FORMAT) || !readChallenge(taken.challenge, "sign-in") || !isObj(taken.assertion)) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown was not taken in a sign-in this device checks.") : "");
     const ts = taken.statement;
     const tc = taken.challenge;
     if (ts.carrier !== device || ts.origin !== this.ledger.origin || tc.origin !== this.ledger.origin || tc.establishment !== this.ledger.establishment || !ts.parts.includes(await partHashOf(tc.part, tc))) {
-      throw refuse("the sign-in the entry was taken in does not vouch for the device that signed it, at this address.");
+      throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the sign-in the entry was taken in does not vouch for the device that signed it, at this address.") : "");
     }
     const vouched = await checkAssertion(taken.assertion as unknown as Assertion, passkey, await passkeyChallengeFor(ts), { origin: this.ledger.origin, rpId: this.ledger.rpId });
-    if (!vouched.ok) throw refuse("the entry shown was not signed in by the passkey it registered.");
+    if (!vouched.ok) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown was not signed in by the passkey it registered.") : "");
     const checked = await checkAssertion(ceremony.assertion, passkey, await passkeyChallengeFor(ceremony.statement), { origin: this.ledger.origin, rpId: this.ledger.rpId });
-    if (!checked.ok) throw refuse("this sign-in's signature does not verify under the passkey the entry registered.");
+    if (!checked.ok) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("this sign-in's signature does not verify under the passkey the entry registered.") : "");
     this.seatInfo = { id: seatId, passkey };
     return this.seatInfo;
   }
@@ -346,8 +349,8 @@ export class SeatDeviceBase {
     const read = await readHead(a.head, this.ledger.hostKey);
     if (!read.ok) throw this.notAsSeen(read.code, read.message, false);
     for (const [i, h] of seen.entries()) {
-      if (read.head.treeSize < h.treeSize) throw this.notAsSeen("LEDGER_SHORTER", "This ledger is shorter than the one this device saw: entries are missing from it.", false);
-      if (!(await headExtends(h, read.head, Array.isArray(a.extends) ? a.extends[i] : null))) throw this.notAsSeen("LEDGER_CHANGED", "This ledger is not the one this device saw: entries it saw are missing, moved or changed.", false);
+      if (read.head.treeSize < h.treeSize) throw this.notAsSeen("LEDGER_SHORTER", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This ledger is shorter than the one this device saw: entries are missing from it.") : "", false);
+      if (!(await headExtends(h, read.head, Array.isArray(a.extends) ? a.extends[i] : null))) throw this.notAsSeen("LEDGER_CHANGED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This ledger is not the one this device saw: entries it saw are missing, moved or changed.") : "", false);
     }
     this.hold(read, a.head as DsseEnvelope, seen);
     if (opts.forAct !== true) this.settled = this.after;
@@ -363,9 +366,9 @@ export class SeatDeviceBase {
     const a = isObj(answer) ? answer : {};
     const read = await readHead(a.head, this.ledger.hostKey);
     if (!read.ok) throw this.notAsSeen(read.code, read.message, false);
-    if (!this.heads.some((h) => sameHead(h.ref, read.head))) throw new Error("HEAD_NOT_HELD: take the head first (see), then read what is placed under it.");
+    if (!this.heads.some((h) => sameHead(h.ref, read.head))) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("HEAD_NOT_HELD: take the head first (see), then read what is placed under it.") : "HEAD_NOT_HELD:");
     const rows = await placedRows(a.placed, read.head, this.ledger, this.seatInfo?.id ?? null);
-    if (rows === null) throw this.notAsSeen("ROW_NOT_WHAT_WAS_SIGNED", "A row the host placed under its head does not prove its place there, or is not this ledger's.", false);
+    if (rows === null) throw this.notAsSeen("ROW_NOT_WHAT_WAS_SIGNED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A row the host placed under its head does not prove its place there, or is not this ledger's.") : "", false);
     return rows;
   }
 
@@ -385,11 +388,11 @@ export class SeatDeviceBase {
     const readable = typeof stepIndex === "number" && Number.isSafeInteger(stepIndex) && stepIndex >= 0 && typeof hash === "string" && HEX64.test(hash) && typeof claimedAt === "string" && ISO_INSTANT.test(claimedAt) && typeof previousHash === "string" && HEX64.test(previousHash) && typeof signature === "string";
     const worked = readable ? await rowHashOf(entry, { sessionId: ledgerChainOf(this.ledger.establishment), stepIndex, hostKey: this.ledger.hostKey, claimedAt, previousHash, signature }) : null;
     if (!readable || worked !== hash || !(await rowInHead(hash, stepIndex, read.head, p.path))) {
-      throw this.notAsSeen("ROW_NOT_WHAT_WAS_SIGNED", "The row the host answered with is not what was signed here, or is not in the ledger it signed.", true);
+      throw this.notAsSeen("ROW_NOT_WHAT_WAS_SIGNED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("The row the host answered with is not what was signed here, or is not in the ledger it signed.") : "", true);
     }
     // An act that named no head is held to whatever this device holds, by the next head it asks for.
     if (after !== undefined && !(await headExtends(after, read.head, p.extends))) {
-      throw this.notAsSeen("LEDGER_CHANGED", "This ledger is not the one this device saw: entries it saw are missing, moved or changed.", true);
+      throw this.notAsSeen("LEDGER_CHANGED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This ledger is not the one this device saw: entries it saw are missing, moved or changed.") : "", true);
     }
     this.hold(read, p.head as DsseEnvelope, after === undefined ? [] : [after]);
     if (this.settled === null || read.head.treeSize > this.settled.treeSize) this.settled = read.head;
@@ -432,8 +435,8 @@ export class SeatDeviceBase {
    * before anything is signed.
    */
   private ownChallenge(c: unknown, purpose: Challenge["purpose"]): Challenge {
-    if (!readChallenge(c, purpose)) throw new Error(`CHALLENGE_SHAPE: this is not ${purpose === "register" ? "a registration's" : "a sign-in's"} challenge from this ledger's part.`);
-    if (c.part !== this.part || c.origin !== this.ledger.origin || c.establishment !== this.ledger.establishment) throw new Error("CHALLENGE_NOT_FOR_PART: this challenge was not given by the part this device asked, for this ledger and this address.");
+    if (!readChallenge(c, purpose)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`CHALLENGE_SHAPE: this is not ${purpose === "register" ? "a registration's" : "a sign-in's"} challenge from this ledger's part.`) : "CHALLENGE_SHAPE:");
+    if (c.part !== this.part || c.origin !== this.ledger.origin || c.establishment !== this.ledger.establishment) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("CHALLENGE_NOT_FOR_PART: this challenge was not given by the part this device asked, for this ledger and this address.") : "CHALLENGE_NOT_FOR_PART:");
     const issued = Date.parse(c.issuedAt);
     if (Number.isFinite(issued)) this.hostOffsetMs = issued - Date.now();
     return c;
@@ -456,11 +459,11 @@ export class SeatDeviceBase {
         // at this address, for ANOTHER establishment: this ledger's part is still asked once for this ledger.
         const c = o.challenge;
         if (!readChallenge(c, own.purpose) || c.part !== this.part || c.origin !== this.ledger.origin || c.establishment === this.ledger.establishment) {
-          throw new Error("CHALLENGE_NOT_FOR_PART: this ledger's part is asked once, beside a sibling establishment's own challenge at this address.");
+          throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("CHALLENGE_NOT_FOR_PART: this ledger's part is asked once, beside a sibling establishment's own challenge at this address.") : "CHALLENGE_NOT_FOR_PART:");
         }
         continue;
       }
-      if (!namesItsPart(o.challenge, o.part, this.ledger.origin)) throw new Error(`CHALLENGE_NOT_FOR_PART: the challenge given by ${o.part} does not name it and this address.`);
+      if (!namesItsPart(o.challenge, o.part, this.ledger.origin)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`CHALLENGE_NOT_FOR_PART: the challenge given by ${o.part} does not name it and this address.`) : "CHALLENGE_NOT_FOR_PART:");
     }
     return [{ part: this.part, challenge: own }, ...others];
   }
@@ -496,7 +499,7 @@ export class SeatDeviceBase {
     const passkey = passkeyOfRegistration(registration);
     const ss = await statementOf(SIGN_IN_STATEMENT_FORMAT, this.did, this.ledger.origin, this.asked(signInChallenge, opts.others?.signIn ?? []));
     const assertion = await this.authenticator.get({ rpId: this.ledger.rpId, challenge: await passkeyChallengeFor(ss), allowCredentialIds: [passkey.credentialId] });
-    if (assertion === null) throw new Error("PASSKEY_MISSING: the passkey just made did not sign.");
+    if (assertion === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_MISSING: the passkey just made did not sign.") : "PASSKEY_MISSING:");
     const seat = randomId("seat");
     this.seatInfo = { id: seat, passkey };
     this.signInCeremony = { statement: ss, assertion, challenge: signInChallenge };
@@ -534,15 +537,15 @@ export class SeatDeviceBase {
       this.hold(read, answer.head!, []);
     }
     const derived = passkeyOfCose(input.passkey.credentialId, input.passkey.cose);
-    if (!derived.ok) throw new Error(`${derived.code}: ${derived.message}`);
+    if (!derived.ok) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${derived.code}: ${derived.message}`) : `${derived.code}:`);
     const passkey = derived.passkey;
     const rs = await statementOf(REGISTER_STATEMENT_FORMAT, this.did, this.ledger.origin, this.asked(register, opts.others?.register ?? []));
     const held = await this.authenticator.get({ rpId: this.ledger.rpId, challenge: await passkeyChallengeFor(rs), allowCredentialIds: [passkey.credentialId] });
-    if (held === null) throw new Error("PASSKEY_MISSING: the passkey held here did not sign.");
-    if (held.credentialId !== passkey.credentialId) throw new Error("PASSKEY_OTHER: another passkey signed than the one this seat is taken with.");
+    if (held === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_MISSING: the passkey held here did not sign.") : "PASSKEY_MISSING:");
+    if (held.credentialId !== passkey.credentialId) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_OTHER: another passkey signed than the one this seat is taken with.") : "PASSKEY_OTHER:");
     const ss = await statementOf(SIGN_IN_STATEMENT_FORMAT, this.did, this.ledger.origin, this.asked(signInChallenge, opts.others?.signIn ?? []));
     const assertion = await this.authenticator.get({ rpId: this.ledger.rpId, challenge: await passkeyChallengeFor(ss), allowCredentialIds: [passkey.credentialId] });
-    if (assertion === null) throw new Error("PASSKEY_MISSING: the passkey held here did not sign.");
+    if (assertion === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_MISSING: the passkey held here did not sign.") : "PASSKEY_MISSING:");
     const seat = randomId("seat");
     this.seatInfo = { id: seat, passkey };
     this.signInCeremony = { statement: ss, assertion, challenge: signInChallenge };
@@ -570,8 +573,8 @@ export class SeatDeviceBase {
     const own = this.ownChallenge(challenge, "sign-in");
     const ss = await statementOf(SIGN_IN_STATEMENT_FORMAT, this.did, this.ledger.origin, this.asked(own, opts.others ?? []));
     const assertion = await this.authenticator.get({ rpId: this.ledger.rpId, challenge: await passkeyChallengeFor(ss), ...(this.seatInfo !== null ? { allowCredentialIds: [this.seatInfo.passkey.credentialId] } : {}) });
-    if (assertion === null) throw new Error("PASSKEY_MISSING: no passkey for this address here.");
-    if (this.seatInfo !== null && assertion.credentialId !== this.seatInfo.passkey.credentialId) throw new Error("PASSKEY_OTHER: another passkey signed than this seat's.");
+    if (assertion === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_MISSING: no passkey for this address here.") : "PASSKEY_MISSING:");
+    if (this.seatInfo !== null && assertion.credentialId !== this.seatInfo.passkey.credentialId) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_OTHER: another passkey signed than this seat's.") : "PASSKEY_OTHER:");
     this.signInCeremony = { statement: ss, assertion, challenge: own };
     return this.signInCeremony;
   }
@@ -586,9 +589,9 @@ export class SeatDeviceBase {
   async signInWith(touch: { readonly statement: unknown; readonly assertion: SignInCeremony["assertion"] }, challenge: unknown): Promise<SignInCeremony> {
     const own = this.ownChallenge(challenge, "sign-in");
     const s = touch.statement;
-    if (!readStatement(s, SIGN_IN_STATEMENT_FORMAT)) throw new Error("STATEMENT_SHAPE: this is not a sign-in statement.");
-    if (s.carrier !== this.did || s.origin !== this.ledger.origin) throw new Error("STATEMENT_NOT_THIS_DEVICE: the one touch's statement names another device key or another address.");
-    if (!s.parts.includes(await partHashOf(this.part, own))) throw new Error("CHALLENGE_NOT_FOR_PART: the one touch's statement does not hold this ledger's challenge.");
+    if (!readStatement(s, SIGN_IN_STATEMENT_FORMAT)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("STATEMENT_SHAPE: this is not a sign-in statement.") : "STATEMENT_SHAPE:");
+    if (s.carrier !== this.did || s.origin !== this.ledger.origin) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("STATEMENT_NOT_THIS_DEVICE: the one touch's statement names another device key or another address.") : "STATEMENT_NOT_THIS_DEVICE:");
+    if (!s.parts.includes(await partHashOf(this.part, own))) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("CHALLENGE_NOT_FOR_PART: the one touch's statement does not hold this ledger's challenge.") : "CHALLENGE_NOT_FOR_PART:");
     this.signInCeremony = { statement: s, assertion: touch.assertion, challenge: own };
     return this.signInCeremony;
   }
@@ -661,7 +664,7 @@ export class SeatDeviceBase {
     if (this.seatInfo === null || this.signInCeremony === null) throw new Error("Sign in first.");
     const own = target.seat === this.seatInfo.id;
     const from = Date.parse(this.signInCeremony.challenge.issuedAt);
-    if (own && atMs - from > FRESH_SIGN_IN_MS) throw new Error("SIGN_IN_NOT_FRESH: a link for your own new passkey is made within ten minutes of signing in. Sign in again.");
+    if (own && atMs - from > FRESH_SIGN_IN_MS) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("SIGN_IN_NOT_FRESH: a link for your own new passkey is made within ten minutes of signing in. Sign in again.") : "SIGN_IN_NOT_FRESH:");
     const token = randomToken(32);
     const invitationId = randomId("inv");
     const expiresAt = new Date(from + (own ? FRESH_SIGN_IN_MS : INVITATION_MAX_MS)).toISOString();
@@ -699,7 +702,7 @@ export class SeatDeviceBase {
     const passkey = passkeyOfRegistration(registration);
     const ss = await statementOf(SIGN_IN_STATEMENT_FORMAT, this.did, this.ledger.origin, this.asked(signInChallenge, opts.others?.signIn ?? []));
     const assertion = await this.authenticator.get({ rpId: this.ledger.rpId, challenge: await passkeyChallengeFor(ss), allowCredentialIds: [passkey.credentialId] });
-    if (assertion === null) throw new Error("PASSKEY_MISSING: the passkey just made did not sign.");
+    if (assertion === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_MISSING: the passkey just made did not sign.") : "PASSKEY_MISSING:");
     this.seatInfo = { id: input.seat, passkey };
     this.signInCeremony = { statement: ss, assertion, challenge: signInChallenge };
     return this.sign({

@@ -1986,6 +1986,40 @@ const seatsAB = (L, grantB = 3) => ({
   // A take is a seat's row, and the seat's this device holds, when it holds one.
   addPlaced("take-by-the-host", { answer: answerOf(placedOf({ takes: [P.placed(2)] })), outcome: R });
   addPlaced("take-by-another-seat", { answer: answerOf(placedOf({ takes: [P.placed(1), P.placed(3)] })), outcome: R });
+
+  // A take counts only as evidence counts it (§6.7 step 7, §7.3; OS-11t): the seat's own signature, by the device its
+  // body names, under a sign-in its passkey made, with the passkey it names. Each row below proves its place in the
+  // ledger and names seat A; only its signature, its sign-in or its passkey is not A's.
+  const T = tckLedger([
+    opening, //                                                                       0
+    { ...takeA, signer: TCK.host }, //                                                1: the host's signature, as itself
+    { ...takeA, signer: TCK.host, keyid: A.device.did }, //                           2: the host's signature, under A's device's name
+    { ...takeA, signer: B.device }, //                                                3: another seat's device, as itself
+    takeRow(A, SIGN_IN.b, { invitation: "inv_000000000000000000000a01", role: "owner", passkey: A.passkey.record }), // 4: B's sign-in
+    takeRow(A, SIGN_IN.a, { invitation: "inv_000000000000000000000a01", role: "owner", passkey: B.passkey.record }), // 5: B's passkey
+    zone("Asia/Karachi"), //                                                          6
+  ]);
+  const tn = T.rows.length;
+  const takeOf = (slug, i) =>
+    addPlaced(slug, { held: [T.headEnvelope(tn)], answer: answerOf({ opening: T.placed(0), zones: [T.placed(6)], takes: [T.placed(i)] }, T.headEnvelope(tn)), outcome: R });
+  takeOf("take-signed-by-the-host", 1);
+  takeOf("take-signed-by-the-host-as-the-device", 2);
+  takeOf("take-signed-by-another-seats-device", 3);
+  takeOf("take-statement-names-another-key", 4);
+  takeOf("take-passkey-names-another-key", 5);
+  // The owner's recovery is the host's link; the take on it is still the seat's own signature, and counts.
+  const REC = tckLedger([
+    opening, //                                                                       0
+    takeA, //                                                                         1
+    zone("Asia/Karachi"), //                                                          2
+    { body: entryBody("example.recover", hostActor, { data: { claim: { id: "clm_000000000000000000000a01" } } }), signer: TCK.host }, // 3
+    takeOnLink(A2, SIGN_IN.a2, "clm_000000000000000000000a01"), //                    4
+  ]);
+  addPlaced("take-on-the-owners-recovery", {
+    held: [REC.headEnvelope(5)],
+    answer: answerOf({ opening: REC.placed(0), zones: [REC.placed(2)], takes: [REC.placed(1), REC.placed(4)] }, REC.headEnvelope(5)),
+    outcome: { opening: row(REC, 0), zones: [row(REC, 2)], takes: [row(REC, 1), row(REC, 4)] },
+  });
 }
 
 // ── 11. The file ────────────────────────────────────────────────────────────

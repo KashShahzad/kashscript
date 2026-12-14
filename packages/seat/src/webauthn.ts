@@ -12,6 +12,9 @@ import { compressP256PublicKey, deriveDid, deriveDidForKey } from "@kashscript/i
 
 import { base64UrlToBytes, bytesToBase64Url, equalBytes, fromUtf8, own, sha256, utf8 } from "./bytes.ts";
 
+/** Defined false by a host's release (BUD-1's D; OS-11t): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const COSE_ES256 = -7;
 export const COSE_EDDSA = -8;
 export const COSE_RS256 = -257;
@@ -148,15 +151,15 @@ export interface ClientData {
  * objects, coordinates and personal/position keys are never WebAuthn client data and are refused.
  */
 export function parseClientData(bytes: Uint8Array): ClientData {
-  if (bytes.length > 2048) throw new Error("client data too large");
+  if (bytes.length > 2048) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("client data too large") : "");
   const v: unknown = JSON.parse(fromUtf8(bytes));
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("client data is not an object");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("client data is not an object") : "");
   const o = v as Record<string, unknown>;
-  if (typeof o.type !== "string" || typeof o.challenge !== "string" || typeof o.origin !== "string") throw new Error("client data lacks type, challenge or origin");
+  if (typeof o.type !== "string" || typeof o.challenge !== "string" || typeof o.origin !== "string") throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("client data lacks type, challenge or origin") : "");
   for (const [k, val] of Object.entries(o)) {
-    if (k.length === 0 || k.length > 64 || FORBIDDEN_CLIENT_KEYS.test(k)) throw new Error(`client data key refused (${k})`);
+    if (k.length === 0 || k.length > 64 || FORBIDDEN_CLIENT_KEYS.test(k)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`client data key refused (${k})`) : "");
     if (typeof val === "string") {
-      if (val.length > 512 || COORD_PAIR.test(val.trim())) throw new Error(`client data value refused (${k})`);
+      if (val.length > 512 || COORD_PAIR.test(val.trim())) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`client data value refused (${k})`) : "");
       continue;
     }
     if ((k === "crossOrigin" || k === "sameOriginWithAncestors") && typeof val === "boolean") continue;
@@ -164,7 +167,7 @@ export function parseClientData(bytes: Uint8Array): ClientData {
       const tb = val as Record<string, unknown>;
       if (Object.keys(tb).every((tk) => (tk === "status" || tk === "id") && typeof tb[tk] === "string" && (tb[tk] as string).length <= 256)) continue;
     }
-    throw new Error(`client data carries a non-WebAuthn member (${k})`);
+    throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`client data carries a non-WebAuthn member (${k})`) : "");
   }
   return { type: o.type, challenge: o.challenge, origin: o.origin, crossOrigin: o.crossOrigin === true };
 }
@@ -212,17 +215,17 @@ export function didOfSeatKey(key: { readonly alg: SeatPasskeyAlg; readonly raw: 
 
 /** A DER ECDSA signature as raw r‖s of 64 bytes. */
 export function derToRawEcdsa(der: Uint8Array): Uint8Array {
-  if (der[0] !== 0x30) throw new Error("not a DER sequence");
+  if (der[0] !== 0x30) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a DER sequence") : "");
   let i = 2;
   if (der[1]! & 0x80) i = 2 + (der[1]! & 0x7f);
   const readInt = (): Uint8Array => {
-    if (der[i] !== 0x02) throw new Error("not a DER integer");
+    if (der[i] !== 0x02) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a DER integer") : "");
     const len = der[i + 1]!;
     const start = i + 2;
     i = start + len;
     let v = der.slice(start, start + len);
     while (v.length > 32 && v[0] === 0) v = v.slice(1);
-    if (v.length > 32) throw new Error("integer too long");
+    if (v.length > 32) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("integer too long") : "");
     const out = new Uint8Array(32);
     out.set(v, 32 - v.length);
     return out;
@@ -332,7 +335,7 @@ export async function checkRegistration(reg: Registration, expectedChallenge: st
  */
 export function passkeyOfRegistration(reg: Registration): RegisteredPasskey {
   const ad = parseAuthenticatorData(base64UrlToBytes(reg.authenticatorData));
-  if (ad.credential === null) throw new Error("PASSKEY_NO_CREDENTIAL: the registration carries no credential");
+  if (ad.credential === null) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("PASSKEY_NO_CREDENTIAL: the registration carries no credential") : "PASSKEY_NO_CREDENTIAL:");
   let key: { alg: SeatPasskeyAlg; raw: Uint8Array };
   try {
     key = seatKeyOfCose(ad.credential.cose);
@@ -349,8 +352,8 @@ export function passkeyOfRegistration(reg: Registration): RegisteredPasskey {
 function decodeCoseMap(cose: string): Map<number | string, CborValue> {
   const bytes = base64UrlToBytes(cose);
   const decoded = decodeCbor(bytes);
-  if (decoded.end !== bytes.length) throw new Error("COSE key carries trailing bytes");
-  if (!(decoded.value instanceof Map)) throw new Error("COSE key is not a CBOR map");
+  if (decoded.end !== bytes.length) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("COSE key carries trailing bytes") : "");
+  if (!(decoded.value instanceof Map)) throw new Error((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("COSE key is not a CBOR map") : "");
   return decoded.value;
 }
 

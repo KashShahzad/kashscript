@@ -38,16 +38,19 @@
 // one signature; one signature, or one seat answering twice, in words.
 // ============================================================================
 
-import { type DsseEnvelope, verifyEnvelope } from "@kashscript/attest/dsse";
-import { resolveVerificationKey } from "@kashscript/attest/signing";
+import type { DsseEnvelope } from "@kashscript/attest/dsse";
 
 import { isObj } from "./bytes.ts";
-import { bodyOf, type EntryBody, mandateHashOf, type WorkMandate } from "./entry.ts";
-import { ENTRY_FORMAT, ENTRY_FORMAT_FIRST, ENTRY_PAYLOAD_TYPE, EVIDENCE_FORMAT, EVIDENCE_FORMAT_FIRST, HEX64, ISO_INSTANT, ledgerChainOf, SIGN_IN_STATEMENT_FORMAT } from "./format.ts";
+import { type EntryBody, mandateHashOf, type WorkMandate } from "./entry.ts";
+import { EVIDENCE_FORMAT, EVIDENCE_FORMAT_FIRST, HEX64, ISO_INSTANT, ledgerChainOf } from "./format.ts";
 import { rowHashOf, rowInHead } from "./proof.ts";
-import { partHashOf, passkeyChallengeFor, readChallenge, readStatement } from "./statement.ts";
 import { type HeadRef, isHeadRef } from "./tree.ts";
-import { checkAssertion, passkeyOfCose, type RegisteredPasskey } from "./webauthn.ts";
+import { type RegisteredPasskey } from "./webauthn.ts";
+import { checkSignInCeremony, entryBodyOf, type EvidenceContext, passkeyOfTake, signedBy } from "./take.ts";
+
+// The take check and what it stands on live in take.ts (OS-11t), so `placedIn` asks of a take exactly what evidence
+// asks; the names this module gave before stay its own.
+export { signedBy, type EvidenceContext };
 
 /**
  * BUD-1's D (WS-12): a verdict's `why`, and the limit statement, are this device's own
@@ -135,15 +138,6 @@ export interface EvidenceDeclared {
   readonly ruleFields?: readonly string[];
 }
 
-/** What a device knows of the ledger, and of the row it shows. */
-export interface EvidenceContext {
-  readonly establishment: string;
-  readonly orgDid: string;
-  readonly origin: string;
-  readonly rpId: string;
-  readonly hostKey: string;
-}
-
 export interface ShownRow {
   readonly view: string;
   readonly id: string;
@@ -154,23 +148,6 @@ export interface ShownRow {
 
 const not = (why: string): EvidenceVerdict => ({ checked: false, why });
 
-export async function signedBy(env: DsseEnvelope, key: string): Promise<boolean> {
-  if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE || !Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== key) return false;
-  try {
-    const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
-    return v.ok && v.verifiedKeyids.includes(key);
-  } catch {
-    return false;
-  }
-}
-
-function entryBodyOf(env: DsseEnvelope): EntryBody | null {
-  if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE) return null;
-  const body = bodyOf(env);
-  if (body === null || (body.v !== ENTRY_FORMAT && body.v !== ENTRY_FORMAT_FIRST)) return null;
-  return body;
-}
-
 /** The id a shown field's value names: a seat's or a ref's, else the value itself. */
 function shownValue(v: unknown): unknown {
   if (v !== null && typeof v === "object") {
@@ -179,27 +156,6 @@ function shownValue(v: unknown): unknown {
     if (typeof o.id === "string") return o.id;
   }
   return v;
-}
-
-/**
- * The passkey a seat took, read from its `seat.take` or `passkey.take` entry, held to the seat, key, ledger and
- * passkey-vouched sign-in ceremony the signed entry names — asking the same of a take as `rememberSignIn` (G4).
- */
-async function passkeyOfTake(take: DsseEnvelope | undefined, seat: string, key: string, ctx: EvidenceContext): Promise<RegisteredPasskey | null> {
-  if (!isObj(take)) return null;
-  const body = entryBodyOf(take);
-  if (body === null || body.establishment !== ctx.establishment || body.principal !== ctx.orgDid || body.actor.kind !== "seat" || body.actor.seat !== seat || body.actor.key !== key) return null;
-  if (!(await signedBy(take, body.actor.device))) return null;
-  const p = (body.data as { passkey?: Record<string, unknown> } | undefined)?.passkey;
-  if (!isObj(p) || p.did !== key || typeof p.credentialId !== "string" || typeof p.cose !== "string" || (p.alg !== "ES256" && p.alg !== "EdDSA")) return null;
-  // Its algorithm and did:kash are the key's own, never the take's word for them, as `rememberSignIn` reads them: else one
-  // passkey could stand behind two seats under two names, and the one-key check would not see it (the founder's ruling,
-  // 2026-12-07).
-  const derived = passkeyOfCose(p.credentialId, p.cose);
-  if (!derived.ok || derived.passkey.did !== p.did || derived.passkey.alg !== p.alg) return null;
-  // The take must itself be signed in by the passkey it registers, vouching for the device that signed it, at this address (G4).
-  if ((await checkSignInCeremony(body, derived.passkey, body.actor.device, ctx)) !== null) return null;
-  return derived.passkey;
 }
 
 /** A passkey a seat signed with, how it came to be, and who answers for it. */
@@ -232,21 +188,6 @@ function isPasskeyReplacedAt(chain: readonly ChainedPasskey[], target: ChainedPa
   return false;
 }
 
-
-async function checkSignInCeremony(body: EntryBody, passkey: RegisteredPasskey, device: string, ctx: EvidenceContext): Promise<string | null> {
-  const si = (body.ceremony as { signIn?: Record<string, unknown> } | undefined)?.signIn;
-  if (!isObj(si) || !readStatement(si.statement, SIGN_IN_STATEMENT_FORMAT) || !readChallenge(si.challenge, "sign-in") || !isObj(si.assertion)) {
-    return "A signature here was made in a sign-in this device does not check (the first form).";
-  }
-  const st = si.statement;
-  const ch = si.challenge;
-  if (st.carrier !== device || st.origin !== ctx.origin || ch.origin !== ctx.origin || ch.establishment !== ctx.establishment || !st.parts.includes(await partHashOf(ch.part, ch))) {
-    return "A sign-in here does not vouch for the key that signed, on this address.";
-  }
-  const assertion = await checkAssertion(si.assertion as never, passkey, await passkeyChallengeFor(st), { origin: ctx.origin, rpId: ctx.rpId });
-  if (!assertion.ok) return "A passkey signature here does not verify.";
-  return null;
-}
 
 /**
  * Check a row's evidence, as a device does before it shows the row green. `madeBy` is what the device's own manifest

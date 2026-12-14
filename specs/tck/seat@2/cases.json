@@ -23070,6 +23070,948 @@
       "faults": [
         "ROW_NOT_WHAT_WAS_SIGNED"
       ]
+    },
+    {
+      "name": "placed/take-signed-by-the-host",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "61dd91ba62967bb957e9e3d3c2271d708b584e6ffec06af410be16e3ed9ad79b",
+                  "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                  "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiMmYwODM4ZTU5NGQ4NjNiZjg0MDAxZTEyMDE1OTE0NGEwZWQ1OTIxNDNiMGQyNzVlMDc2YmJmOTNjNTMyOTE0OCIsInRyZWVTaXplIjo2fSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "QT9Z+mbYZlh/4HDHMGTkB0VqoQ0zMeu+gi8prZK2SyO26iBtIK7L1HDXUZaC70UQdtlvZFjTL7HP7hl98DWhDQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 6,
+                  "claimedAt": "2027-03-01T08:06:00.000Z",
+                  "previousHash": "c9de53c7d6cad5b43af88f0a7a4258a767beada75958fbfc8df38314a9f8c502",
+                  "signature": "ed25519:d2f9f66b268547bf367582c87da4e7d3fe735570bef2fbafd36d91d9bc43cad4a513cd74e091ef7e1e778b94803d96309e3913522db73ae3b6540e59258f51bb",
+                  "path": [
+                    "729bcf9a5f58d4ed6c1171ab931725e077ee65a3e9f1f7436630dd7d697f00b9",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiZmI2ZTQyMmQxNGFkNWE2ZmFiMzgwNGQ4YTVkMzFkNGM4NTkzNDk1M2ZjMTgxYmUxNGI2NWRhZmY2NzdkODFkOSIsInRyZWVTaXplIjoxfSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lVbFExUWpkTmFIRnNObGhITm1wUmVHNXBlRWhLUVRSVmNYQTNlRjlFTjNwMFlVWXlWMEkzVHpOWFl5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiSHRLNGJUcGUzMzVaM25hWFFLNDRXZyIsInNpZ25hdHVyZSI6IlJLeXJaWjdOZTdFVWFjX2tVMHhNZUF2QXBpVmhqUHhvTHM2RXhBNmtEZnNzTEhrNmxtT3JaZXBHMDVLaF9adktCOHZyX0pyWWVrQldtLUt4QTl3NkNnIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiZEVBZjZERUJDdnNFRGQzVGRqZEhuSmxDb3JXUWV4TXprYjFPWlZGMWowMCIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAwOjMwLjAwMFoiLCJub25jZSI6IlFVZGhZeDk5WmJOU25sTFFBcTBCcEhadFVXeWFXN2RfX085S3RXTGs2Sk0iLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA1OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbImUxZmZjNDA5OTY3OTllMGNiNzBiMDY4YTE0ODkzMmMyZDJhNDRhYWNiYmNkMzI0ZDYzYjQ2ZGE4ZThjNmUwM2EiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiaW52XzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRWREU0EiLCJjb3NlIjoicEFFQkF5Y2dCaUZZSUlhbXNxWElSRDVmNEt2Q3NhaENiTXdlY2dPbXZKMGVFUWZFelY4bmlMQXkiLCJjcmVkZW50aWFsSWQiOiJIdEs0YlRwZTMzNVozbmFYUUs0NFdnIiwiZGlkIjoiZGlkOmthc2g6QTRkNFVaVFdQNmZTd1VGM2MyRXJCUWNZUldrVXZmbzlmMllMZ1E3QnBHRW0ifSwicm9sZSI6Im93bmVyIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "BFP5Hyf3dRwZPBRH96aNR517M8+ab33Hp0MEXyGERIJ4ql5/jDO6mFWaVnykXwFKJV/B/YUBgLNtI4vaAfQzAw=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 1,
+                  "claimedAt": "2027-03-01T08:01:00.000Z",
+                  "previousHash": "f857795c3ad8a72266d6db29b67478cafef74f68579c36498a04949152de0cec",
+                  "signature": "ed25519:8d4e98b3b1ba8c4f9d252deaa56f0658d6d9f49afa396442c518b346142da1be9e84f5cd7708b741991d6d6b589d2298b24a977fd8d4bcf90c41b28a6357e1f2",
+                  "path": [
+                    "fb6e422d14ad5a6fab3804d8a5d31d4c85934953fc181be14b65daff677d81d9",
+                    "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                    "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "ROW_NOT_WHAT_WAS_SIGNED"
+      ]
+    },
+    {
+      "name": "placed/take-signed-by-the-host-as-the-device",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "61dd91ba62967bb957e9e3d3c2271d708b584e6ffec06af410be16e3ed9ad79b",
+                  "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                  "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiMmYwODM4ZTU5NGQ4NjNiZjg0MDAxZTEyMDE1OTE0NGEwZWQ1OTIxNDNiMGQyNzVlMDc2YmJmOTNjNTMyOTE0OCIsInRyZWVTaXplIjo2fSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "QT9Z+mbYZlh/4HDHMGTkB0VqoQ0zMeu+gi8prZK2SyO26iBtIK7L1HDXUZaC70UQdtlvZFjTL7HP7hl98DWhDQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 6,
+                  "claimedAt": "2027-03-01T08:06:00.000Z",
+                  "previousHash": "c9de53c7d6cad5b43af88f0a7a4258a767beada75958fbfc8df38314a9f8c502",
+                  "signature": "ed25519:d2f9f66b268547bf367582c87da4e7d3fe735570bef2fbafd36d91d9bc43cad4a513cd74e091ef7e1e778b94803d96309e3913522db73ae3b6540e59258f51bb",
+                  "path": [
+                    "729bcf9a5f58d4ed6c1171ab931725e077ee65a3e9f1f7436630dd7d697f00b9",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiN2U0ZDM5YzgwMWJiNGM2MzAwYTFlN2M4MWMzMjVhMTZiOWI3M2EwYTgxODNjODUzYjExMzc3YjY1YmZkOWEzMSIsInRyZWVTaXplIjoyfSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lVbFExUWpkTmFIRnNObGhITm1wUmVHNXBlRWhLUVRSVmNYQTNlRjlFTjNwMFlVWXlWMEkzVHpOWFl5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiSHRLNGJUcGUzMzVaM25hWFFLNDRXZyIsInNpZ25hdHVyZSI6IlJLeXJaWjdOZTdFVWFjX2tVMHhNZUF2QXBpVmhqUHhvTHM2RXhBNmtEZnNzTEhrNmxtT3JaZXBHMDVLaF9adktCOHZyX0pyWWVrQldtLUt4QTl3NkNnIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiZEVBZjZERUJDdnNFRGQzVGRqZEhuSmxDb3JXUWV4TXprYjFPWlZGMWowMCIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAwOjMwLjAwMFoiLCJub25jZSI6IlFVZGhZeDk5WmJOU25sTFFBcTBCcEhadFVXeWFXN2RfX085S3RXTGs2Sk0iLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA1OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbImUxZmZjNDA5OTY3OTllMGNiNzBiMDY4YTE0ODkzMmMyZDJhNDRhYWNiYmNkMzI0ZDYzYjQ2ZGE4ZThjNmUwM2EiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiaW52XzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRWREU0EiLCJjb3NlIjoicEFFQkF5Y2dCaUZZSUlhbXNxWElSRDVmNEt2Q3NhaENiTXdlY2dPbXZKMGVFUWZFelY4bmlMQXkiLCJjcmVkZW50aWFsSWQiOiJIdEs0YlRwZTMzNVozbmFYUUs0NFdnIiwiZGlkIjoiZGlkOmthc2g6QTRkNFVaVFdQNmZTd1VGM2MyRXJCUWNZUldrVXZmbzlmMllMZ1E3QnBHRW0ifSwicm9sZSI6Im93bmVyIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK",
+                      "sig": "9ELf+FNukhwaY2fMH3KSCdGZ5P7owwAFAmlktelvxY0Jf76BElkrw/4Yq5C4jSU65TQ/8Rgs+ntin8byVe51AA=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 2,
+                  "claimedAt": "2027-03-01T08:02:00.000Z",
+                  "previousHash": "d97c143f38d5afc5a806ece08f13227b35bcc4a515516f730f26f58cd5eb461e",
+                  "signature": "ed25519:dfe7ad3ae7ad62d72c9a7e8d9ffd23e49b3403b88818e3e98a9064247e7346ee6f2a359bc6428bebe4978b1a866ea485221e58661b9018ea9bfd3807746dc3ae",
+                  "path": [
+                    "73926243749f9cc0adab92092cd7cd6172a78d383eecbf447496d14294426cc1",
+                    "7e4d39c801bb4c6300a1e7c81c325a16b9b73a0a8183c853b11377b65bfd9a31",
+                    "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "ROW_NOT_WHAT_WAS_SIGNED"
+      ]
+    },
+    {
+      "name": "placed/take-signed-by-another-seats-device",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "61dd91ba62967bb957e9e3d3c2271d708b584e6ffec06af410be16e3ed9ad79b",
+                  "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                  "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiMmYwODM4ZTU5NGQ4NjNiZjg0MDAxZTEyMDE1OTE0NGEwZWQ1OTIxNDNiMGQyNzVlMDc2YmJmOTNjNTMyOTE0OCIsInRyZWVTaXplIjo2fSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "QT9Z+mbYZlh/4HDHMGTkB0VqoQ0zMeu+gi8prZK2SyO26iBtIK7L1HDXUZaC70UQdtlvZFjTL7HP7hl98DWhDQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 6,
+                  "claimedAt": "2027-03-01T08:06:00.000Z",
+                  "previousHash": "c9de53c7d6cad5b43af88f0a7a4258a767beada75958fbfc8df38314a9f8c502",
+                  "signature": "ed25519:d2f9f66b268547bf367582c87da4e7d3fe735570bef2fbafd36d91d9bc43cad4a513cd74e091ef7e1e778b94803d96309e3913522db73ae3b6540e59258f51bb",
+                  "path": [
+                    "729bcf9a5f58d4ed6c1171ab931725e077ee65a3e9f1f7436630dd7d697f00b9",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiYTE1MzczYTFkNmNkZjVhMGQ5MzY2N2I3MTlhZmFlZDM4MTQ3NjkzYmRhZTM4NzJkZTRmNTg3YjUxYWM5NmEzNyIsInRyZWVTaXplIjozfSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lVbFExUWpkTmFIRnNObGhITm1wUmVHNXBlRWhLUVRSVmNYQTNlRjlFTjNwMFlVWXlWMEkzVHpOWFl5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiSHRLNGJUcGUzMzVaM25hWFFLNDRXZyIsInNpZ25hdHVyZSI6IlJLeXJaWjdOZTdFVWFjX2tVMHhNZUF2QXBpVmhqUHhvTHM2RXhBNmtEZnNzTEhrNmxtT3JaZXBHMDVLaF9adktCOHZyX0pyWWVrQldtLUt4QTl3NkNnIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiZEVBZjZERUJDdnNFRGQzVGRqZEhuSmxDb3JXUWV4TXprYjFPWlZGMWowMCIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAwOjMwLjAwMFoiLCJub25jZSI6IlFVZGhZeDk5WmJOU25sTFFBcTBCcEhadFVXeWFXN2RfX085S3RXTGs2Sk0iLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA1OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbImUxZmZjNDA5OTY3OTllMGNiNzBiMDY4YTE0ODkzMmMyZDJhNDRhYWNiYmNkMzI0ZDYzYjQ2ZGE4ZThjNmUwM2EiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiaW52XzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRWREU0EiLCJjb3NlIjoicEFFQkF5Y2dCaUZZSUlhbXNxWElSRDVmNEt2Q3NhaENiTXdlY2dPbXZKMGVFUWZFelY4bmlMQXkiLCJjcmVkZW50aWFsSWQiOiJIdEs0YlRwZTMzNVozbmFYUUs0NFdnIiwiZGlkIjoiZGlkOmthc2g6QTRkNFVaVFdQNmZTd1VGM2MyRXJCUWNZUldrVXZmbzlmMllMZ1E3QnBHRW0ifSwicm9sZSI6Im93bmVyIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaeneFDauTNL5pR47R72nyRNA5mKK6ZJ1mgHciHvkrJX8d7",
+                      "sig": "MEQCICCmEnXoidAxUIuafYgxSwNy+5eDakP6EY32yWR55IagAiAYsov6YgOcOyOEs8E7yGoadSMU+dYg4TPmlz7dY8lsKg=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 3,
+                  "claimedAt": "2027-03-01T08:03:00.000Z",
+                  "previousHash": "e521fc66140e58737ad544b5a51b38bbe98c5bbc05c2c89a2a770d758c0f3532",
+                  "signature": "ed25519:757d6bfe7afa490f04c1036f26858bdb1cb0b97268cc285e1739cac538795a8ad6db24b2c3818a1e3ac84073c48365e2a6b183e794374085c9731e18362bc571",
+                  "path": [
+                    "71220328003e1e523a6efcae983857beef93a5d6220f88a3436c80feea803dd9",
+                    "7e4d39c801bb4c6300a1e7c81c325a16b9b73a0a8183c853b11377b65bfd9a31",
+                    "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "ROW_NOT_WHAT_WAS_SIGNED"
+      ]
+    },
+    {
+      "name": "placed/take-statement-names-another-key",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "61dd91ba62967bb957e9e3d3c2271d708b584e6ffec06af410be16e3ed9ad79b",
+                  "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                  "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiMmYwODM4ZTU5NGQ4NjNiZjg0MDAxZTEyMDE1OTE0NGEwZWQ1OTIxNDNiMGQyNzVlMDc2YmJmOTNjNTMyOTE0OCIsInRyZWVTaXplIjo2fSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "QT9Z+mbYZlh/4HDHMGTkB0VqoQ0zMeu+gi8prZK2SyO26iBtIK7L1HDXUZaC70UQdtlvZFjTL7HP7hl98DWhDQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 6,
+                  "claimedAt": "2027-03-01T08:06:00.000Z",
+                  "previousHash": "c9de53c7d6cad5b43af88f0a7a4258a767beada75958fbfc8df38314a9f8c502",
+                  "signature": "ed25519:d2f9f66b268547bf367582c87da4e7d3fe735570bef2fbafd36d91d9bc43cad4a513cd74e091ef7e1e778b94803d96309e3913522db73ae3b6540e59258f51bb",
+                  "path": [
+                    "729bcf9a5f58d4ed6c1171ab931725e077ee65a3e9f1f7436630dd7d697f00b9",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiMWM5OWIxNzdmMDczYjA2OGRmMmUyZDAzOWY1NjRhYjA3MWNiOWRkM2JjYTA3ZmY5MTZjOGYyMjAwNTIzOTUyZCIsInRyZWVTaXplIjo0fSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lPWHB0UldjMGJIVnRaVXg2WjFaWGVIQnVRbUpIYkVkMU0yODBhbXh4TWpKUVNteGlZVU15YkVOc2F5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiak40XzNqSDNRaDdnamwyTFd5OWJWZyIsInNpZ25hdHVyZSI6Ik1FUUNJQnRLWllBTWNkRWZ4NW9DM29BeUdLNk5KN1ZmeTV5eVpjN19BZGUzZkh2M0FpQmRjYUwycV9IV3diX05JSGNwMVlaMFZlQTVGTmhFdjZCZ01RbVNqdVNycGcifSwiY2hhbGxlbmdlIjp7ImNvZGUiOiIwd3BkUmNHVHVKam5UMHFLZWh4Wjhsc09PcW5FV1phTjd2Ny14N1R3QmVRIiwiZXN0YWJsaXNobWVudCI6ImVzdF8wMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1NjciLCJpc3N1ZWRBdCI6IjIwMjctMDMtMDFUMDg6MDE6MzAuMDAwWiIsIm5vbmNlIjoiWU1RZkh0azNvTGJQTlJXdHN6d2tzTy1idENqd0lQRzJIYkVFamxWMVI1WSIsIm9yaWdpbiI6Imh0dHBzOi8vYWNtZS5leGFtcGxlIiwicGFydCI6Imh0dHBzOi8vYWNtZS5leGFtcGxlIiwicHVycG9zZSI6InNpZ24taW4iLCJ1bnRpbCI6IjIwMjctMDMtMDFUMDg6MDY6MzAuMDAwWiIsInYiOiJjaGFsbGVuZ2UvMiJ9LCJzdGF0ZW1lbnQiOnsiY2FycmllciI6ImRpZDprYXNoOkRuYWVuZUZEYXVUTkw1cFI0N1I3Mm55Uk5BNW1LSzZaSjFtZ0hjaUh2a3JKWDhkNyIsIm9yaWdpbiI6Imh0dHBzOi8vYWNtZS5leGFtcGxlIiwicGFydHMiOlsiNTEzMzg3MGNkN2E5NzI1ZmU0NjhiOTM1ZGY5MTA2NGVlZTkxZTVjZDdkNDY5OWI3MzkzODc1M2VlODNiMzE2ZiJdLCJ2Ijoic2VhdC1zaWduLWluLzIifX19LCJkYXRhIjp7Imludml0YXRpb24iOiJpbnZfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIiwicGFzc2tleSI6eyJhbGciOiJFZERTQSIsImNvc2UiOiJwQUVCQXljZ0JpRllJSWFtc3FYSVJENWY0S3ZDc2FoQ2JNd2VjZ09tdkowZUVRZkV6VjhuaUxBeSIsImNyZWRlbnRpYWxJZCI6Ikh0SzRiVHBlMzM1WjNuYVhRSzQ0V2ciLCJkaWQiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSJ9LCJyb2xlIjoib3duZXIifSwiZXN0YWJsaXNobWVudCI6ImVzdF8wMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1NjciLCJtYW5kYXRlIjpudWxsLCJvYmplY3RzIjpbXSwicHJpbmNpcGFsIjoiZGlkOmthc2g6QkJSbndtaE5LM05mWVB1VFo0V1J2ZllCS2doV1F4TDNEaHUzV3JtWmVGNnkiLCJydWxlIjpudWxsLCJ2IjoibGVkZ2VyLWVudHJ5LzIifQ==",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK",
+                      "sig": "MEUCIQCV4YfUCAFVgE5MvnfI90rIyLQ6jdnwh4A/b7iWPEq1wAIgfoN7lEPaVCevElumNNQxZgrTTALtJF8u6ezZMDTR5F0="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 4,
+                  "claimedAt": "2027-03-01T08:04:00.000Z",
+                  "previousHash": "531eeaed5f24f56d59b1c3ac0b01fa4f690e4169e32ec41800fc85d095027d20",
+                  "signature": "ed25519:1331a1f0528c816baaa44ccfa32d50dbdf89301a65037d26cb50a31c83a8284e5941b4f09914bbe3d60d6752ad51a55070a6b10c13171e32a80d696f944dda71",
+                  "path": [
+                    "babd1987325cb2a4a299da931000ff221760a3647e0876acdc09f453c0e916ff",
+                    "ee489922ad0e8fc870a21d02fb0399e717adefe1e101b74250529ab0099ebfc5",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "ROW_NOT_WHAT_WAS_SIGNED"
+      ]
+    },
+    {
+      "name": "placed/take-passkey-names-another-key",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjJmMDgzOGU1OTRkODYzYmY4NDAwMWUxMjAxNTkxNDRhMGVkNTkyMTQzYjBkMjc1ZTA3NmJiZjkzYzUzMjkxNDgiLCJ0cmVlU2l6ZSI6Nn0sInJvb3RIYXNoIjoiZjcyZmJmOTNjMDhiNTlmZTVhOWQ3NGJjZGMwODY1Yjk0ZTM4NGZmMDcwNDAxNDBhYTcxMGMxZGMyYjE4ZGJmMyIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo3fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "nfOZWysUdKy7KVsBPs8pNYbHSZEJMEofY3eR2l1H1lfpw4lPW+ssmApN/7PVeGUlRKpul2QUzLxe0orDx4QODw=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "61dd91ba62967bb957e9e3d3c2271d708b584e6ffec06af410be16e3ed9ad79b",
+                  "7b68be22916b3d198ce3822a78e22aa793a046e6cfd4fdaace0e6de56d8a06f7",
+                  "6e5d70eeb2c2068637355b37161eebdf11c60a01e3713b481ae27fd67ab6d4ee"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiMmYwODM4ZTU5NGQ4NjNiZjg0MDAxZTEyMDE1OTE0NGEwZWQ1OTIxNDNiMGQyNzVlMDc2YmJmOTNjNTMyOTE0OCIsInRyZWVTaXplIjo2fSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "QT9Z+mbYZlh/4HDHMGTkB0VqoQ0zMeu+gi8prZK2SyO26iBtIK7L1HDXUZaC70UQdtlvZFjTL7HP7hl98DWhDQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 6,
+                  "claimedAt": "2027-03-01T08:06:00.000Z",
+                  "previousHash": "c9de53c7d6cad5b43af88f0a7a4258a767beada75958fbfc8df38314a9f8c502",
+                  "signature": "ed25519:d2f9f66b268547bf367582c87da4e7d3fe735570bef2fbafd36d91d9bc43cad4a513cd74e091ef7e1e778b94803d96309e3913522db73ae3b6540e59258f51bb",
+                  "path": [
+                    "729bcf9a5f58d4ed6c1171ab931725e077ee65a3e9f1f7436630dd7d697f00b9",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiOGVjODZiZDRiNmM3OThhZDI2MjM0OGNjZGRiOGJkOTIzYjczNjM5MWIxOTMyNzYzNzZkMGQxMGJjODk5OWJmMSIsInRyZWVTaXplIjo1fSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lVbFExUWpkTmFIRnNObGhITm1wUmVHNXBlRWhLUVRSVmNYQTNlRjlFTjNwMFlVWXlWMEkzVHpOWFl5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiSHRLNGJUcGUzMzVaM25hWFFLNDRXZyIsInNpZ25hdHVyZSI6IlJLeXJaWjdOZTdFVWFjX2tVMHhNZUF2QXBpVmhqUHhvTHM2RXhBNmtEZnNzTEhrNmxtT3JaZXBHMDVLaF9adktCOHZyX0pyWWVrQldtLUt4QTl3NkNnIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiZEVBZjZERUJDdnNFRGQzVGRqZEhuSmxDb3JXUWV4TXprYjFPWlZGMWowMCIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAwOjMwLjAwMFoiLCJub25jZSI6IlFVZGhZeDk5WmJOU25sTFFBcTBCcEhadFVXeWFXN2RfX085S3RXTGs2Sk0iLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA1OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbImUxZmZjNDA5OTY3OTllMGNiNzBiMDY4YTE0ODkzMmMyZDJhNDRhYWNiYmNkMzI0ZDYzYjQ2ZGE4ZThjNmUwM2EiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiaW52XzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRVMyNTYiLCJjb3NlIjoicFFFQ0F5WWdBU0ZZSUdMTEpYUTVsQkFmRldhT0c4ZW0tWUJoU1NLSk9Sc0Y5VHBDa1lMTGZPQTRJbGdnRnplZEVkTEk1ZmNQeDFxUUk5U211LVRzalFOQXlVZXJlejJCQmExaHZrQSIsImNyZWRlbnRpYWxJZCI6ImpONF8zakgzUWg3Z2psMkxXeTliVmciLCJkaWQiOiJkaWQ6a2FzaDpEbmFlWDVjZlVaelZab1pXOGg2YWRVQzJLMzZ0UWpSamRxSlVzWlB5ODE4VTFQakQifSwicm9sZSI6Im93bmVyIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK",
+                      "sig": "MEQCIHva4JvJ3XBxfvI8drTM0PCbqXQG2B3qVJn2mvZXsEu4AiAQIandZDH8z528r2ijYm7S3mV60v6mK7gRUOLfaaid/w=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 5,
+                  "claimedAt": "2027-03-01T08:05:00.000Z",
+                  "previousHash": "cd345c948911dc236b5f4d57a457f9cd95dfe9535210e875907bf98ab51bf6e7",
+                  "signature": "ed25519:1008d6b163f770659a1efccf2888c0b02a9ec68a2e5d18d6c784be69506a46db52fe3ae950f1c05ba5d4b069725ea9c91d8435d41dc3e027daa37cf3eee1df34",
+                  "path": [
+                    "c449ab11467c9c397f8047da91c94b128cf35030090928f03984ccc55ab7a724",
+                    "ee489922ad0e8fc870a21d02fb0399e717adefe1e101b74250529ab0099ebfc5",
+                    "1c99b177f073b068df2e2d039f564ab071cb9dd3bca07ff916c8f2200523952d"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "faults": [
+        "ROW_NOT_WHAT_WAS_SIGNED"
+      ]
+    },
+    {
+      "name": "placed/take-on-the-owners-recovery",
+      "kind": "placed",
+      "input": {
+        "ledger": {
+          "establishment": "est_0123456789abcdef01234567",
+          "orgDid": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+          "origin": "https://acme.example",
+          "rpId": "acme.example",
+          "hostKey": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+        },
+        "held": [
+          {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjIxYmJlYjU0NTBhZjA1NmE4ZGY1NGU3Zjg3ZmIwNjA0YjhkOWUwOTkzNDI3ZTVkMTA4M2NhOGFkN2IwNDE2M2IiLCJ0cmVlU2l6ZSI6NH0sInJvb3RIYXNoIjoiM2ViZjc2NjEwNDE0NWRiM2FmODA0OTU4MjI1NDczNzBhMTVkN2E2MTZlZWI0MmEwNzMyNjJlMzcyMDhhOTUwNSIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo1fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "yw2wxH1Cmcql8KIO9tGzZ9o8CD1FrDQxAF+zkYAn3xgQ3kHKILg0for+MFpQ6XH0tjsNdmBYN8ac+rts/Yo4BA=="
+              }
+            ]
+          }
+        ],
+        "seat": {
+          "id": "seat_000000000000000000000a01",
+          "passkey": {
+            "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+            "alg": "EdDSA",
+            "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+            "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+          }
+        },
+        "answer": {
+          "head": {
+            "payloadType": "application/vnd.kash.log-checkpoint+json",
+            "payload": "eyJmb3JtYXQiOiJrYXNoc2NyaXB0LWxvZy1jaGVja3BvaW50LzEiLCJsb2dJZCI6ImRpZDprYXNoOkdSVUR2cDF0UVNLRVJjSkVtd2pCRG1OeVFnTGl6V2syQUNkaFE2bnFtakZ4L2xvZy9sZWRnZXIiLCJwcmV2aW91cyI6eyJyb290SGFzaCI6IjIxYmJlYjU0NTBhZjA1NmE4ZGY1NGU3Zjg3ZmIwNjA0YjhkOWUwOTkzNDI3ZTVkMTA4M2NhOGFkN2IwNDE2M2IiLCJ0cmVlU2l6ZSI6NH0sInJvb3RIYXNoIjoiM2ViZjc2NjEwNDE0NWRiM2FmODA0OTU4MjI1NDczNzBhMTVkN2E2MTZlZWI0MmEwNzMyNjJlMzcyMDhhOTUwNSIsInRpbWVzdGFtcFVuaXgiOjAsInRyZWVTaXplIjo1fQ==",
+            "signatures": [
+              {
+                "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                "sig": "yw2wxH1Cmcql8KIO9tGzZ9o8CD1FrDQxAF+zkYAn3xgQ3kHKILg0for+MFpQ6XH0tjsNdmBYN8ac+rts/Yo4BA=="
+              }
+            ]
+          },
+          "placed": {
+            "opening": {
+              "entry": {
+                "payloadType": "application/vnd.kash.ledger-entry+json",
+                "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUub3BlbiIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                "signatures": [
+                  {
+                    "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                    "sig": "mzFRMrrbuCxWfNYdOMDz1QvGuM9ONgEF9Mzjx85eWn2RpSk1ZeG16G1zI+wrB1+IqhC/dVMsnPPCFPJ6i5N4Cw=="
+                  }
+                ]
+              },
+              "at": {
+                "stepIndex": 0,
+                "claimedAt": "2027-03-01T08:00:00.000Z",
+                "previousHash": "0000000000000000000000000000000000000000000000000000000000000000",
+                "signature": "ed25519:5bd0f2921b016f2c0681f108e352bfbc3a68988cee0bd3a8a8c70f4c114b1dd0cd1cd488521ff2049593627da5c477aa031935262187f18f79d9046969f253cb",
+                "path": [
+                  "c1f55f1564995c5a2b2f96138d15be113d6b50ae239893fd898bdee08f0e0d5a",
+                  "ff21a28e3abd2fd21c0fe2be034b3b77da3456ff7d23eed4acabef069478404b",
+                  "7ef6b56f6ab0b8d3ede5f6376ebda83f0318eb6d3209a8e75afac2c28ce5caed"
+                ]
+              }
+            },
+            "zones": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUuem9uZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJrZXkiOiJkaWQ6a2FzaDpHUlVEdnAxdFFTS0VSY0pFbXdqQkRtTnlRZ0xpeldrMkFDZGhRNm5xbWpGeCIsImtpbmQiOiJob3N0In0sImFmdGVyIjp7InJvb3RIYXNoIjoiYWZhYTI3MTE0MTZmZGI4MTczNzJlMzEwMzhlNjVmMjc0NzI3ZmIzNmJiNDA4OWQxZjhjNTgxOTJhNmVmOWJjOSIsInRyZWVTaXplIjoyfSwiZGF0YSI6eyJ6b25lIjoiQXNpYS9LYXJhY2hpIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx",
+                      "sig": "2uve1f8eDHAHe/3q3qTFCovZbcbGK2v5w3VOLXvIJxYDZMI+yZtxwwqA9zadz4WSP2Xx6KVESiJxdhljgfJZBA=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 2,
+                  "claimedAt": "2027-03-01T08:02:00.000Z",
+                  "previousHash": "f5bb82242411da53de2f1c9198a38a6b74c83f6406adad6dc4c3883868d60922",
+                  "signature": "ed25519:dfe7ad3ae7ad62d72c9a7e8d9ffd23e49b3403b88818e3e98a9064247e7346ee6f2a359bc6428bebe4978b1a866ea485221e58661b9018ea9bfd3807746dc3ae",
+                  "path": [
+                    "366cd3685a1ac4519ad68172065778fc404a27e4fc7de335a3ddb71176d08807",
+                    "afaa2711416fdb817372e31038e65f274727fb36bb4089d1f8c58192a6ef9bc9",
+                    "7ef6b56f6ab0b8d3ede5f6376ebda83f0318eb6d3209a8e75afac2c28ce5caed"
+                  ]
+                }
+              }
+            ],
+            "takes": [
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJrZXkiOiJkaWQ6a2FzaDpBNGQ0VVpUV1A2ZlN3VUYzYzJFckJRY1lSV2tVdmZvOWYyWUxnUTdCcEdFbSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiZmI2ZTQyMmQxNGFkNWE2ZmFiMzgwNGQ4YTVkMzFkNGM4NTkzNDk1M2ZjMTgxYmUxNGI2NWRhZmY2NzdkODFkOSIsInRyZWVTaXplIjoxfSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lVbFExUWpkTmFIRnNObGhITm1wUmVHNXBlRWhLUVRSVmNYQTNlRjlFTjNwMFlVWXlWMEkzVHpOWFl5SXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiSHRLNGJUcGUzMzVaM25hWFFLNDRXZyIsInNpZ25hdHVyZSI6IlJLeXJaWjdOZTdFVWFjX2tVMHhNZUF2QXBpVmhqUHhvTHM2RXhBNmtEZnNzTEhrNmxtT3JaZXBHMDVLaF9adktCOHZyX0pyWWVrQldtLUt4QTl3NkNnIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiZEVBZjZERUJDdnNFRGQzVGRqZEhuSmxDb3JXUWV4TXprYjFPWlZGMWowMCIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAwOjMwLjAwMFoiLCJub25jZSI6IlFVZGhZeDk5WmJOU25sTFFBcTBCcEhadFVXeWFXN2RfX085S3RXTGs2Sk0iLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA1OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcFltYmMyQ1gyUFlSY0R2S0N4Q2RIS2hFOUdFTjJWWGRzRjkzaTh3UDdpR0siLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbImUxZmZjNDA5OTY3OTllMGNiNzBiMDY4YTE0ODkzMmMyZDJhNDRhYWNiYmNkMzI0ZDYzYjQ2ZGE4ZThjNmUwM2EiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiaW52XzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRWREU0EiLCJjb3NlIjoicEFFQkF5Y2dCaUZZSUlhbXNxWElSRDVmNEt2Q3NhaENiTXdlY2dPbXZKMGVFUWZFelY4bmlMQXkiLCJjcmVkZW50aWFsSWQiOiJIdEs0YlRwZTMzNVozbmFYUUs0NFdnIiwiZGlkIjoiZGlkOmthc2g6QTRkNFVaVFdQNmZTd1VGM2MyRXJCUWNZUldrVXZmbzlmMllMZ1E3QnBHRW0ifSwicm9sZSI6Im93bmVyIn0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK",
+                      "sig": "MEUCIQD9A5KdEbrLSdHuiIXAFM8hC5FrhexNVSeox8nbb2NvQQIgOfY3D+AkobsshBiiehW9tE+CLIk3nh3BKIYp+kloUa0="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 1,
+                  "claimedAt": "2027-03-01T08:01:00.000Z",
+                  "previousHash": "f857795c3ad8a72266d6db29b67478cafef74f68579c36498a04949152de0cec",
+                  "signature": "ed25519:8d4e98b3b1ba8c4f9d252deaa56f0658d6d9f49afa396442c518b346142da1be9e84f5cd7708b741991d6d6b589d2298b24a977fd8d4bcf90c41b28a6357e1f2",
+                  "path": [
+                    "fb6e422d14ad5a6fab3804d8a5d31d4c85934953fc181be14b65daff677d81d9",
+                    "ff21a28e3abd2fd21c0fe2be034b3b77da3456ff7d23eed4acabef069478404b",
+                    "7ef6b56f6ab0b8d3ede5f6376ebda83f0318eb6d3209a8e75afac2c28ce5caed"
+                  ]
+                }
+              },
+              {
+                "entry": {
+                  "payloadType": "application/vnd.kash.ledger-entry+json",
+                  "payload": "eyJhY3QiOnsibmFtZSI6ImV4YW1wbGUudGFrZSIsInZlcnNpb24iOjF9LCJhY3RvciI6eyJkZXZpY2UiOiJkaWQ6a2FzaDpEbmFlcGNadk01bm55cnBvM2tCTndQTUNXVjlSUHI5ZE44a3UzU29pRVlMZE12Z0EiLCJrZXkiOiJkaWQ6a2FzaDo2NDhqek1EaDdLTUNUbUg3Z1BGZXpuMVFTdm5QZWlTb1hpTHJkemFvcHUyRSIsImtpbmQiOiJzZWF0Iiwic2VhdCI6InNlYXRfMDAwMDAwMDAwMDAwMDAwMDAwMDAwYTAxIn0sImFmdGVyIjp7InJvb3RIYXNoIjoiMjFiYmViNTQ1MGFmMDU2YThkZjU0ZTdmODdmYjA2MDRiOGQ5ZTA5OTM0MjdlNWQxMDgzY2E4YWQ3YjA0MTYzYiIsInRyZWVTaXplIjo0fSwiY2VyZW1vbnkiOnsic2lnbkluIjp7ImFzc2VydGlvbiI6eyJhdXRoZW50aWNhdG9yRGF0YSI6IlZHWjh4NzVpWmZha3pmNGx1Y2lkVXE2bmdYeE9Wd3kyZVA3c1Y4SV9TbW9GQUFBQUFRIiwiY2xpZW50RGF0YUpTT04iOiJleUowZVhCbElqb2lkMlZpWVhWMGFHNHVaMlYwSWl3aVkyaGhiR3hsYm1kbElqb2lhbGhhVTNCV1FWQktVbU5DTlhKR2VuYzFVR1pRTjFOdWFuTk1UVU5hYWxONlNsZEVjelJ2Tld4QlFTSXNJbTl5YVdkcGJpSTZJbWgwZEhCek9pOHZZV050WlM1bGVHRnRjR3hsSWl3aVkzSnZjM05QY21sbmFXNGlPbVpoYkhObGZRIiwiY3JlZGVudGlhbElkIjoiRkZrazBCY3I0Z1JySWk0LVFrNUI2ZyIsInNpZ25hdHVyZSI6InFIcXVFQnJzdGhoQ3NuWDZZYjcwN0NxV3dFMlBEdVJGU3EzTXhRV2xZd3AyZVN1SGROZVRpOFNWSU5kY0t0OXZpVmphX2ZDVmF2TWFlMTFyN2g4WEJBIn0sImNoYWxsZW5nZSI6eyJjb2RlIjoiSzQwOWJmMDM0d3NuNGEyTkRUZXJCWU4tNlA4SGZZYXd1UmtaYnJpcVo1dyIsImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwiaXNzdWVkQXQiOiIyMDI3LTAzLTAxVDA4OjAzOjMwLjAwMFoiLCJub25jZSI6Ilp0SzQ5UDFuM28xZXc5NUhDZE9SdzVaa3dpbzNjSUJxLTA3QmMtUThVTFkiLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnQiOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInB1cnBvc2UiOiJzaWduLWluIiwidW50aWwiOiIyMDI3LTAzLTAxVDA4OjA4OjMwLjAwMFoiLCJ2IjoiY2hhbGxlbmdlLzIifSwic3RhdGVtZW50Ijp7ImNhcnJpZXIiOiJkaWQ6a2FzaDpEbmFlcGNadk01bm55cnBvM2tCTndQTUNXVjlSUHI5ZE44a3UzU29pRVlMZE12Z0EiLCJvcmlnaW4iOiJodHRwczovL2FjbWUuZXhhbXBsZSIsInBhcnRzIjpbIjY3ODhlMjk4OTQ5ZDU4MDVjZTgyOWJkM2FiNTJhNzU5YTBjZGY3MWY5NDMxMDgzNzQ4MWQ3NWYzNjU2NDhjMTAiXSwidiI6InNlYXQtc2lnbi1pbi8yIn19fSwiZGF0YSI6eyJpbnZpdGF0aW9uIjoiY2xtXzAwMDAwMDAwMDAwMDAwMDAwMDAwMGEwMSIsInBhc3NrZXkiOnsiYWxnIjoiRWREU0EiLCJjb3NlIjoicEFFQkF5Y2dCaUZZSUVzWDdoZDJ4R0VLTl95NHpIWklvLWFFYzdoM1VZZVh4M2ZoNGdCVGhpeXYiLCJjcmVkZW50aWFsSWQiOiJGRmtrMEJjcjRnUnJJaTQtUWs1QjZnIiwiZGlkIjoiZGlkOmthc2g6NjQ4anpNRGg3S01DVG1IN2dQRmV6bjFRU3ZuUGVpU29YaUxyZHphb3B1MkUifX0sImVzdGFibGlzaG1lbnQiOiJlc3RfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3IiwibWFuZGF0ZSI6bnVsbCwib2JqZWN0cyI6W10sInByaW5jaXBhbCI6ImRpZDprYXNoOkJCUm53bWhOSzNOZllQdVRaNFdSdmZZQktnaFdReEwzRGh1M1dybVplRjZ5IiwicnVsZSI6bnVsbCwidiI6ImxlZGdlci1lbnRyeS8yIn0=",
+                  "signatures": [
+                    {
+                      "keyid": "did:kash:DnaepcZvM5nnyrpo3kBNwPMCWV9RPr9dN8ku3SoiEYLdMvgA",
+                      "sig": "MEQCIAV/5RQzlORtAWVGiKposy8XbcCzV3gR4HOLLWR5KYOxAiBsvMoMNAQh+Or1sSBtiWWfgilIExcSSe7AtDMjp7wxJQ=="
+                    }
+                  ]
+                },
+                "at": {
+                  "stepIndex": 4,
+                  "claimedAt": "2027-03-01T08:04:00.000Z",
+                  "previousHash": "e560254d318a4332fe458b4b5c4b6322d3368a612c7239db0298714996a850e1",
+                  "signature": "ed25519:1331a1f0528c816baaa44ccfa32d50dbdf89301a65037d26cb50a31c83a8284e5941b4f09914bbe3d60d6752ad51a55070a6b10c13171e32a80d696f944dda71",
+                  "path": [
+                    "21bbeb5450af056a8df54e7f87fb0604b8d9e0993427e5d1083ca8ad7b04163b"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "opening": {
+          "stepIndex": 0,
+          "body": {
+            "v": "ledger-entry/2",
+            "establishment": "est_0123456789abcdef01234567",
+            "act": {
+              "name": "example.open",
+              "version": 1
+            },
+            "actor": {
+              "kind": "host",
+              "key": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+            },
+            "principal": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+            "mandate": null,
+            "rule": null,
+            "objects": []
+          }
+        },
+        "zones": [
+          {
+            "stepIndex": 2,
+            "body": {
+              "v": "ledger-entry/2",
+              "establishment": "est_0123456789abcdef01234567",
+              "act": {
+                "name": "example.zone",
+                "version": 1
+              },
+              "actor": {
+                "kind": "host",
+                "key": "did:kash:GRUDvp1tQSKERcJEmwjBDmNyQgLizWk2ACdhQ6nqmjFx"
+              },
+              "principal": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+              "mandate": null,
+              "rule": null,
+              "objects": [],
+              "data": {
+                "zone": "Asia/Karachi"
+              },
+              "after": {
+                "treeSize": 2,
+                "rootHash": "afaa2711416fdb817372e31038e65f274727fb36bb4089d1f8c58192a6ef9bc9"
+              }
+            }
+          }
+        ],
+        "takes": [
+          {
+            "stepIndex": 1,
+            "body": {
+              "v": "ledger-entry/2",
+              "establishment": "est_0123456789abcdef01234567",
+              "act": {
+                "name": "example.take",
+                "version": 1
+              },
+              "actor": {
+                "kind": "seat",
+                "seat": "seat_000000000000000000000a01",
+                "key": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm",
+                "device": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK"
+              },
+              "principal": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+              "mandate": null,
+              "rule": null,
+              "objects": [],
+              "data": {
+                "invitation": "inv_000000000000000000000a01",
+                "role": "owner",
+                "passkey": {
+                  "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+                  "alg": "EdDSA",
+                  "cose": "pAEBAycgBiFYIIamsqXIRD5f4KvCsahCbMwecgOmvJ0eEQfEzV8niLAy",
+                  "did": "did:kash:A4d4UZTWP6fSwUF3c2ErBQcYRWkUvfo9f2YLgQ7BpGEm"
+                }
+              },
+              "ceremony": {
+                "signIn": {
+                  "statement": {
+                    "v": "seat-sign-in/2",
+                    "carrier": "did:kash:DnaepYmbc2CX2PYRcDvKCxCdHKhE9GEN2VXdsF93i8wP7iGK",
+                    "origin": "https://acme.example",
+                    "parts": [
+                      "e1ffc40996799e0cb70b068a148932c2d2a44aacbbcd324d63b46da8e8c6e03a"
+                    ]
+                  },
+                  "assertion": {
+                    "credentialId": "HtK4bTpe335Z3naXQK44Wg",
+                    "authenticatorData": "VGZ8x75iZfakzf4lucidUq6ngXxOVwy2eP7sV8I_SmoFAAAAAQ",
+                    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiUlQ1QjdNaHFsNlhHNmpReG5peEhKQTRVcXA3eF9EN3p0YUYyV0I3TzNXYyIsIm9yaWdpbiI6Imh0dHBzOi8vYWNtZS5leGFtcGxlIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+                    "signature": "RKyrZZ7Ne7EUac_kU0xMeAvApiVhjPxoLs6ExA6kDfssLHk6lmOrZepG05Kh_ZvKB8vr_JrYekBWm-KxA9w6Cg"
+                  },
+                  "challenge": {
+                    "v": "challenge/2",
+                    "purpose": "sign-in",
+                    "part": "https://acme.example",
+                    "establishment": "est_0123456789abcdef01234567",
+                    "origin": "https://acme.example",
+                    "nonce": "QUdhYx99ZbNSnlLQAq0BpHZtUWyaW7d__O9KtWLk6JM",
+                    "issuedAt": "2027-03-01T08:00:30.000Z",
+                    "until": "2027-03-01T08:05:30.000Z",
+                    "code": "dEAf6DEBCvsEDd3TdjdHnJlCorWQexMzkb1OZVF1j00"
+                  }
+                }
+              },
+              "after": {
+                "treeSize": 1,
+                "rootHash": "fb6e422d14ad5a6fab3804d8a5d31d4c85934953fc181be14b65daff677d81d9"
+              }
+            }
+          },
+          {
+            "stepIndex": 4,
+            "body": {
+              "v": "ledger-entry/2",
+              "establishment": "est_0123456789abcdef01234567",
+              "act": {
+                "name": "example.take",
+                "version": 1
+              },
+              "actor": {
+                "kind": "seat",
+                "seat": "seat_000000000000000000000a01",
+                "key": "did:kash:648jzMDh7KMCTmH7gPFezn1QSvnPeiSoXiLrdzaopu2E",
+                "device": "did:kash:DnaepcZvM5nnyrpo3kBNwPMCWV9RPr9dN8ku3SoiEYLdMvgA"
+              },
+              "principal": "did:kash:BBRnwmhNK3NfYPuTZ4WRvfYBKghWQxL3Dhu3WrmZeF6y",
+              "mandate": null,
+              "rule": null,
+              "objects": [],
+              "data": {
+                "invitation": "clm_000000000000000000000a01",
+                "passkey": {
+                  "credentialId": "FFkk0Bcr4gRrIi4-Qk5B6g",
+                  "alg": "EdDSA",
+                  "cose": "pAEBAycgBiFYIEsX7hd2xGEKN_y4zHZIo-aEc7h3UYeXx3fh4gBThiyv",
+                  "did": "did:kash:648jzMDh7KMCTmH7gPFezn1QSvnPeiSoXiLrdzaopu2E"
+                }
+              },
+              "ceremony": {
+                "signIn": {
+                  "statement": {
+                    "v": "seat-sign-in/2",
+                    "carrier": "did:kash:DnaepcZvM5nnyrpo3kBNwPMCWV9RPr9dN8ku3SoiEYLdMvgA",
+                    "origin": "https://acme.example",
+                    "parts": [
+                      "6788e298949d5805ce829bd3ab52a759a0cdf71f94310837481d75f365648c10"
+                    ]
+                  },
+                  "assertion": {
+                    "credentialId": "FFkk0Bcr4gRrIi4-Qk5B6g",
+                    "authenticatorData": "VGZ8x75iZfakzf4lucidUq6ngXxOVwy2eP7sV8I_SmoFAAAAAQ",
+                    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoialhaU3BWQVBKUmNCNXJGenc1UGZQN1NuanNMTUNaalN6SldEczRvNWxBQSIsIm9yaWdpbiI6Imh0dHBzOi8vYWNtZS5leGFtcGxlIiwiY3Jvc3NPcmlnaW4iOmZhbHNlfQ",
+                    "signature": "qHquEBrsthhCsnX6Yb707CqWwE2PDuRFSq3MxQWlYwp2eSuHdNeTi8SVINdcKt9viVja_fCVavMae11r7h8XBA"
+                  },
+                  "challenge": {
+                    "v": "challenge/2",
+                    "purpose": "sign-in",
+                    "part": "https://acme.example",
+                    "establishment": "est_0123456789abcdef01234567",
+                    "origin": "https://acme.example",
+                    "nonce": "ZtK49P1n3o1ew95HCdORw5Zkwio3cIBq-07Bc-Q8ULY",
+                    "issuedAt": "2027-03-01T08:03:30.000Z",
+                    "until": "2027-03-01T08:08:30.000Z",
+                    "code": "K409bf034wsn4a2NDTerBYN-6P8HfYawuRkZbriqZ5w"
+                  }
+                }
+              },
+              "after": {
+                "treeSize": 4,
+                "rootHash": "21bbeb5450af056a8df54e7f87fb0604b8d9e0993427e5d1083ca8ad7b04163b"
+              }
+            }
+          }
+        ]
+      },
+      "valid": true,
+      "faults": []
     }
   ]
 }
