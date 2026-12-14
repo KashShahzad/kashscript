@@ -46,6 +46,7 @@ import {
 } from "./format.ts";
 import { dayEndsAt } from "./day.ts";
 import { checkEvidence, type EvidenceDeclared, type EvidenceVerdict, type ShownRow } from "./evidence.ts";
+import { placedRows, type PlacedRows } from "./placed.ts";
 import { headExtends, type ReadHead, readHead, rowHashOf, rowInHead } from "./proof.ts";
 import { type AskedPart, type Challenge, namesItsPart, partHashOf, passkeyChallengeFor, readChallenge, readStatement, type RegisterChallenges, type SignInCeremony, statementOf } from "./statement.ts";
 import type { HeadRef } from "./tree.ts";
@@ -353,6 +354,22 @@ export class SeatDeviceBase {
   }
 
   /**
+   * The rows the host's head answer placed under its head (WS-11, 3 of 5): the ledger's opening, its time-zone entries
+   * and this seat's own takes, each proving its place under the answered head, which must be one this device holds —
+   * take it first (`see`). What the rows mean is the caller's to read, by each body's act: this device names none. An
+   * answer whose placements do not prove is the ledger not as this device saw it.
+   */
+  async placedIn(answer: unknown): Promise<PlacedRows> {
+    const a = isObj(answer) ? answer : {};
+    const read = await readHead(a.head, this.ledger.hostKey);
+    if (!read.ok) throw this.notAsSeen(read.code, read.message, false);
+    if (!this.heads.some((h) => sameHead(h.ref, read.head))) throw new Error("HEAD_NOT_HELD: take the head first (see), then read what is placed under it.");
+    const rows = await placedRows(a.placed, read.head, this.ledger, this.seatInfo?.id ?? null);
+    if (rows === null) throw this.notAsSeen("ROW_NOT_WHAT_WAS_SIGNED", "A row the host placed under its head does not prove its place there, or is not this ledger's.", false);
+    return rows;
+  }
+
+  /**
    * The host's answer to an entry this device signed: the row is that entry, at the time the host claims; it is in the
    * ledger's signed head; and that head holds everything the entry named. Anything else is refused, in words, and what the
    * device held it holds still. It says whether the host's time is far from this device's own, which is recorded nowhere.
@@ -433,7 +450,16 @@ export class SeatDeviceBase {
   /** Every other part's challenge names the part it was asked of and this page's address, or nothing is signed (R2). */
   private asked(own: Challenge, others: readonly AskedPart[]): AskedPart[] {
     for (const o of others) {
-      if (o.part === this.part) throw new Error("CHALLENGE_NOT_FOR_PART: this ledger's part is asked once.");
+      if (o.part === this.part) {
+        // WS-11, 4 of 5 (§4.4, §4.6): the organisation's establishments at one address are served by one part, so a
+        // SIBLING establishment's challenge rides the same touch. It must be this part's own challenge, of this purpose,
+        // at this address, for ANOTHER establishment: this ledger's part is still asked once for this ledger.
+        const c = o.challenge;
+        if (!readChallenge(c, own.purpose) || c.part !== this.part || c.origin !== this.ledger.origin || c.establishment === this.ledger.establishment) {
+          throw new Error("CHALLENGE_NOT_FOR_PART: this ledger's part is asked once, beside a sibling establishment's own challenge at this address.");
+        }
+        continue;
+      }
       if (!namesItsPart(o.challenge, o.part, this.ledger.origin)) throw new Error(`CHALLENGE_NOT_FOR_PART: the challenge given by ${o.part} does not name it and this address.`);
     }
     return [{ part: this.part, challenge: own }, ...others];
@@ -547,6 +573,23 @@ export class SeatDeviceBase {
     if (assertion === null) throw new Error("PASSKEY_MISSING: no passkey for this address here.");
     if (this.seatInfo !== null && assertion.credentialId !== this.seatInfo.passkey.credentialId) throw new Error("PASSKEY_OTHER: another passkey signed than this seat's.");
     this.signInCeremony = { statement: ss, assertion, challenge: own };
+    return this.signInCeremony;
+  }
+
+  /**
+   * Adopt the one touch's statement for a sibling establishment at this address (WS-11, 4 of 5; §4.4): the passkey signed
+   * ONE statement holding every establishment's challenge, on the device whose key both ledgers' requests name. This
+   * sibling's device holds its own challenge in that statement and carries the same assertion; nothing is signed again.
+   * The statement must name this device key and this address, and hold this part's challenge for this ledger, or nothing
+   * is adopted (R1, R2).
+   */
+  async signInWith(touch: { readonly statement: unknown; readonly assertion: SignInCeremony["assertion"] }, challenge: unknown): Promise<SignInCeremony> {
+    const own = this.ownChallenge(challenge, "sign-in");
+    const s = touch.statement;
+    if (!readStatement(s, SIGN_IN_STATEMENT_FORMAT)) throw new Error("STATEMENT_SHAPE: this is not a sign-in statement.");
+    if (s.carrier !== this.did || s.origin !== this.ledger.origin) throw new Error("STATEMENT_NOT_THIS_DEVICE: the one touch's statement names another device key or another address.");
+    if (!s.parts.includes(await partHashOf(this.part, own))) throw new Error("CHALLENGE_NOT_FOR_PART: the one touch's statement does not hold this ledger's challenge.");
+    this.signInCeremony = { statement: s, assertion: touch.assertion, challenge: own };
     return this.signInCeremony;
   }
 

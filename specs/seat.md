@@ -1,8 +1,8 @@
 # The seat's device: its sign-in, its entries, the ledger's heads, evidence and the day
 
-**`specs/seat.md` — seat-sign-in/2 and the seat's formats · BUILT 2026-12-06, changed 2026-12-07 (§7: a take's key is its COSE key's own) · `@kashscript/seat` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
+**`specs/seat.md` — seat-sign-in/2 and the seat's formats · BUILT 2026-12-06, changed 2026-12-07 (§7: a take's key is its COSE key's own) and 2026-12-14 (OS-11s: a sibling establishment's challenge and `signInWith`, §2; rows placed under a head, §6.7; §12) · `@kashscript/seat` (Apache-2.0; this text CC BY 4.0). Decision record: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).**
 
-> **Its reference is `@kashscript/seat` 0.1.0-alpha.1,** with attest 0.3.0-alpha.9 (on npm under `alpha` since 2026-12-07), which registers the names this text uses, published under `alpha` by the founder's step. **0.1.0-alpha.0, published on 2026-12-07 before the review's findings were closed (ADR-0041's dated notes), must not be used.**
+> **Its reference is `@kashscript/seat` 0.1.0-alpha.2** (OS-11s, ADR-0043), with attest 0.3.0-alpha.11, which registers the names this text uses, published under `alpha` by the founder's step. **0.1.0-alpha.0, published on 2026-12-07 before the review's findings were closed (ADR-0041's dated notes), must not be used; 0.1.0-alpha.1 lacks the device's placed rows, the sibling challenge and `signInWith`.**
 
 Code: [`packages/seat/`](../packages/seat/). The source is the authority. Where this text and the code differ, the code says what a device does, and this text is to be corrected.
 
@@ -25,6 +25,7 @@ A seat is a role, a sign-in and a mandate, and nothing else. Its device is the c
 - checks each part's challenge before the passkey is touched, and builds that statement itself;
 - signs the seat's entries and reads with the device key;
 - holds the ledger's host to every head it has checked. A ledger that lost, moved or changed a row the device saw is refused, in words;
+- checks that each row the host places under a head it holds is a row of this ledger there, before a page reads it;
 - checks a row's evidence before it shows the row as signed;
 - reads and writes days in the business's time zone, so that a ledger never needs a time-zone database to replay.
 
@@ -41,7 +42,7 @@ What the formats never carry: a challenge names no seat. A statement names no se
 - **A tagged hash** is `TH(tag, v) = SHA-256(UTF-8(tag) ‖ UTF-8(JCS(v)))`. Every tag here ends in a line feed, written `\n` (byte 0x0A), which is part of its bytes.
 - **A leaf** is `LEAF(tag, h) = SHA-256(0x00 ‖ UTF-8(tag) ‖ h)`, with `h` 32 raw bytes. **A node** is `NODE(l, r) = SHA-256(0x01 ‖ l ‖ r)` (RFC 6962).
 - **DSSE** (v1) is `{ "payloadType", "payload", "signatures": [ { "keyid", "sig" } ] }`. A signature is over `PAE = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body`, where SP is byte 0x20 and LEN is a byte length in decimal. Every envelope in this file is signed over `JCS(body)` (attest's `signEnvelope` with `{ canonical: true }`). A signature verifies under the key its `keyid` names: Ed25519 is 64 raw bytes, and ES256 is strict DER, low-S only. attest's `verifyEnvelope` passes when at least one signature verifies, and skips a sibling it cannot read.
-- **A key's name** is `did:kash:` followed by base58btc (alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`, each leading zero byte written `1`) of: for Ed25519, the 32 raw bytes; for P-256, `0x80 0x24` and the 33-byte compressed point (`0x02` for an even y, `0x03` for an odd one). The same key's standard spelling is `did:key:z…` ([did-kash.md](did-kash.md) §3). A DSSE check resolves either spelling, with or without a `#fragment`, of at most 128 characters before the fragment (attest's `resolveVerificationKey`). The device writes `did:kash`. **Every comparison of names in this file is of exact strings**: the `did:key` spelling of the same key is another string, and fails it. "Signed by K" means `signedBy`: exactly one signature, its `keyid` the string K, and it verifies.
+- **A key's name** is `did:kash:` followed by base58btc (alphabet `123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz`, each leading zero byte written `1`) of: for Ed25519, the 32 raw bytes; for P-256, `0x80 0x24` and the 33-byte compressed point (`0x02` for an even y, `0x03` for an odd one). The same key's standard spelling is `did:key:z…` ([did-kash.md](did-kash.md) §3). A DSSE check resolves either spelling, with or without a `#fragment`, of at most 128 characters before the fragment (attest's `resolveVerificationKey`). The device writes `did:kash`. **Every comparison of names in this file is of exact strings**: the `did:key` spelling of the same key is another string, and fails it. "Signed by K" means `signedBy(env, K)`: `env` is an object whose `payloadType` is an entry's, `application/vnd.kash.ledger-entry+json`; it has exactly one signature; that signature's `keyid` is the string K; and attest's `verifyEnvelope`, resolving keys with `resolveVerificationKey`, verifies it, with K among the keyids it verified. A fault inside the check is false, never a throw. K may be either spelling of a key, so long as the `keyid` is that very string.
 - **Instants** are written as `Date.prototype.toISOString` writes them. Where a check reads one, it asks for `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$` (ISO_INSTANT) and reads it with `Date.parse`. Durations are in milliseconds.
 
 ## 1. Formats and names
@@ -113,10 +114,21 @@ A part hands a challenge to anyone at its address and keeps no copy. The challen
 2. `c.part === P`, `c.origin === ledger.origin` and `c.establishment === ledger.establishment`. Else `CHALLENGE_NOT_FOR_PART`.
 3. The device learns the host's clock from the challenge: its offset is `Date.parse(c.issuedAt)` less the device's own clock, when that is a number. Every request's `at` is written with it (§5.4). Nothing is refused for a time.
 4. For a take, steps 1 to 3 run for the registration's challenge (purpose `register`), then for the sign-in's (purpose `sign-in`). Then, when the device holds no head yet, the head the answer carries must pass `readHead` (§6.3), else `LedgerNotAsSeen` with `HEAD_NOT_THIS_LEDGERS`. That head is the first it holds the host to (§6.5).
-5. Each other part's challenge, in the order given (`others`, a list of `{ part, challenge }`): one whose `part` is `P` is refused with `CHALLENGE_NOT_FOR_PART` (the device's own part is asked once), and so is one for which `namesItsPart(o.challenge, o.part, ledger.origin)` is false. `namesItsPart(c, part, origin)` is true when `c` is an object (not `null`, not an array), `c.part === part` and `c.origin === origin`. Nothing else of another part's challenge is read: it is opaque here.
-6. The statement is built (§3): one to eight parts in all, and no two equal part hashes, else a plain error with no code.
+5. Each other challenge, in the order given (`others`, a list of `{ part, challenge }`):
+   - **One asked of `P` (`o.part === P`) is a sibling establishment's.** An organisation's establishments at one address are served by one part, so a sibling's challenge rides the same touch. It is admitted only when `readChallenge(o.challenge, purpose)` holds, `purpose` being the device's own challenge's (so it has a `challenge/2`'s shape, with an `invitation` for a registration only); `o.challenge.part === P`; `o.challenge.origin === ledger.origin`; and `o.challenge.establishment !== ledger.establishment`. Anything else asked of `P`, a fault of shape included, is refused with `CHALLENGE_NOT_FOR_PART`: this ledger's own part is asked once for this ledger. A sibling's code and times are not checked here: they are the part's (§4.10).
+   - **One asked of another part** is refused with `CHALLENGE_NOT_FOR_PART` when `namesItsPart(o.challenge, o.part, ledger.origin)` is false. `namesItsPart(c, part, origin)` is true when `c` is an object (not `null`, not an array), `c.part === part` and `c.origin === origin`. Nothing else of another part's challenge is read: it is opaque here.
+6. The statement is built (§3): one to eight parts in all, siblings included, and no two equal part hashes, else a plain error with no code.
 
 In a take, the registration's other parts (step 5) are checked before the passkey is made, and the sign-in's after it is made and before it signs.
+
+**One touch for sibling establishments: `signInWith(touch, challenge)`.** A device that signed in with a sibling's challenge among its others holds a statement that holds both establishments' challenges, and one assertion over it. A device for the sibling, with the same device key and the sibling's ledger, adopts them: nothing is signed again, and the passkey is not asked. `touch` is `{ statement, assertion }`, as the first device holds them (`signedIn`), and `challenge` is the sibling's own. In this order:
+
+1. `challenge` passes steps 1 and 2 for purpose `sign-in`, on this device's ledger. Else `CHALLENGE_SHAPE` or `CHALLENGE_NOT_FOR_PART`. As in step 3, the device learns the host's clock from it, even when a later step refuses.
+2. `readStatement(touch.statement, "seat-sign-in/2")` holds (§3). Else `STATEMENT_SHAPE`.
+3. The statement's `carrier` is this device's key's name, and its `origin` is `ledger.origin`. Else `STATEMENT_NOT_THIS_DEVICE`.
+4. `partHashOf(P, challenge)` is in the statement's `parts`. Else `CHALLENGE_NOT_FOR_PART`.
+
+The device then holds `{ statement: touch.statement, assertion: touch.assertion, challenge }` as its sign-in, and gives it. Until then its sign-in is as it was. The assertion is not read: the part checks it (§4.10), as it checks every sign-in. A `touch` that is `null` or absent throws at step 2, with no code; any other that holds no statement is `STATEMENT_SHAPE`.
 
 ## 3. The statement
 
@@ -264,7 +276,7 @@ The device gives a part, inside a signed request or entry, the statement, the pa
 - its own code: `challengeIsHosts(secret, challenge)`. Only it can;
 - its times, `issuedAt` and `until`, by its own clock;
 - `readChallenge(challenge, purpose)` and `readStatement(statement, v)`;
-- that `partHashOf(its own address, challenge)` is in `statement.parts`;
+- that `partHashOf(its own address, challenge)` is in `statement.parts`. After one touch for sibling establishments, each establishment's request carries the one statement with its own challenge, and is checked so;
 - that the statement's `carrier` is the key that signed the request or the entry, and that the statement's and the challenge's `origin` is its establishment's address;
 - the passkey: `checkRegistration(registration, passkeyChallengeFor(registration statement), place)` when one is made, and `checkAssertion(assertion, the passkey it holds, passkeyChallengeFor(statement), place)` for each signature;
 - a request's age: `at` no more than `SEAT_REQUEST_MAX_AGE_MS` (2 minutes) before its own clock, and `EXPORT_REQUEST_MAX_AGE_MS` (also 2 minutes) for an export request.
@@ -464,7 +476,27 @@ The device holds the heads it checked and has not yet seen inside a later one: o
 
 ### 6.6 `LedgerNotAsSeen`
 
-Every refusal in §6.5 is a `LedgerNotAsSeen` error. Its `name` is `"LedgerNotAsSeen"`, and its `code` is one of `LEDGER_SHORTER`, `LEDGER_CHANGED`, `HEAD_NOT_THIS_LEDGERS` and `ROW_NOT_WHAT_WAS_SIGNED`. `held` is the envelopes of the heads the device holds. `answered` is true when the host said the entry is in the ledger (from `admitted`), so that nothing says it was not recorded. `heldSigned` says whether the device could check the host's signature on every head it holds. What the device held, it still holds.
+Every refusal in §6.5, and every refusal in §6.7 but `HEAD_NOT_HELD`, is a `LedgerNotAsSeen` error. Its `name` is `"LedgerNotAsSeen"`, and its `code` is one of `LEDGER_SHORTER`, `LEDGER_CHANGED`, `HEAD_NOT_THIS_LEDGERS` and `ROW_NOT_WHAT_WAS_SIGNED`. `held` is the envelopes of the heads the device holds. `answered` is true when the host said the entry is in the ledger (from `admitted`), so that nothing says it was not recorded, and false from `see` and `placedIn`. `heldSigned` says whether the device could check the host's signature on every head it holds. What the device held, it still holds.
+
+### 6.7 Rows placed under a head: `placedIn(answer)`
+
+The host's answer to a head request (§6.5) may carry, beside the head, rows of the ledger placed under it: `{ head, extends, placed: { opening, zones, takes } }`. `opening` is the ledger's first row, `zones` the rows that set the business's time zone (§8), and `takes` the asking seat's own takes. So a page reads a day only in a zone its own ledger holds, and holds the seat a sign-in named to a take the ledger carries. Which rows are zones and takes is the host's to choose, and the caller's to read by each body's act: the device names no act, and reads `zones` and `takes` as lists of rows. The page takes the head first (`see`), then reads what is placed under it. `extends` is `see`'s, and is not read here.
+
+`placedIn(answer)` takes nothing as given. In this order:
+
+1. `answer` is read as an object (anything else as `{}`), and `readHead(answer.head, hostKey)` accepts its head (§6.3). Else `LedgerNotAsSeen` with `HEAD_NOT_THIS_LEDGERS`.
+2. The device holds that head: one of the heads it holds (§6.5) has the same size and root. Any of them will do, an earlier one too. Else a plain error whose code is `HEAD_NOT_HELD`.
+3. `answer.placed` is an object whose members are exactly `opening`, `takes` and `zones`, and `zones` and `takes` are arrays.
+4. **A placed row** `p`, under that head: `p` is an object, and so are `p.entry` and `p.at`; `at.stepIndex` is a safe integer with `0 ≤ stepIndex < head.treeSize`; `at.claimedAt` matches ISO_INSTANT; `at.previousHash` is HEX64; `at.signature` is a string; `at.path` is an array of HEX64 strings; `rowHashOf(p.entry, { sessionId: "ledger:" + ledger.establishment, stepIndex, hostKey, claimedAt, previousHash, signature })` is not null, and `rowInHead` holds for it at `stepIndex`, under the head, by `path` (§6.2: a path of more than 64 fails); `p.entry.payloadType` is `application/vnd.kash.ledger-entry+json`; `bodyOf(p.entry)` reads, with `v` `"ledger-entry/2"` or `"ledger-entry/1"`; and the body's `establishment` and `principal` are the ledger's (`ledger.establishment`, `ledger.orgDid`).
+5. **The opening** is a placed row at `stepIndex` 0, whose body's actor is `{ kind: "host", key: hostKey }`, and which is signed by the host's key (§0). It is known by who signed it and where, never by an act's name.
+6. **Each zone**, in order, is a placed row.
+7. **Each take**, in order, is a placed row whose body's actor is a seat (`kind` `"seat"`). When the device holds a seat (from a take, §5.2; from a sign-in's answer, §5.7; or by `remember`, after a restart), the actor's `seat` is that seat's id. A device that holds no seat yet takes any seat's take.
+
+A fault in steps 3 to 7 refuses the whole answer, with `LedgerNotAsSeen` and `ROW_NOT_WHAT_WAS_SIGNED`, and nothing in it is read. Whatever the answer, the device's heads do not change.
+
+It gives `{ opening, zones, takes }`, in the order given, each row as `{ entry, body, at: { stepIndex, claimedAt, previousHash, signature, path } }`: the envelope as given, its body as `bodyOf` reads it, and those five members of its `at`.
+
+What it does not check: the signature on a zone or a take (only the opening's), a take's sign-in, any row's act, the order of the rows, or a row given twice. A take that names a seat is read as that seat's whoever signed it: the host vouches for it by placing it in the head it signed, and the ledger's own rules, which the host applies when it admits a row, are what refuse it. A placement proves that a row is the ledger's under this head; it never proves that no later row (a later zone) was withheld. What bounds that is what bounds every row: the heads' extensions, the witnesses' stamps, and the next entry naming the head its device saw (§6.5). `placedIn` throws, instead of refusing, when the body of the opening, or of a take, reads but has no `actor`. No conformance case holds one.
 
 ## 7. Evidence
 
@@ -575,10 +607,11 @@ Each code that the device's own checks raise has its words, so that a page can s
 
 | Code | Raised by | Key |
 |---|---|---|
-| `CHALLENGE_NOT_FOR_PART` | the device's challenge checks (§2) | `refusal.passkey-elsewhere` |
-| `CHALLENGE_SHAPE` | the device's challenge checks (§2) | `refusal.sign-in-again` |
+| `CHALLENGE_NOT_FOR_PART` | the device's challenge checks, and `signInWith` (§2) | `refusal.passkey-elsewhere` |
+| `CHALLENGE_SHAPE` | the device's challenge checks, and `signInWith` (§2) | `refusal.sign-in-again` |
 | `DAY_SHAPE` | `dayEndsAt`, `dayStartsAt`, `dayNoonAt`, and a mandate until a day (§8, §5.2) | `refusal.day` |
-| `HEAD_NOT_THIS_LEDGERS` | `readHead`, `see`, `admitted`, a take (§6) | `refusal.ledger-not-as-seen` |
+| `HEAD_NOT_HELD` | `placedIn`, for a head the device does not hold (§6.7) | `refusal.head-first` |
+| `HEAD_NOT_THIS_LEDGERS` | `readHead`, `see`, `admitted`, `placedIn`, a take (§6) | `refusal.ledger-not-as-seen` |
 | `LEDGER_CHANGED` | `see`, `admitted` (§6.5) | `refusal.ledger-not-as-seen` |
 | `LEDGER_SHORTER` | `see` (§6.5) | `refusal.ledger-not-as-seen` |
 | `PASSKEY_ALG_REFUSED` | `checkRegistration`, `passkeyOfCose` (§4) | `refusal.passkey-kind` |
@@ -594,9 +627,11 @@ Each code that the device's own checks raise has its words, so that a page can s
 | `PASSKEY_SIGNATURE` | `checkAssertion` (§4.7) | `refusal.not-signed` |
 | `PASSKEY_UNREADABLE` | `checkRegistration`, `checkAssertion`, `passkeyOfCose` (§4) | `refusal.passkey-kind` |
 | `PASSKEY_WRONG_CEREMONY` | `checkRegistration`, `checkAssertion` (§4) | `refusal.passkey-elsewhere` |
-| `ROW_NOT_WHAT_WAS_SIGNED` | `admitted` (§6.5) | `refusal.ledger-not-as-seen` |
+| `ROW_NOT_WHAT_WAS_SIGNED` | `admitted`, `placedIn` (§6.5, §6.7) | `refusal.ledger-not-as-seen` |
 | `SIGN_IN_NOT_FRESH` | `passkeyLink` (§5.2) | `refusal.sign-in-again` |
 | `SIGN_IN_SEAT` | `rememberSignIn` (§5.7) | `refusal.passkey-other` |
+| `STATEMENT_NOT_THIS_DEVICE` | `signInWith`, for a statement naming another device key or address (§2) | `refusal.sign-in-again` |
+| `STATEMENT_SHAPE` | `signInWith`, for a statement that is not a sign-in's (§2) | `refusal.sign-in-again` |
 
 | Key | English words |
 |---|---|
@@ -608,6 +643,7 @@ Each code that the device's own checks raise has its words, so that a page can s
 | `refusal.sign-in-again` | Your sign-in is over, or too old for this. Sign in again with your passkey. |
 | `refusal.ledger-not-as-seen` | This business's ledger is not what this device saw before: something in it is missing or changed. Keep this device's copy and tell the owner. A stop is still taken. |
 | `refusal.day` | That is not a day, as 2027-02-28. |
+| `refusal.head-first` | This screen fell out of step with the ledger. Try again. |
 
 `refusalCodeOf(e)` reads a refusal's code: an error's `code` member when it matches `^[A-Z][A-Z0-9_]{2,63}$`, else the code that begins its message (`CODE: …`), else null. `seatRefusalWords` gives null for a code that is not an own member of `SEAT_REFUSALS`.
 
@@ -879,7 +915,7 @@ The cases are in `specs/tck/seat@2/`: `make-cases.mjs`, which writes them, and `
 - `faults` is a list. For a refusal it holds exactly one code, as `refusalCodeOf` reads it from the error thrown, or as the `code` of the refusal returned; the codes are those of §9. It is empty when `valid` is true, and empty for the kinds whose refusals carry no code. It never holds words.
 - `at` is an instant, the device's clock when an answer arrives. Only `admitted` reads it (the runner passes `Date.parse(at)` as `atMs`); every other kind leaves it out.
 
-Byte fields are in their wire form: base64url in WebAuthn's fields, base64 in DSSE, hex where a kind says so. A runner that needs a device makes one with `SeatDeviceBase.make(stub, ledger)`, where the stub authenticator's `get` resolves `null` and its `create` throws `PASSKEY_MISSING`, and fills any member of `ledger` a case does not give with any string. A head case needs a runtime with Ed25519: where `readHead` gives `signatureChecked: false`, the case fails.
+Byte fields are in their wire form: base64url in WebAuthn's fields, base64 in DSSE, hex where a kind says so. A runner that needs a device makes one with `SeatDeviceBase.make(stub, ledger)`, where the stub authenticator's `get` resolves `null` and its `create` throws `PASSKEY_MISSING`, and fills any member of `ledger` a case does not give with any string. A device that must have a given key (`sign-in-with`) is restored instead, `SeatDeviceBase.restore({ privateKey, publicKeyRaw }, stub, ledger)`, with the case's public key and the private half of any P-256 key: that kind signs nothing. A head case needs a runtime with Ed25519: where `readHead` gives `signatureChecked: false`, the case fails.
 
 ### 11.3 The kinds
 
@@ -907,6 +943,7 @@ Byte fields are in their wire form: base64url in WebAuthn's fields, base64 in DS
 | `read-day` | `{ value, zones: [ { zone, from } ] }` | `readDay(value, zones)` | `{ day }` | true |
 | `zone-at` | `{ zones, instant }` | `zoneAt(zones, instant)` | `{ zone }` | true |
 | `refusal` | `{ code }` | `SEAT_REFUSALS[code]` when it is an own member, else null; `seatRefusalWords(code, "en")` | `{ key, en }`, both null for a code that is not the device's | `key` is not null |
+| `signed-by` | `{ envelope, key }` | `signedBy(envelope, key)` (§0) | none | its result; `faults` stays empty |
 
 **Checks.** These accept or refuse.
 
@@ -914,6 +951,7 @@ Byte fields are in their wire form: base64url in WebAuthn's fields, base64 in DS
 |---|---|---|---|---|
 | `challenge` | `{ ledger: { establishment, origin, part? }, purpose, challenge, others: [ { part, challenge } ] }` | the device's checks, §2 steps 1, 2 and 5, made with `readChallenge` and `namesItsPart`, `P` being `ledger.part` or else `ledger.origin`. A runner may run a sign-in case through `signIn(challenge, { others })` on a device with the stub: it then rejects with `PASSKEY_MISSING` exactly when the checks pass | none | the checks pass; else `faults` holds `CHALLENGE_SHAPE` or `CHALLENGE_NOT_FOR_PART` |
 | `sign-in-read` | `{ statement, challenge, carrier, origin, establishment }` | a recorded sign-in, as evidence (§7, step 9.5) and `rememberSignIn` (§5.7, step 7) read it: `readStatement(statement, "seat-sign-in/2")`, `readChallenge(challenge, "sign-in")`, `statement.carrier === carrier`, `statement.origin === origin`, `challenge.origin === origin`, `challenge.establishment === establishment`, and `statement.parts` includes `partHashOf(challenge.part, challenge)` | none | all of these hold; `faults` stays empty |
+| `sign-in-with` | `{ ledger: { establishment, origin, part? }, device: { publicKey }, touch: { statement, assertion }, challenge }`, `publicKey` 65 bytes in hex | a device whose key is `publicKey` (§11.2); `signInWith(touch, challenge)` | `{ signedIn }`: the sign-in it gives, which the device then holds | it resolves; else `faults` holds the code, and the device holds no sign-in |
 | `registration` | `{ registration, challenge, origin, rpId }` | `checkRegistration(registration, challenge, { origin, rpId })` | `{ passkey }` | it gives `ok`; else `faults` holds its `code` |
 | `assertion` | `{ assertion, passkey, challenge, origin, rpId }` | `checkAssertion(assertion, passkey, challenge, { origin, rpId })` | none | it gives `ok`; else `faults` holds its `code` |
 | `head` | `{ envelope, hostKey }` | `readHead(envelope, hostKey)` | `{ head, payloadSha256 }` | it gives `ok`; else `faults` is `["HEAD_NOT_THIS_LEDGERS"]` |
@@ -922,10 +960,13 @@ Byte fields are in their wire form: base64url in WebAuthn's fields, base64 in DS
 | `see` | `{ ledger: { establishment, orgDid, origin, rpId, hostKey }, held: [ head envelopes ], seen: [ heads ], answer }` | a device with the stub; `rememberHeads(held)`; `see(seen, answer)` | `{ after, held, letGo }`: the device's `after`, and the lengths of `heldHeads` and `letGo` | it resolves; else `faults` holds the `LedgerNotAsSeen` code, whose `answered` is false |
 | `admitted` | `{ ledger, held, entry, answer }`, with `at` | a device with the stub; `rememberHeads(held)`; `admitted(entry, answer, Date.parse(at))` | `{ clocksDiffer, after, held }`: its result's `clocksDiffer`, the device's `after`, and the length of `heldHeads` | it resolves; else `faults` holds the code, whose `answered` is true |
 | `evidence` | `{ ctx: { establishment, orgDid, origin, rpId, hostKey }, held, shown, madeBy, declared?, evidence }` | `checkEvidence(evidence, shown, madeBy, ctx, held, declared ?? {})`, then `evidenceSays` | `{ checked: true, signatures, signers, put, says }`, or `{ checked: false, says: null }` when not checked | `checked`; `faults` stays empty, because a verdict that is not checked carries words and no code, and the words are not compared. `expect` is present for both |
+| `placed` | `{ ledger: { establishment, orgDid, origin, rpId, hostKey }, held: [ head envelopes ], seat: { id, passkey } or null, answer }` | a device with the stub; `rememberHeads(held)`; `remember(seat)` when `seat` is not null; `placedIn(answer)` (§6.7) | `{ opening, zones, takes }`, each row as `{ stepIndex, body }` | it resolves; else `faults` holds the code: a `LedgerNotAsSeen`'s, whose `answered` is false, or `HEAD_NOT_HELD`, from a plain error |
 
 Notes on the inputs:
 
-- In `challenge` cases, `others` holds at most 7 entries and no two equal ones: those faults are `statement-build`'s.
+- In `challenge` cases, `others` holds at most 7 entries and no two equal ones: those faults are `statement-build`'s. A sibling's challenge is the host's own, for the sibling establishment of §11.4.
+- In `sign-in-with` cases, the assertion is the passkey's over the touch's statement as made, before any case changed it. It is not read (§2).
+- In `placed` cases, every envelope in `held` is one that `readHead` accepts.
 - In `see` cases, every envelope in `held` is one that `readHead` accepts (`rememberHeads` drops others without a word), and `seen` is the heads of `held`, in order.
 - In `admitted` cases, the entry's signature is not checked, so the entry may be signed by the host's key, which is deterministic.
 - The tree kinds take any 32-byte values as row hashes. The cases use `SHA-256(UTF-8("seat@2 tck row <i>"))` for the main ledger of 7 rows, and, for a fork, the same first 3 rows followed by `SHA-256(UTF-8("seat@2 tck fork <i>"))`.
@@ -951,6 +992,23 @@ A case's evidence is a small ledger of its own. What follows is the ledger of th
 
 A later passkey is a link and the take on it, both rows: a link by a seat is an act whose `data` is `{ seat, invitation: { id, tokenSha256, expiresAt }, replaces }`; a recovery is an entry by the host whose `data` is `{ claim: { id } }`; and the take on either is a take whose `data` is `{ invitation: the link's id, passkey }`, by the new device key and passkey.
 
+**A sibling establishment** is `est_0123456789abcdef89abcdef`. Its challenges are the host's own, with the host's secret, its `part` and `origin` the origin, issued at `2027-03-01T08:00:30.000Z` until five minutes later, each `nonce` the base64url of `SHA-256(UTF-8("seat@2 tck nonce <x>"))`, and a registration's `invitation` `inv_000000000000000000000c01`.
+
+**The one touch** (the `sign-in-with` cases): two sign-in challenges by the host, issued at `2027-03-01T09:00:00.000Z` until five minutes later, one for the establishment (nonce label `seat@2 tck nonce touch`) and one for the sibling (`seat@2 tck nonce touch sibling`), each with the origin as its `part`; the statement over both, its `carrier` seat A's device key; and seat A's passkey's assertion over it. The sibling's device has seat A's device key.
+
+**The placed rows' ledger** (the `placed` cases): §11.4's opening, seat A's take and seat B's take, and the host's own entries of act `example.zone`, whose `data` is `{ zone }`, signed by the host's key, in this order:
+
+  0. the opening;
+  1. seat A's take;
+  2. a zone, `Asia/Karachi`;
+  3. seat B's take;
+  4. a zone, `Asia/Kathmandu`;
+  5. a zone naming the establishment `est_fedcba9876543210fedcba98`;
+  6. a zone naming as its `principal` the name of the Ed25519 key `seat@2 tck other host`;
+  7. a zone in DSSE type `application/vnd.kash.seat-request+json`.
+
+Rows are claimed, and name `after`, as above. Unless a case's name says otherwise, the device holds the head of the 8 rows and seat A (`{ id, passkey }`), and the answer places the opening, the zones of rows 2 and 4 and seat A's take, each with its path in that head. The cases on the opening use a ledger of two rows of their own: the row 0 the name gives, then a zone.
+
 ### 11.5 The cases that must exist
 
 Each name below must be in `cases.json`. A refusal's code is in brackets. A generator may add cases.
@@ -973,9 +1031,12 @@ Each name below must be in `cases.json`. A refusal's code is in brackets. A gene
 - `ends-a-day-in`: `kathmandu`, `london-spring`; not valid: `kathmandu-as-kolkata`.
 - `read-day`: `latest-first`, `utc-fallback`, `no-zone-fits`, `unknown-zone`.
 - `zone-at`: `none`, `before-first`, `between`, `after-last`.
-- `refusal`: one for each of the 22 codes of §9, named by the code (`refusal/CHALLENGE_SHAPE`); not valid: `not-the-devices` (`DAY_NOT_IN_ZONE`, a host's code), `inherited-name` (`toString`).
-- `challenge`: `sign-in`, `register`, `with-other-part`, `other-part-minimal` (another part's challenge of `part` and `origin` alone), `own-part-set`; refusals [`CHALLENGE_SHAPE`]: `extra-member`, `missing-member`, `number-member`, `first-form`, `register-as-sign-in`, `sign-in-as-register`; refusals [`CHALLENGE_NOT_FOR_PART`]: `other-part`, `other-origin`, `other-establishment`, `part-set-but-origin`, `own-part-asked-twice`, `other-not-naming-its-part`, `other-other-origin`, `other-not-an-object`.
+- `refusal`: one for each of the 25 codes of §9, named by the code (`refusal/CHALLENGE_SHAPE`); not valid: `not-the-devices` (`DAY_NOT_IN_ZONE`, a host's code), `inherited-name` (`toString`).
+- `signed-by` (2026-12-14): `host`, `device`, `both-did-key` (a `keyid` in `did:key`, asked as that very string); not valid: `two-signatures` (each verifying), `other-keyid`, `does-not-verify` (the host's `keyid`, another key's signature), `keyid-did-key` (the `keyid` in `did:key`, asked in `did:kash`), `key-did-key` (the reverse), `not-an-entry` (a head's type).
+- `challenge`: `sign-in`, `register`, `with-other-part`, `other-part-minimal` (another part's challenge of `part` and `origin` alone), `own-part-set`; refusals [`CHALLENGE_SHAPE`]: `extra-member`, `missing-member`, `number-member`, `first-form`, `register-as-sign-in`, `sign-in-as-register`; refusals [`CHALLENGE_NOT_FOR_PART`]: `other-part`, `other-origin`, `other-establishment`, `part-set-but-origin`, `own-part-asked-twice` (this establishment's own, again), `other-not-naming-its-part`, `other-other-origin`, `other-not-an-object`.
+- `challenge`, a sibling establishment's (2026-12-14): `sibling`, `sibling-register`, `sibling-and-other-part`; refusals [`CHALLENGE_NOT_FOR_PART`]: `sibling-other-purpose` (a registration's, beside a sign-in), `sibling-other-origin`, `sibling-other-part` (asked of this part, naming another), `sibling-minimal` (`part` and `origin` alone: enough for another part, not for this one).
 - `sign-in-read`: `worked`; not valid: `register-statement`, `parts-unsorted`, `parts-uppercase`, `parts-repeated`, `nine-parts`, `extra-member`, `other-carrier`, `other-origin`, `other-establishment`, `part-hash-missing`.
+- `sign-in-with` (2026-12-14): `sibling`, `with-other-part`; refusals: `register-challenge` [`CHALLENGE_SHAPE`]; `challenge-for-another-ledger` (the first establishment's, on the sibling's device) and `challenge-not-in-statement` [`CHALLENGE_NOT_FOR_PART`]; `register-statement`, `parts-unsorted`, `extra-member` [`STATEMENT_SHAPE`]; `other-device` and `other-origin` [`STATEMENT_NOT_THIS_DEVICE`].
 - `registration`: `eddsa` (§10.5), `es256`, `allowed-extension`; refusals: `wrong-ceremony` [`PASSKEY_WRONG_CEREMONY`], `other-challenge` [`PASSKEY_CHALLENGE`], `other-origin` and `cross-origin` [`PASSKEY_ORIGIN`], `other-rp` [`PASSKEY_RP`], `not-verified` and `not-present` [`PASSKEY_NOT_VERIFIED`], `no-credential` [`PASSKEY_NO_CREDENTIAL`], `other-credential-id` [`PASSKEY_CREDENTIAL`], `other-key` [`PASSKEY_KEY`], `rs256` [`PASSKEY_ALG_REFUSED`], `trailing-bytes`, `refused-extension`, `client-data-location`, `client-data-coordinates` and `padded-base64url` [`PASSKEY_UNREADABLE`].
 - `assertion`: `eddsa` (§10.4), `es256`, `es256-high-s`; refusals: `other-credential` [`PASSKEY_CREDENTIAL`], `wrong-ceremony` [`PASSKEY_WRONG_CEREMONY`], `other-challenge` [`PASSKEY_CHALLENGE`], `other-origin` and `cross-origin` [`PASSKEY_ORIGIN`], `other-rp` [`PASSKEY_RP`], `not-verified` [`PASSKEY_NOT_VERIFIED`], `bad-signature` and `es256-raw-signature` (`r ‖ s` given in place of DER, its first byte not `30`) [`PASSKEY_SIGNATURE`], `passkey-rs256` and `client-data-too-large` [`PASSKEY_UNREADABLE`].
 - `head`: `worked` (§10.6), `size-one`, `junk-sibling-signature`; refusals [`HEAD_NOT_THIS_LEDGERS`]: `other-host`, `signed-by-another-key`, `keyid-did-key`, `host-key-did-key`, `other-type`, `extra-member`, `root-uppercase`, `previous-larger`, `size-zero`.
@@ -986,3 +1047,13 @@ Each name below must be in `cases.json`. A refusal's code is in brackets. A gene
 - `evidence`, required: `two-seats` (`every-signature`), `one-seat-twice` (`one-seat`), `one-key` (`one-key`), `another-key`, `another-row-shown`, `another-row-objects`, `another-head-within` (the head held is the ledger's head of one row fewer), `another-head-path`, `take-another-passkey-names-first`, `take-another-passkey-names-second`, `take-names-another-key` (2026-12-07), the last eight not checked.
 - `evidence`, recommended (2026-12-10, H1; each not checked): `put-take-shown-as-first`, `put-beside-maker-take-shown-as-first`, `recovery-take-shown-as-first`, `first-take-names-no-role`, `later-take-names-a-role`.
 - `evidence`, recommended: `put-before-wait`, `put-after-wait`, `put-beside-maker`, `own-new-passkey`, `recovery-after-wait`, `mandate-not-granted`, `first-form`, `state-changed`, `helper-signed`, `odd-passkeys`, `no-head-held`, `made-by-differs`, `field-differs`, `time-field-differs`.
+- `placed` (2026-12-14): `opening-alone` (no zone, no take, no seat held), `opening-zones-takes`, `takes-no-seat-held` (both seats' takes); refusals: `other-host` [`HEAD_NOT_THIS_LEDGERS`]; `head-not-held` (the device holds the head of one row fewer) [`HEAD_NOT_HELD`]; and [`ROW_NOT_WHAT_WAS_SIGNED`]: `extra-member` and `missing-member` (of `placed`), `zone-path-does-not-prove` (row 3's path), `zone-step-moved` (row 2 placed at 3), `zone-past-head` (row 4, under a held head of 4 rows), `zone-other-establishment`, `zone-other-principal`, `zone-not-an-entry` (rows 5, 6 and 7), `opening-not-row-0` (row 2 as the opening), `opening-a-seats` (a ledger whose row 0 is seat A's take), `opening-another-host-key` (row 0 the opening of another host's key, signed by it), `opening-not-signed-by-host` (row 0 naming the host, signed by another key under the host's `keyid`), `take-by-the-host` (row 2 as a take), `take-by-another-seat` (seat B's take, on seat A's device).
+
+## 12. Changelog
+
+| Date | Change |
+|---|---|
+| 2026-12-14 | **OS-11s.** The device as the host product runs it, which `@kashscript/seat` 0.1.0-alpha.2 carries. §2: step 5 admits a sibling establishment's challenge asked of this part (the same part, purpose and address, another establishment), and `signInWith` lets a sibling's device adopt the one touch. §6.7: `placedIn`, the rows a head answer places under a head the device holds. §0: "signed by K" names the entry's type, as `signedBy`, now exported, checks it. §9: three codes, `HEAD_NOT_HELD` (key `refusal.head-first`), `STATEMENT_SHAPE` and `STATEMENT_NOT_THIS_DEVICE` (`refusal.sign-in-again`): 25 in all. §11: the kinds `signed-by`, `sign-in-with` and `placed`, and the sibling's `challenge` cases. 364 cases; the 302 before them are unchanged, each in its name, input, output and verdict. |
+| 2026-12-10 | OS-11 (2/2)h and i. §7: a seat's first take is the take that names a role (H1); what a host that chooses the rows can and cannot do (H2, H3); the limit's full clause. |
+| 2026-12-07 | §7: a take's key is its COSE key's own, the founder's ruling. The reference became 0.1.0-alpha.1. |
+| 2026-12-06 | Built, with the package (OS-11 (2/2), ADR-0041). |

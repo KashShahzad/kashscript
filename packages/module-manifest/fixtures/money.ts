@@ -63,7 +63,7 @@ export const MONEY_SAMPLE: Manifest = {
   },
   roles: { bookkeeper: { acts: ["note.set", "statement.make"] } },
   views: {
-    books: { kind: "list", object: "books", fields: ["paymentNote"], groupBy: "nothing", acts: ["note.set"], params: [], readers: "every-seat", whenEmpty: ["note.set"] },
+    books: { kind: "list", object: "books", fields: ["paymentNote"], groupBy: "nothing", acts: ["note.set"], params: [], readers: "every-seat", whenEmpty: ["note.set"], rows: {}, offer: ["note.set"] },
     statements: {
       kind: "list",
       object: "statement",
@@ -73,9 +73,10 @@ export const MONEY_SAMPLE: Manifest = {
       params: [],
       readers: "every-seat",
       rows: { order: ["preparedAt", "id"] },
+      offer: ["statement.make"],
     },
   },
-  totals: { "statements-made": { counts: "statement", at: "prepared", by: ["period"] } },
+  totals: { "statements-made": { counts: "statement", at: "prepared", time: "preparedAt", by: ["period"] } },
   settings: {
     "payment-note": { topic: "connections", act: "note.set", view: "books" },
   },

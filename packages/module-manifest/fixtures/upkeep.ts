@@ -70,10 +70,12 @@ export const UPKEEP_SAMPLE: Manifest = {
           { is: "due", when: "dueBy != null and dueBy <= asOf" },
           { is: "kept", when: "true" },
         ],
+        offers: [{ act: "machine.check", when: 'state = "due"' }],
       },
+      offer: ["machine.add"],
     },
   },
-  totals: { "checks-done": { counts: "machine", at: "kept", by: ["period"] } },
+  totals: { "checks-done": { counts: "machine", at: "kept", time: "lastCheckedAt", by: ["period"] } },
   setup: {
     "first-machine": { act: "machine.add", done: { view: "machines", when: "count(rows) > 0" } },
   },

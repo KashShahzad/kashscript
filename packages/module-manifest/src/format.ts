@@ -50,13 +50,21 @@ export const WHO_WORDS = ["anyone", "named", "person", "host"] as const;
 export type WhoWord = (typeof WHO_WORDS)[number];
 export type Who = readonly string[] | WhoWord;
 
+/** Closed vocabulary of who signs an act (`ActDecl.signs`; OS-13f F7). */
+export const SIGNERS = ["actor", "doer", "giver", "receiver", "host", "person", "counterparty"] as const;
+export type SignerWord = (typeof SIGNERS)[number];
+
 /** What an object may be about (§5.2): a thing, a place, work, the organisation, a seat — never a person. */
 export const ABOUT = ["thing", "place", "work", "organisation", "seat"] as const;
 export type About = (typeof ABOUT)[number];
 
 /** What a view or a total may group by (§9.2 test 3: counts by procedure, place, thing, project and period) — never a person. */
-export const GROUPINGS = ["nothing", "procedure", "place", "thing", "project", "period"] as const;
-export type Grouping = (typeof GROUPINGS)[number];
+export const GROUPINGS = ["nothing", "procedure", "place", "thing", "period"] as const;
+/**
+ * What a view or a total groups by: one of the frame's own (`GROUPINGS`), or the kind of an object a manifest in force
+ * declares (OS-13, 4 of 4): a cartridge groups by its own kinds, and the format names none. Never a seat.
+ */
+export type Grouping = string;
 
 export const VIEW_KINDS = ["list", "detail", "queue"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
@@ -231,12 +239,115 @@ export interface ActDecl {
   readonly exactlyOne?: readonly [string, string];
   /** The giver and the receiver may be one person, recorded as such (`check: same-person`). */
   readonly samePerson?: true;
-  /** The one-way joint asked of the engine first; the act then signs only the returned id. */
+  /**
+   * The one-way joint asked of the engine first; the act then signs only the returned id. One of `ENGINE_JOINTS`: since
+   * OS-13, 4 of 4 its asks are the engine's, what it sends is the ref its object's binding names, and its answer
+   * fills the binding's milestone field.
+   */
   readonly joint?: string;
   /** This act happens with people waiting at a counter (law 12; F12 and F23 find these flows). */
   readonly counter?: true;
   /** The frame's own (R5): drawn by the renderer's frame alone, never named in a composed screen. */
   readonly frame?: true;
+  /**
+   * What the act does, declared (OS-13, 3 of 4): every act of a cartridge says it here, and the core carries it
+   * out with no line of code of the cartridge's; the core's own acts never do, being the frame's law.
+   */
+  readonly does?: DoesDecl;
+}
+
+/**
+ * The closed forms an input is checked against, when given (OS-13, 3 of 4): an id from another part, with its `prefix`
+ * (`eng_…`); a git commit's fingerprint; a currency's three letters; a positive amount in decimal words; words with no
+ * contact or link in them; words with no link in them; one of the input's own `oneOf`.
+ */
+export const SHAPES = ["foreign-id", "fingerprint", "currency", "amount", "no-contact", "no-link", "one-of"] as const;
+export type Shape = (typeof SHAPES)[number];
+
+/** Who did it, when, under what rule, and whether one seat did both halves: the values an act gives beside its inputs. */
+export const ACT_WORDS = ["now", "by", "rule", "samePerson"] as const;
+export type ActWord = (typeof ACT_WORDS)[number];
+
+/**
+ * Where a field's new value comes from, read as the ledger holds it (never FEEL): an input (null when it is not given;
+ * with `keep`, nothing is written when it is not given; with `else`, a path's value instead), a path through the act's
+ * inputs and the refs they name (`project.client`), one of the act's own words, or none.
+ */
+export type SetDecl = null | { readonly input: string; readonly keep?: true; readonly else?: string } | { readonly path: string } | { readonly act: ActWord };
+
+/** Each check refuses with its code, registered with words in a manifest in force, and a sentence for developers. */
+interface Refuses {
+  readonly refuse: string;
+  readonly says: string;
+}
+
+/**
+ * One check, in the order declared; the first that fails refuses the act. Closed, and never FEEL, so a ledger replays to
+ * the same under any condition engine:
+ *   · `state`: the object at the path is in one of `in` (a path that names nothing passes);
+ *   · `same` and `as`: two paths name the same object or seat, where both name one;
+ *   · `named`: the act's object's seat field names the seat that signs (who: named);
+ *   · `input`: an input given has a `shape`;
+ *   · `unique`: no object of the act's kind holds the input of that name in that field;
+ *   · `work`: the work's own checks here, its rule in force and it neither done nor stopped (`moving`), or not stopped;
+ *   · `samePerson`: one seat named as its own receiver, which only one seat may be, saying so (`check: same-person`);
+ *   · `accepted` (OS-13, 4 of 4): the input names a milestone the engine reports accepted or approved, in the
+ *     engagement of the ref input `of`. Asked by the host admitting the act, never on replay: a read leaves no entry, and
+ *     the engine's answer is not in the ledger.
+ */
+export type CheckDecl =
+  | (Refuses & { readonly state: string; readonly in: readonly string[] })
+  | (Refuses & { readonly same: string; readonly as: string })
+  | (Refuses & { readonly named: string })
+  | (Refuses & { readonly input: string; readonly shape: Shape; readonly prefix?: string })
+  | (Refuses & { readonly unique: string })
+  | { readonly work: "moving" | "unstopped" }
+  | { readonly samePerson: string; readonly says: { readonly HANDOFF_TO_SELF: string; readonly CHECK_SAME_PERSON: string; readonly ENTRY_SHAPE: string } }
+  | (Refuses & { readonly accepted: string; readonly of: string });
+
+/** Ruled work an act opens, under the procedure's version in force: its id, procedure and title inputs, and its thing's path. */
+export interface OpensDecl {
+  readonly id: string;
+  readonly procedure: string;
+  readonly title: string;
+  readonly thing?: string;
+}
+
+/** What an act does to another object: the one at `at` (a path to its id), while it is in one of `in`. */
+export interface AlsoDecl {
+  readonly at: string;
+  readonly in?: readonly string[];
+  readonly state?: string;
+  readonly sets?: Readonly<Record<string, SetDecl>>;
+}
+
+/** The core's one object an act of another manifest may make: a thing, with its name, place and when it falls due. */
+export interface MakesDecl {
+  readonly makes: "thing";
+  readonly id: string;
+  readonly sets: Readonly<Record<string, SetDecl>>;
+}
+
+export interface DoesDecl {
+  /** The ruled work it opens, or the work it acts on (a path to its id), which `closes` marks done. */
+  readonly work?: { readonly opens: OpensDecl } | { readonly on: string; readonly closes?: true };
+  readonly checks?: readonly CheckDecl[];
+  /** The fields it writes on its object, which it makes or moves to its effect's state. */
+  readonly sets?: Readonly<Record<string, SetDecl>>;
+  readonly also?: readonly (AlsoDecl | MakesDecl)[];
+  /** With `samePerson`, the named act that answers it at once when one seat is both: done and checked by the same person. */
+  readonly alone?: string;
+}
+
+/**
+ * What an object does when another manifest's act is done on the object its ref `at` names, while it is in one of `in`
+ * (OS-13, 3 of 4): a kept system takes its thing's check. The values read the followed act's inputs and words.
+ */
+export interface FollowDecl {
+  readonly act: string;
+  readonly at: string;
+  readonly in?: readonly string[];
+  readonly sets: Readonly<Record<string, SetDecl>>;
 }
 
 export interface FieldDecl {
@@ -270,7 +381,64 @@ export interface ObjectDecl {
   readonly madeAt?: Readonly<Record<string, string>>;
   /** Who may read this object's rows (R13; applied where rows are computed since WS-10). */
   readonly readers?: Readers;
+  /** What it does when another manifest's act is done on what it names (OS-13, 3 of 4). */
+  readonly follows?: readonly FollowDecl[];
+  /** What it stands for at the engine, in the engine's words (OS-13, 4 of 4). */
+  readonly engine?: EngineDecl;
 }
+
+/** The formats an exchange's file is written in (OS-13, 4 of 4). */
+export const EXPORT_FORMATS = ["csv", "ics"] as const;
+/** The fields an iCalendar feed's rows send, which the frame writes as one all-day event each. */
+export const ICS_FIELDS = ["uid", "date", "summary", "description"] as const;
+
+/** A column of an exchange's CSV file: its header, and what of the row it writes. */
+export interface ColumnDecl {
+  readonly column: string;
+  /** `id`, `state`, a field the rows send, or a sent ref's `id` or `title` (`client.title`). */
+  readonly is: string;
+}
+
+/** What every exchange's file declares: rows, as a view's are, over an object and the fields they send. */
+interface ExportRows {
+  /** The file's name after the establishment's: `<name>-<file>`. */
+  readonly file: string;
+  readonly object: string;
+  readonly fields: readonly string[];
+  readonly rows: RowsDecl;
+  /** It reads the engine's live status, as a live view does. */
+  readonly live?: true;
+}
+
+/**
+ * The file an exchange writes (OS-13, 4 of 4): rows declared as a view's are, computed by the same engine for
+ * no act and no offer, and written by the frame, never drawn.
+ *   · `csv`: RFC 4180, a header line and one line a row, its `columns` in order; a value that is not set is written
+ *     empty, and a cell a spreadsheet would read as a formula is written as words.
+ *   · `ics`: an RFC 5545 feed of all-day events, the rows sending `uid`, `date`, `summary` and `description`. The frame
+ *     makes each UID the establishment's, writes a time as the day it falls on where the business is when the feed is
+ *     made (a day as it is), orders the events by day and then by UID, and names the feed `calendar` (its PRODID).
+ */
+export type ExportDecl = ExportRows & ({ readonly as: "csv"; readonly columns: readonly ColumnDecl[] } | { readonly as: "ics"; readonly calendar: string });
+
+/** An exchange's rows as a view's: what the engine computes them through, and what the lints check them as. */
+export function viewOfExport(x: ExportDecl): ViewDecl {
+  return { kind: "list", object: x.object, fields: x.fields, groupBy: "nothing", acts: [], params: [], readers: "every-seat", rows: x.rows, ...(x.live === true ? { live: true as const } : {}) };
+}
+
+/** The engine's joints an act may ask first (OS-5's one-way joints; `read_status` is a read, and no act asks it). */
+export const ENGINE_JOINTS = ["draft_milestone"] as const;
+
+/**
+ * What a kind stands for at the engine (OS-13, 4 of 4). The words are the engine's, which the core keeps (d99),
+ * so the core joins what the engine says to a cartridge's objects without naming one:
+ *   · `engagement`: its objects are the engine's engagements, each by the label field holding its id. A row carries the
+ *     engagement's live status where a request reads it (`scopeVersion`, `signoffState`), and where it is in the book
+ *     (`bookUrl`); never stored.
+ *   · `milestones`: its rows are the milestones of each engagement as the engine says them on the request, joined to the
+ *     objects held here by the label field holding a milestone's id; `of` is the ref field naming the engagement.
+ */
+export type EngineDecl = { readonly engagement: string } | { readonly milestones: string; readonly of: string };
 
 /** The slots a queue row is made of (§7.4): which fields carry who, what, since when, by when, and what it waits on. */
 export interface QueueSlots {
@@ -287,26 +455,110 @@ export interface StateRule {
   readonly when: string;
 }
 
-/** Nested rows, declared: drawn from another kind's rows, bound to `parent` (OS-11). */
-export interface NestDecl {
-  readonly kind: string;
-  readonly when?: string;
-  readonly order?: readonly string[];
-  readonly state?: readonly StateRule[];
-  readonly compute?: Readonly<Record<string, string>>;
+/**
+ * One case of a computed value (OS-13): the first case whose `when` holds gives its `value`; when none holds, the value is
+ * null. FEEL has no `if`, and none is added: a choice of value is a list of cases, as a derived state is.
+ */
+export interface ComputeCase {
+  readonly when: string;
+  readonly value: string;
 }
 
 /**
- * A view's rows as data (OS-11; OS-13 moves every view onto this): which rows, in what order, what is nested and what
- * is computed, with conditions in the FEEL subset the rules already use. In scope: the object's fields, `id`, `state`,
- * `asOf`, `origin`, the view's params, and `parent` inside a nest. Absent `order` keeps the source's order.
+ * A computed field (OS-11; cases since OS-13). A value that is a bare path (`work.title`, `renewsOn`, `id`) is read as the
+ * row holds it, refs followed, so a time keeps its bytes and a seat or a rule is passed on whole; any other expression is
+ * FEEL, and gives plain words, a yes or no, a number or a time.
+ */
+export type ComputeDecl = string | readonly ComputeCase[];
+
+/**
+ * A calendar day where the business is (OS-13): the day an instant falls on, as `YYYY-MM-DD`, computed by the
+ * engine in the zone the ledger holds — never a FEEL function, and never UTC's day. `at`: the zone in force at that
+ * instant, for an event's day (a later change of zone moves none). `now`: the zone in force now, for a time to come.
+ */
+export interface DayDecl {
+  /** A time field of the row, or `asOf`. */
+  readonly of: string;
+  readonly zone: "at" | "now";
+}
+
+/**
+ * A value looked up among other kinds' rows (OS-13): the first row, in the order the kinds are named and then the ledger's,
+ * whose ref field `by` names the same object as this row's field `on`; its field `take`. What work was opened for, read
+ * from the side that opened it: the core's work names no cartridge's object.
+ */
+export interface LookDecl {
+  readonly in: readonly string[];
+  readonly by: string;
+  readonly on: string;
+  readonly take: string;
+  /**
+   * A quantity summed from entries (OS-13; an earlier gap in the format, for OS-7's stock): every such row's `take`, a quantity, added
+   * up — one unit only, or null. Never a count of what a person did: a quantity is whole units of an item.
+   */
+  readonly sum?: true;
+}
+
+/** Who qualifies for an offer, any of them (OS-13): a live mandate naming the act (or an act anyone may do), the owner, a role. */
+export type OfferBy = "mandate" | "owner" | `role:${string}`;
+
+/**
+ * When a row offers an act (OS-13; what a host decided in code before). The tests on the viewer are the engine's own,
+ * a closed few, and never FEEL: a condition reads no seat but against null (lint 14; OS-11r), so who the viewer is
+ * enters only through these. Every listed test must hold:
+ *   · `to`: the seat in this field is the viewer — a named act's addressee, a doer's own account (in place of a mandate);
+ *   · `row`: the row is a seat — the viewer's own (`own-seat`, in place of a mandate), or another's that is not the owner's;
+ *   · otherwise `by`, any of them; absent, the mandate (a role-act the live mandate names, or an act anyone may do);
+ *   · `role`: the viewer holds the role this field names, or is the owner, who holds every authority;
+ *   · `viewer`: the viewer is the owner, or is not;
+ *   · `when`: a condition over the row, its state the row's own once derived.
+ * Offers are a list, in the order they are made: the manifest is signed as canonical JSON, whose keys are sorted.
+ */
+export interface OfferDecl {
+  readonly act: string;
+  readonly when?: string;
+  readonly to?: string;
+  readonly role?: string;
+  readonly row?: "own-seat" | "other-seat";
+  readonly viewer?: readonly ("owner" | "not-owner")[];
+  readonly by?: readonly OfferBy[];
+}
+
+/**
+ * A view's rows as data (OS-11; every view since OS-13): which rows, in what order, what is nested and what is computed,
+ * what each row offers, with conditions in the FEEL subset the rules already use. In scope: the source kind's fields (a
+ * `ref` or `rule` field read through to the row it names, two hops at most; never a nest's rows), `id`, `state` (the
+ * source's own; in `present` and the offers, the row's once derived), `asOf`, `origin`, the view's params, the looked-up
+ * values, the days, and `parent` inside a nest. No condition and no other computed value reads a computed one: it is
+ * sent, or it orders the rows. Absent `order` keeps the source's order.
+ *
+ *   · `of`: a union of parts, each from its own kind with its own id, state, fields and offers, ordered each by its own
+ *     `order`, then put one after another, then ordered together by this `order` when it is given.
+ *   · `fields`: the keys each row sends, in order (absent: the view's, or the nested object's that the source holds).
+ *   · `present`: a field sent only while its condition holds.
+ *   · `self`: only the viewer's own seat (the frame's `me`).
+ *   · A computed value no `fields` names is sent nowhere: an order key alone.
  */
 export interface RowsDecl {
+  readonly from?: string;
+  readonly of?: readonly RowsDecl[];
+  readonly self?: true;
+  readonly id?: string;
+  readonly look?: Readonly<Record<string, LookDecl>>;
+  readonly days?: Readonly<Record<string, DayDecl>>;
   readonly when?: string;
   readonly order?: readonly string[];
   readonly state?: readonly StateRule[];
-  readonly compute?: Readonly<Record<string, string>>;
+  readonly compute?: Readonly<Record<string, ComputeDecl>>;
+  readonly fields?: readonly string[];
+  readonly present?: Readonly<Record<string, string>>;
   readonly nest?: Readonly<Record<string, NestDecl>>;
+  readonly offers?: readonly OfferDecl[];
+}
+
+/** Nested rows, declared: drawn from another kind's rows, bound to `parent` (OS-11; with offers, unions and nests of their own since OS-13). */
+export interface NestDecl extends RowsDecl {
+  readonly kind: string;
 }
 
 export interface ViewDecl {
@@ -331,8 +583,15 @@ export interface ViewDecl {
   readonly exchanges?: readonly string[];
   /** For a queue view: which fields fill the queue's slots (§7.4). */
   readonly slots?: QueueSlots;
-  /** The rows as data (OS-11). Declared beside the computed view until OS-13 moves it. */
+  /** The rows as data (OS-11; every view since OS-13). */
   readonly rows?: RowsDecl;
+  /** The acts offered from the view itself, not tied to a row (opening work, adding a place), each to a live mandate naming it (OS-13). */
+  readonly offer?: readonly string[];
+  /**
+   * It reads the engine's live status on each request (OS-13, 4 of 4): every engagement it draws, or, where its
+   * param names a kind bound to the engine's engagements, that one. A view that is not live reads none, and shows none.
+   */
+  readonly live?: true;
 }
 
 export interface TotalDecl {
@@ -340,6 +599,18 @@ export interface TotalDecl {
   readonly counts: string;
   /** Counted when it entered this state. */
   readonly at: string;
+  /**
+   * When it entered `at` (OS-13, 2 of 4): a time field of the object counted. A row whose time is not set has
+   * not, and is not counted; `period` counts by the day the time falls on where the business is, in the zone in force then.
+   */
+  readonly time: string;
+  /** Which of the kind's rows are counted, where not every one with its time set: FEEL over the row, refs read through (lint 14). */
+  readonly when?: string;
+  /**
+   * The ref a grouping counts by, as a path through refs, where it is not the counted object's own field of the grouping's
+   * name: an incident is counted at the thing its kept system runs on (`system.thing`). `period` is always `time`'s day.
+   */
+  readonly keys?: Readonly<Partial<Record<Grouping, string>>>;
   readonly by: readonly Grouping[];
 }
 
@@ -395,6 +666,8 @@ export interface Manifest {
   readonly devices?: readonly string[];
   /** For a cartridge: the formats it takes in and gives out. */
   readonly exchanges?: readonly string[];
+  /** The files its exchanges write, by the exchange's name (OS-13, 4 of 4): declared, and written by the frame. */
+  readonly exports?: Readonly<Record<string, ExportDecl>>;
   /**
    * Refusals by code (WS-10, 3 of 3): each code a part of this manifest's raises, with the key of its words in
    * this manifest's words documents, so a page says them in its language, signed by the publisher and never by a host.

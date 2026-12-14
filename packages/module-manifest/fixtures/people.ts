@@ -67,6 +67,7 @@ export const PEOPLE_SAMPLE: Manifest = {
       readers: "every-seat",
       whenEmpty: ["shift.offer"],
       rows: { order: ["onDay", "id"] },
+      offer: ["shift.offer"],
     },
   },
   totals: {},

@@ -7,7 +7,7 @@
 // with an answer or with null, and null is never met.
 // ============================================================================
 
-import { checkFeel, evaluateFeel, FeelContext, type FeelValue, formatTemporal, fromJson, type Node, type StaticType, T } from "@kashscript/predicate/feel";
+import { checkFeel, Decimal, evaluateFeel, FeelContext, type FeelValue, formatTemporal, fromJson, type Node, type StaticType, T } from "@kashscript/predicate/feel";
 
 import type { FieldDecl, FieldType, ObjectDecl } from "./format.ts";
 
@@ -68,6 +68,43 @@ export function fieldTypesOf(obj: ObjectDecl, objectOf?: (kind: string) => Objec
     if (aboutSeat && SEAT_HIDDEN_IN_CONDITION.has(f)) continue;
     const child = d.type === "rows" && d.kind !== undefined && depth > 0 ? objectOf?.(d.kind) : undefined;
     names[f] = staticTypeOf(d.type, child === undefined ? undefined : () => T.list(T.context(fieldTypesOf(child, objectOf, depth - 1))));
+  }
+  return names;
+}
+
+/** How deep a declared view's rows read through refs (OS-13): a ref's row, and a ref of that row's. */
+export const REF_HOPS = 2;
+
+/**
+ * The fields of one object as a declared view's rows read them (OS-13; the recorded gap "refs followed"): each `ref` of one
+ * kind read through to the row it names — its id, its state and its fields, `hops` deep — and each `rule` likewise, with its
+ * hash beside. A ref to one of several kinds is its id and state alone; past the last hop, its id alone (a rule's, its id
+ * and hash). Seats stay opaque at every hop. Nested rows are not read: what is nested is declared, and drawn by the engine.
+ */
+export function followedTypesOf(obj: ObjectDecl, objectOf: (kind: string) => ObjectDecl | undefined, hops: number = REF_HOPS): Record<string, StaticType> {
+  const aboutSeat = obj.about === "seat";
+  const names: Record<string, StaticType> = aboutSeat ? { state: T.string } : { id: T.string, state: T.string };
+  for (const [f, d] of Object.entries(obj.fields)) {
+    if (d.type === "rows") continue;
+    if (aboutSeat && SEAT_HIDDEN_IN_CONDITION.has(f)) continue;
+    if (d.type === "ref") {
+      const target = hops > 0 && d.kind !== undefined ? objectOf(d.kind) : undefined;
+      names[f] =
+        target !== undefined
+          ? target.about === "seat"
+            ? SEAT_IN_A_CONDITION
+            : T.context({ ...followedTypesOf(target, objectOf, hops - 1), id: T.string })
+          : hops > 0
+            ? T.context({ id: T.string, state: T.string })
+            : T.context({ id: T.string });
+      continue;
+    }
+    if (d.type === "rule") {
+      const target = hops > 0 ? objectOf("rule") : undefined;
+      names[f] = T.context({ ...(target === undefined ? {} : followedTypesOf(target, objectOf, hops - 1)), id: T.string, hash: T.string });
+      continue;
+    }
+    names[f] = staticTypeOf(d.type);
   }
   return names;
 }
@@ -190,9 +227,10 @@ function seatUses(ast: Node, names: Readonly<Record<string, StaticType>>): strin
         return;
       }
       case "cmp": {
+        // Against null, a side is only said to be there or not: a seat, or a ref's row with a seat inside it (OS-13), alike.
         const againstNull = (n.op === "=" || n.op === "!=") && (n.l.k === "null" || n.r.k === "null");
         for (const side of [n.l, n.r]) {
-          if (againstNull && isSeat(typeOf(side, env))) visit(side, env, true);
+          if (againstNull) visit(side, env, true);
           else used(side, env);
         }
         return;
@@ -299,10 +337,7 @@ export function rowsAsFeel(rows: readonly { readonly id: string; readonly state:
   const aboutSeat = obj?.about === "seat";
   return rows.map((r) => {
     const entries = new Map<string, FeelValue>(aboutSeat ? [["state", r.state]] : [["id", r.id], ["state", r.state]]);
-    for (const [f, d] of Object.entries(obj?.fields ?? {})) {
-      if (aboutSeat && SEAT_HIDDEN_IN_CONDITION.has(f)) continue;
-      entries.set(f, toFeel(d, r.fields[f]));
-    }
+    if (!aboutSeat) for (const [f, d] of Object.entries(obj?.fields ?? {})) entries.set(f, toFeel(d, r.fields[f]));
     return new FeelContext(entries);
   });
 }
@@ -310,7 +345,7 @@ export function rowsAsFeel(rows: readonly { readonly id: string; readonly state:
 /** A computed FEEL value back as a field's plain value: words, a yes or no, a number, a time. Anything else is null. */
 export function fromFeel(value: FeelValue): unknown {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-  if (typeof value === "object" && "toString" in value && value.constructor?.name === "Decimal") return Number(value.toString());
+  if (value instanceof Decimal) return Number(value.toString());
   try {
     return formatTemporal(value as never);
   } catch {

@@ -47,6 +47,8 @@ import {
   partHashOf,
   passkeyChallengeFor,
   passkeyOfCose,
+  type PlacedRow,
+  type PlacedRows,
   readChallenge,
   readDay,
   readHead,
@@ -60,6 +62,7 @@ import {
   seatRefusalWords,
   SIGN_IN_STATEMENT_FORMAT,
   sha256Hex,
+  signedBy,
   statementOf,
   zoneAt,
 } from "../src/index.ts";
@@ -69,17 +72,17 @@ const DIR = join(import.meta.dir, "..", "..", "..", "specs", "tck", "seat@2");
 /** §11.3's kinds: the vectors, then the checks. */
 const KINDS = [
   "part-hash", "statement-build", "passkey-challenge", "challenge-code", "entry-id", "mandate-hash", "row-hash", "row-leaf", "head-leaf", "tree",
-  "head-payload", "seat-key", "device-key", "user-handle", "day-end", "is-day-end", "ends-a-day-in", "read-day", "zone-at", "refusal",
-  "challenge", "sign-in-read", "registration", "assertion", "head", "consistency", "inclusion", "see", "admitted", "evidence",
+  "head-payload", "seat-key", "device-key", "user-handle", "day-end", "is-day-end", "ends-a-day-in", "read-day", "zone-at", "refusal", "signed-by",
+  "challenge", "sign-in-read", "sign-in-with", "registration", "assertion", "head", "consistency", "inclusion", "see", "admitted", "evidence", "placed",
 ] as const;
 type Kind = (typeof KINDS)[number];
 
 /** §9's codes: the only ones a case's `faults` may hold. */
 const CODES = [
-  "CHALLENGE_NOT_FOR_PART", "CHALLENGE_SHAPE", "DAY_SHAPE", "HEAD_NOT_THIS_LEDGERS", "LEDGER_CHANGED", "LEDGER_SHORTER", "PASSKEY_ALG_REFUSED",
-  "PASSKEY_CHALLENGE", "PASSKEY_CREDENTIAL", "PASSKEY_KEY", "PASSKEY_MISSING", "PASSKEY_NOT_VERIFIED", "PASSKEY_NO_CREDENTIAL", "PASSKEY_ORIGIN",
-  "PASSKEY_OTHER", "PASSKEY_RP", "PASSKEY_SIGNATURE", "PASSKEY_UNREADABLE", "PASSKEY_WRONG_CEREMONY", "ROW_NOT_WHAT_WAS_SIGNED", "SIGN_IN_NOT_FRESH",
-  "SIGN_IN_SEAT",
+  "CHALLENGE_NOT_FOR_PART", "CHALLENGE_SHAPE", "DAY_SHAPE", "HEAD_NOT_HELD", "HEAD_NOT_THIS_LEDGERS", "LEDGER_CHANGED", "LEDGER_SHORTER",
+  "PASSKEY_ALG_REFUSED", "PASSKEY_CHALLENGE", "PASSKEY_CREDENTIAL", "PASSKEY_KEY", "PASSKEY_MISSING", "PASSKEY_NOT_VERIFIED", "PASSKEY_NO_CREDENTIAL",
+  "PASSKEY_ORIGIN", "PASSKEY_OTHER", "PASSKEY_RP", "PASSKEY_SIGNATURE", "PASSKEY_UNREADABLE", "PASSKEY_WRONG_CEREMONY", "ROW_NOT_WHAT_WAS_SIGNED",
+  "SIGN_IN_NOT_FRESH", "SIGN_IN_SEAT", "STATEMENT_NOT_THIS_DEVICE", "STATEMENT_SHAPE",
 ] as const;
 
 interface Case {
@@ -168,7 +171,23 @@ const STUB: Authenticator = {
 };
 /** A device with the stub, on the members of `ledger` a case gives, and any string for the rest (§11.2). */
 function deviceFor(ledger: Partial<LedgerContext>): Promise<SeatDeviceBase> {
-  return SeatDeviceBase.make(STUB, { establishment: "est_unset", orgDid: "did:kash:unset", origin: "https://unset.example", rpId: "unset.example", hostKey: "did:kash:unset", ...ledger });
+  return SeatDeviceBase.make(STUB, ledgerOf(ledger));
+}
+const ledgerOf = (ledger: Partial<LedgerContext>): LedgerContext => ({ establishment: "est_unset", orgDid: "did:kash:unset", origin: "https://unset.example", rpId: "unset.example", hostKey: "did:kash:unset", ...ledger });
+
+/**
+ * §11.2's device whose key is a given public key: restored with that public half and a private half of any P-256 key. Only
+ * the kinds that sign nothing use it (`sign-in-with`), so the private half is never used.
+ */
+async function deviceWithKey(ledger: Partial<LedgerContext>, publicKeyHex: string): Promise<SeatDeviceBase> {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])) as CryptoKeyPair;
+  return SeatDeviceBase.restore({ privateKey: pair.privateKey, publicKeyRaw: Uint8Array.from(Buffer.from(publicKeyHex, "hex")) }, STUB, ledgerOf(ledger));
+}
+
+/** A refusal thrown by the device: its code as `refusalCodeOf` reads it, or a note when it carries none. */
+function thrown(e: unknown): Outcome {
+  const code = refusalCodeOf(e);
+  return code === null ? amiss(`it threw with no code ("${messageOf(e)}")`) : refused(code);
 }
 
 async function treeOf(rowHashes: readonly string[]): Promise<LedgerTree> {
@@ -189,7 +208,13 @@ function challengeChecks({ ledger, purpose, challenge, others }: any): Outcome {
   const part: unknown = ledger.part ?? ledger.origin;
   if (!readChallenge(challenge, purpose)) return refused("CHALLENGE_SHAPE");
   if (challenge.part !== part || challenge.origin !== ledger.origin || challenge.establishment !== ledger.establishment) return refused("CHALLENGE_NOT_FOR_PART");
-  for (const o of others ?? []) if (o.part === part || !namesItsPart(o.challenge, o.part, ledger.origin)) return refused("CHALLENGE_NOT_FOR_PART");
+  for (const o of others ?? []) {
+    if (o.part === part) {
+      // A sibling establishment's own challenge: this part's, of this purpose, at this address, for another establishment.
+      const c: unknown = o.challenge;
+      if (!readChallenge(c, purpose) || c.part !== part || c.origin !== ledger.origin || c.establishment === ledger.establishment) return refused("CHALLENGE_NOT_FOR_PART");
+    } else if (!namesItsPart(o.challenge, o.part, ledger.origin)) return refused("CHALLENGE_NOT_FOR_PART");
+  }
   return says(true);
 }
 
@@ -283,6 +308,7 @@ const RUN: Readonly<Record<Kind, Runner>> = {
     const key = Object.prototype.hasOwnProperty.call(SEAT_REFUSALS, code) ? (SEAT_REFUSALS[code] ?? null) : null;
     return says(key !== null, { key, en: seatRefusalWords(code, "en") });
   },
+  "signed-by": async ({ envelope, key }) => says(await signedBy(envelope, key)),
 
   /* checks */
   challenge: async (input) => {
@@ -308,6 +334,17 @@ const RUN: Readonly<Record<Kind, Runner>> = {
         challenge.establishment === establishment &&
         statement.parts.includes(await partHashOf(challenge.part, challenge)),
     ),
+  "sign-in-with": async ({ ledger, device, touch, challenge }) => {
+    const d = await deviceWithKey(ledger, device.publicKey);
+    try {
+      const signedIn = await d.signInWith(touch, challenge);
+      const o = says(true, { signedIn });
+      return canon(d.signedIn) === canon(signedIn) ? o : { ...o, notes: ["the sign-in it gives is not the one the device then holds"] };
+    } catch (e) {
+      const o = thrown(e);
+      return d.signedIn === null ? o : { ...o, notes: ["it refused, and the device holds a sign-in all the same"] };
+    }
+  },
   registration: async ({ registration, challenge, origin, rpId }) => {
     const r = await checkRegistration(registration, challenge, { origin, rpId });
     return r.ok ? says(true, { passkey: r.passkey }) : refused(r.code);
@@ -338,6 +375,20 @@ const RUN: Readonly<Record<Kind, Runner>> = {
   evidence: async ({ ctx, held, shown, madeBy, declared, evidence }) => {
     const v = await checkEvidence(evidence, shown, madeBy, ctx, held, declared ?? {});
     return v.checked ? says(true, { checked: true, signatures: v.signatures, signers: v.signers, put: v.put, says: evidenceSays(v) }) : says(false, { checked: false, says: null });
+  },
+  placed: async ({ ledger, held, seat, answer }) => {
+    const d = await deviceFor(ledger);
+    await d.rememberHeads(held);
+    if (seat !== null) d.remember(seat);
+    let rows: PlacedRows;
+    try {
+      rows = await d.placedIn(answer);
+    } catch (e) {
+      // ROW_NOT_WHAT_WAS_SIGNED and the head reader's code are a LedgerNotAsSeen, on no entry of this device's; HEAD_NOT_HELD is a plain error.
+      return e instanceof LedgerNotAsSeen ? notAsSeen(e, false) : thrown(e);
+    }
+    const row = (r: PlacedRow) => ({ stepIndex: r.at.stepIndex, body: r.body });
+    return says(true, { opening: row(rows.opening), zones: rows.zones.map(row), takes: rows.takes.map(row) });
   },
 };
 
@@ -379,15 +430,22 @@ const REQUIRED: Readonly<Record<Kind, string>> = {
   "read-day": "latest-first utc-fallback no-zone-fits unknown-zone",
   "zone-at": "none before-first between after-last",
   refusal: `${CODES.join(" ")} not-the-devices:! inherited-name:!`,
+  "signed-by": "host device both-did-key two-signatures:! other-keyid:! does-not-verify:! keyid-did-key:! key-did-key:! not-an-entry:!",
   challenge:
     "sign-in register with-other-part other-part-minimal own-part-set " +
     "extra-member:CHALLENGE_SHAPE missing-member:CHALLENGE_SHAPE number-member:CHALLENGE_SHAPE first-form:CHALLENGE_SHAPE " +
     "register-as-sign-in:CHALLENGE_SHAPE sign-in-as-register:CHALLENGE_SHAPE other-part:CHALLENGE_NOT_FOR_PART other-origin:CHALLENGE_NOT_FOR_PART " +
     "other-establishment:CHALLENGE_NOT_FOR_PART part-set-but-origin:CHALLENGE_NOT_FOR_PART own-part-asked-twice:CHALLENGE_NOT_FOR_PART " +
-    "other-not-naming-its-part:CHALLENGE_NOT_FOR_PART other-other-origin:CHALLENGE_NOT_FOR_PART other-not-an-object:CHALLENGE_NOT_FOR_PART",
+    "other-not-naming-its-part:CHALLENGE_NOT_FOR_PART other-other-origin:CHALLENGE_NOT_FOR_PART other-not-an-object:CHALLENGE_NOT_FOR_PART " +
+    "sibling sibling-register sibling-and-other-part sibling-other-purpose:CHALLENGE_NOT_FOR_PART sibling-other-origin:CHALLENGE_NOT_FOR_PART " +
+    "sibling-other-part:CHALLENGE_NOT_FOR_PART sibling-minimal:CHALLENGE_NOT_FOR_PART",
   "sign-in-read":
     "worked register-statement:! parts-unsorted:! parts-uppercase:! parts-repeated:! nine-parts:! extra-member:! other-carrier:! other-origin:! " +
     "other-establishment:! part-hash-missing:!",
+  "sign-in-with":
+    "sibling with-other-part register-challenge:CHALLENGE_SHAPE challenge-for-another-ledger:CHALLENGE_NOT_FOR_PART " +
+    "challenge-not-in-statement:CHALLENGE_NOT_FOR_PART register-statement:STATEMENT_SHAPE parts-unsorted:STATEMENT_SHAPE extra-member:STATEMENT_SHAPE " +
+    "other-device:STATEMENT_NOT_THIS_DEVICE other-origin:STATEMENT_NOT_THIS_DEVICE",
   registration:
     "eddsa es256 allowed-extension wrong-ceremony:PASSKEY_WRONG_CEREMONY other-challenge:PASSKEY_CHALLENGE other-origin:PASSKEY_ORIGIN " +
     "cross-origin:PASSKEY_ORIGIN other-rp:PASSKEY_RP not-verified:PASSKEY_NOT_VERIFIED not-present:PASSKEY_NOT_VERIFIED no-credential:PASSKEY_NO_CREDENTIAL " +
@@ -410,6 +468,13 @@ const REQUIRED: Readonly<Record<Kind, string>> = {
   evidence:
     "two-seats one-seat-twice one-key another-key:! another-row-shown:! another-row-objects:! another-head-within:! another-head-path:! " +
     "take-another-passkey-names-first:! take-another-passkey-names-second:!",
+  placed:
+    "opening-alone opening-zones-takes takes-no-seat-held other-host:HEAD_NOT_THIS_LEDGERS head-not-held:HEAD_NOT_HELD " +
+    [
+      "extra-member", "missing-member", "zone-path-does-not-prove", "zone-step-moved", "zone-past-head", "zone-other-establishment", "zone-other-principal",
+      "zone-not-an-entry", "opening-not-row-0", "opening-a-seats", "opening-another-host-key", "opening-not-signed-by-host", "take-by-the-host",
+      "take-by-another-seat",
+    ].map((s) => `${s}:ROW_NOT_WHAT_WAS_SIGNED`).join(" "),
 };
 const REQUIRED_CASES = KINDS.flatMap((kind) =>
   REQUIRED[kind].split(/\s+/).filter((t) => t !== "").map((token) => {

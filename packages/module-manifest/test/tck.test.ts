@@ -61,7 +61,7 @@ const STAGES = {
   signature: ["signature"],
   words: ["words-doc", "words-hash"],
   "words-table": ["words-table"],
-  lint: [...Array.from({ length: 15 }, (_, i) => `lint-${i + 1}`), "refs", "readers", "totals", "refusals", "words-written"],
+  lint: [...Array.from({ length: 15 }, (_, i) => `lint-${i + 1}`), "refs", "readers", "totals", "refusals", "words-written", "rows", "offers", "boundary", "signs", "does", "state-guard", "follows", "engine", "exports", "names"],
   "in-force": ["in-force"],
 } as const satisfies Record<string, readonly string[]>;
 type Stage = keyof typeof STAGES;
@@ -177,7 +177,7 @@ describe("the conformance cases (specs/tck/module-manifest@2)", () => {
 
   test("every lint, every stage of a signed manifest and both words labels are exercised", () => {
     const used = new Set(FILE.cases.flatMap((c) => c.faults));
-    const needed = [...Array.from({ length: 15 }, (_, i) => `lint-${i + 1}`), "envelope", "payload", "reader", "key", "trusted", "signature", "words-doc", "words-hash", "words-table", "in-force"];
+    const needed = [...Array.from({ length: 15 }, (_, i) => `lint-${i + 1}`), "envelope", "payload", "reader", "key", "trusted", "signature", "words-doc", "words-hash", "words-table", "in-force", "rows", "offers", "boundary", "signs", "does", "state-guard", "follows", "engine", "exports", "names"];
     expect(needed.filter((l) => !used.has(l))).toEqual([]);
   });
 

@@ -3,17 +3,19 @@
 The module manifest, `module-manifest/2`. It is one strict document in which a module or a cartridge declares its objects, acts, roles, views, totals and words, and its publisher signs it. This package holds:
 
 - the reader, which refuses any key the format does not name;
-- the fifteen lints;
+- the fifteen lints, and the checks the specification's §3.4 adds (rows, offers, the boundary, `does`, the state guard, `follows`, the engine, `exports`, names);
 - the conditions, written in FEEL and run through `@kashscript/predicate`;
 - the words in each language, each held by its hash;
 - the publisher's signature, checked against the reader's own trusted list;
-- the rules by which a page holds a host's answers (rows, readers, offers).
+- the classes' floor, with the acts in force as the caller's input.
+
+What a host computes from a manifest (its rows, readers and offers, and the objects an act's data names) is the host's own and is not here: 0.1.0-alpha.2 dropped the five files 0.1.0-alpha.1 shipped for it ([ADR-0043](../../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md)).
 
 Apache-2.0. The specification is [specs/module-manifest.md](../../specs/module-manifest.md) (CC BY 4.0). Its conformance cases are in [specs/tck/module-manifest@2/](../../specs/tck/module-manifest@2/), made by a script that uses none of this code. The decision record is [ADR-0041](../../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md).
 
 ## Who writes the rules
 
-**The manifest's rules are written by Oreoasis, the operations system whose modules it declares (ecosystem decision 102).** This repository publishes the code and the cases, and changes them only after a rule has changed there. ADR-0041 describes the route: the cases change here first, then the code, then the version, and the founder publishes. The package was copied from Oreoasis's workspace at its commit `87b03b0` (OS-11 (2/2), 2026-12-06). It differs only where an open package needs it, and the ADR lists each difference.
+**The manifest's rules are written by Oreoasis, the operations system whose modules it declares (ecosystem decision 102).** This repository publishes the code and the cases, and changes them only after a rule has changed there. ADR-0041 describes the route: the cases change here first, then the code, then the version, and the founder publishes. The package was copied from Oreoasis's workspace at its commit `87b03b0` (OS-11 (2/2), 2026-12-06), and 0.1.0-alpha.2 from its commit `84467f6` (OS-11s, 2026-12-14): Oreoasis now runs this package and keeps no copy. It differs only where an open package needs it, and ADR-0041 and ADR-0043 list each difference.
 
 ## The acts in force are your input
 

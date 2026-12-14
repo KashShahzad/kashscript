@@ -20,6 +20,7 @@ export const SEAT_REFUSALS: Readonly<Record<string, string>> = {
   "CHALLENGE_NOT_FOR_PART": "refusal.passkey-elsewhere",
   "CHALLENGE_SHAPE": "refusal.sign-in-again",
   "DAY_SHAPE": "refusal.day",
+  "HEAD_NOT_HELD": "refusal.head-first",
   "HEAD_NOT_THIS_LEDGERS": "refusal.ledger-not-as-seen",
   "LEDGER_CHANGED": "refusal.ledger-not-as-seen",
   "LEDGER_SHORTER": "refusal.ledger-not-as-seen",
@@ -38,7 +39,10 @@ export const SEAT_REFUSALS: Readonly<Record<string, string>> = {
   "PASSKEY_WRONG_CEREMONY": "refusal.passkey-elsewhere",
   "ROW_NOT_WHAT_WAS_SIGNED": "refusal.ledger-not-as-seen",
   "SIGN_IN_NOT_FRESH": "refusal.sign-in-again",
-  "SIGN_IN_SEAT": "refusal.passkey-other"
+  "SIGN_IN_SEAT": "refusal.passkey-other",
+  // WS-11, 4 of 5: one touch adopted by a sibling establishment's device (signInWith).
+  "STATEMENT_NOT_THIS_DEVICE": "refusal.sign-in-again",
+  "STATEMENT_SHAPE": "refusal.sign-in-again"
 };
 
 /** The words of each key, in each language. */
@@ -82,6 +86,11 @@ export const SEAT_REFUSAL_WORDS: Readonly<Record<string, Readonly<Record<Refusal
     "en": "That is not a day, as 2027-02-28.",
     "ur": "یہ دن نہیں، مثلاً 2027-02-28۔",
     "ur-Latn": "Yeh din nahin, maslan 2027-02-28."
+  },
+  "refusal.head-first": {
+    "en": "This screen fell out of step with the ledger. Try again.",
+    "ur": "یہ اسکرین لیجر سے ہم آہنگ نہیں رہی۔ پھر کوشش کریں۔",
+    "ur-Latn": "Yeh screen ledger se hum aahang nahin rahi. Phir koshish karein."
   }
 };
 

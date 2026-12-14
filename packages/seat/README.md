@@ -6,6 +6,8 @@ A seat's device, on its own. A seat is one person's place in an organisation: a 
 - **the sign-in statement** it builds over each part's challenge. A passkey signs the statement through a tagged hash, with ES256 or EdDSA, so that several parts can each check one sign-in;
 - **the entries, reads and prepared bytes** it signs;
 - **the ledger's heads** it holds the host to: an RFC 6962 Merkle tree, with consistency and inclusion proofs and witnessed heads;
+- **the rows placed under a head it holds** (`placedIn`): the opening, the zones and a seat's own takes, each proven in the ledger (0.1.0-alpha.2);
+- **one touch for a sibling establishment** at the same address (`signInWith`; 0.1.0-alpha.2);
 - **the check of a row's evidence,** which says how many seats answer for the row;
 - **the organisation's day,** in its own time zone.
 
@@ -15,7 +17,7 @@ Apache-2.0. The specification is [specs/seat.md](../../specs/seat.md) (CC BY 4.0
 
 ## Who writes the rules
 
-**The seat's formats are written by Oreoasis, the operations system that hosts the seats (ecosystem decision 102).** This repository publishes the code and the cases, and changes them only after a rule has changed there. The package was copied from Oreoasis's workspace at its commit `87b03b0` (OS-11 (2/2), 2026-12-06). It differs only where an open package needs it, and ADR-0041 lists each difference.
+**The seat's formats are written by Oreoasis, the operations system that hosts the seats (ecosystem decision 102).** This repository publishes the code and the cases, and changes them only after a rule has changed there. The package was copied from Oreoasis's workspace at its commit `87b03b0` (OS-11 (2/2), 2026-12-06), and 0.1.0-alpha.2 from its commit `84467f6` (OS-11s, 2026-12-14), with the device's placed rows (`placedIn`), the sibling establishment's challenge and `signInWith`: Oreoasis now runs this package and keeps no copy. It differs only where an open package needs it (a new passkey given no name is named for its address), and ADR-0041 and ADR-0043 list each difference.
 
 ## The parts
 

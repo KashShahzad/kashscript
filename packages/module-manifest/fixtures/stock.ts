@@ -13,7 +13,7 @@ export const STOCK_SAMPLE: Manifest = {
     store: {
       about: "place",
       id: "sto",
-      fields: { name: { type: "label" } },
+      fields: { name: { type: "label" }, received: { type: "quantity" } },
       states: ["open"],
       moves: ["-> open"],
       term: "Kept with the ledger.",
@@ -73,7 +73,19 @@ export const STOCK_SAMPLE: Manifest = {
   },
   roles: { storekeeper: { acts: ["store.open", "stock.move"] } },
   views: {
-    stores: { kind: "list", object: "store", fields: ["name"], groupBy: "nothing", acts: ["store.open"], params: [], readers: "every-seat", whenEmpty: ["store.open"] },
+    stores: {
+      kind: "list",
+      object: "store",
+      fields: ["name", "received"],
+      groupBy: "nothing",
+      acts: ["store.open"],
+      params: [],
+      readers: "every-seat",
+      whenEmpty: ["store.open"],
+      // What has come into each store, summed from the movements that name it (OS-13): a quantity, in one unit.
+      rows: { look: { inflow: { in: ["movement"], by: "to", on: "id", take: "amount", sum: true } }, compute: { received: "inflow" } },
+      offer: ["store.open"],
+    },
     movements: {
       kind: "list",
       object: "movement",
@@ -83,8 +95,9 @@ export const STOCK_SAMPLE: Manifest = {
       params: [],
       readers: "every-seat",
       rows: { order: ["movedAt", "id"] },
+      offer: ["stock.move"],
     },
   },
-  totals: { "movements-made": { counts: "movement", at: "moved", by: ["period"] } },
+  totals: { "movements-made": { counts: "movement", at: "moved", time: "movedAt", by: ["period"] } },
   words: PLACEHOLDER_HASHES,
 };

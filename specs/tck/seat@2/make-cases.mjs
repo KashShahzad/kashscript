@@ -11,7 +11,8 @@
 // Layout: 1 bytes and JSON · 2 keys and signatures · 3 the seat's formats ·
 // 4 the passkey · 5 the ledger · 6 the day · 7 refusals · 8 the worked example
 // of §10, checked as it is built · 9 the tck's own material (§11.3, §11.4) ·
-// 10 the cases, kind by kind, in §11.5's order · 11 the file.
+// 10 the cases, kind by kind, in §11.5's order (`placed` last: its ledger
+// reuses the evidence cases' rows) · 11 the file.
 
 import {
   createECDH, createHash, createHmac, createPrivateKey, createPublicKey,
@@ -438,6 +439,7 @@ const SEAT_REFUSALS = {
   CHALLENGE_NOT_FOR_PART: "refusal.passkey-elsewhere",
   CHALLENGE_SHAPE: "refusal.sign-in-again",
   DAY_SHAPE: "refusal.day",
+  HEAD_NOT_HELD: "refusal.head-first",
   HEAD_NOT_THIS_LEDGERS: "refusal.ledger-not-as-seen",
   LEDGER_CHANGED: "refusal.ledger-not-as-seen",
   LEDGER_SHORTER: "refusal.ledger-not-as-seen",
@@ -457,6 +459,8 @@ const SEAT_REFUSALS = {
   ROW_NOT_WHAT_WAS_SIGNED: "refusal.ledger-not-as-seen",
   SIGN_IN_NOT_FRESH: "refusal.sign-in-again",
   SIGN_IN_SEAT: "refusal.passkey-other",
+  STATEMENT_NOT_THIS_DEVICE: "refusal.sign-in-again",
+  STATEMENT_SHAPE: "refusal.sign-in-again",
 };
 const WORDS_EN = {
   "refusal.passkey-elsewhere": "This passkey was asked for somewhere other than this business's own address. Open the business's address and use the passkey made there.",
@@ -467,6 +471,7 @@ const WORDS_EN = {
   "refusal.sign-in-again": "Your sign-in is over, or too old for this. Sign in again with your passkey.",
   "refusal.ledger-not-as-seen": "This business's ledger is not what this device saw before: something in it is missing or changed. Keep this device's copy and tell the owner. A stop is still taken.",
   "refusal.day": "That is not a day, as 2027-02-28.",
+  "refusal.head-first": "This screen fell out of step with the ledger. Try again.",
 };
 const EVIDENCE_LIMIT = "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing ended the seat or its mandate, or halted or replaced a passkey, before or after the signature: a host chooses the rows it shows, and can hide a row that would show it; and the device checks placement and signatures, never admission, so a row the ledger refused — a take, a link, a grant or a signature — may be shown as if admitted, passing only if the host wrote it into the ledger, where it is for good, for anyone checking it to refuse. Leaving rows out never changes whom a row the ledger admitted is answered by. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
 
@@ -703,6 +708,17 @@ const otherPartChallenge = (part, x, more = {}) => challenge({
   v: "challenge/2", purpose: "sign-in", part, establishment: OTHER_EST, origin: ORIGIN,
   nonce: b64url(sha256(`seat@2 tck nonce ${x}`)), issuedAt: "2027-03-01T08:00:31.000Z", until: "2027-03-01T08:05:31.000Z", ...more,
 }, TCK.otherSecret);
+
+/**
+ * A sibling establishment's own challenge (§2, step 5; §11.4): the same part, at the same address, made with the same
+ * host's secret, for another establishment of the organisation. A registration's names an invitation.
+ */
+const SIBLING_EST = "est_0123456789abcdef89abcdef";
+const siblingChallenge = (purpose, x, more = {}) => challenge({
+  v: "challenge/2", purpose, part: ORIGIN, establishment: SIBLING_EST, origin: ORIGIN,
+  ...(purpose === "register" ? { invitation: "inv_000000000000000000000c01" } : {}),
+  nonce: b64url(sha256(`seat@2 tck nonce ${x}`)), issuedAt: "2027-03-01T08:00:30.000Z", until: "2027-03-01T08:05:30.000Z", ...more,
+}, TCK.hostSecret);
 
 /** §11.3: the main ledger of 7 rows, and a fork that shares its first 3 (row i: `seat@2 tck row i`, `… fork i`). */
 const MAIN = new Tree([0, 1, 2, 3, 4, 5, 6].map((i) => hex(sha256(`seat@2 tck row ${i}`))));
@@ -985,6 +1001,39 @@ for (const code of Object.keys(SEAT_REFUSALS)) {
 add("refusal", "not-the-devices", { input: { code: "DAY_NOT_IN_ZONE" }, expect: { key: null, en: null }, valid: false });
 add("refusal", "inherited-name", { input: { code: "toString" }, expect: { key: null, en: null }, valid: false });
 
+// signed-by ───────────────────────────────────────────────────────────────────
+// §0: an entry's envelope, with exactly one signature, whose keyid is the very string asked, and which verifies.
+function addSignedBy(slug, envelope, key, valid) {
+  add("signed-by", slug, { input: { envelope, key }, valid });
+}
+{
+  const body = entryBody("example.open", hostActor);
+  const byHost = envelopeOf(TYPE.entry, body, TCK.host);
+  const deviceBody = entryBody("example.note", seatActor(A), { objects: [OBJ_1] });
+  const byDevice = envelopeOf(TYPE.entry, deviceBody, A.device);
+  /** The same entry signed by the device key in another form than DSSE's strict DER and low S (§0): Node verifies each. */
+  const byDeviceAs = (form) => {
+    const payload = jcsBytes(deviceBody);
+    return { payloadType: TYPE.entry, payload: b64(payload), signatures: [{ keyid: A.device.did, sig: b64(signBytes(A.device, pae(TYPE.entry, payload), form)) }] };
+  };
+  addSignedBy("host", byHost, TCK.host.did, true);
+  addSignedBy("device", byDevice, A.device.did, true);
+  addSignedBy("worked-row-0", W.ledger.rows[0].envelope, W.host.did, true); //                         §10.6
+  // Both spellings resolve (§0), and names are compared as strings: a keyid in did:key is signed by that very string.
+  addSignedBy("both-did-key", envelopeOf(TYPE.entry, body, TCK.host, TCK.host.didKey), TCK.host.didKey, true);
+  // Not signed by K: two signatures, each verifying; another keyid; a signature that does not verify; the other spelling.
+  addSignedBy("two-signatures", { ...byHost, signatures: [...byHost.signatures, ...envelopeOf(TYPE.entry, body, TCK.otherHost).signatures] }, TCK.host.did, false);
+  addSignedBy("other-keyid", byHost, TCK.otherHost.did, false);
+  addSignedBy("does-not-verify", envelopeOf(TYPE.entry, body, TCK.otherHost, TCK.host.did), TCK.host.did, false);
+  addSignedBy("keyid-did-key", envelopeOf(TYPE.entry, body, TCK.host, TCK.host.didKey), TCK.host.did, false);
+  addSignedBy("key-did-key", byHost, TCK.host.didKey, false);
+  addSignedBy("no-signature", { ...byHost, signatures: [] }, TCK.host.did, false);
+  addSignedBy("not-an-entry", envelopeOf(TYPE.head, body, TCK.host), TCK.host.did, false); // a head's type: not an entry
+  addSignedBy("not-an-object", null, TCK.host.did, false);
+  addSignedBy("device-high-s", byDeviceAs((rs) => der(highS(rs))), A.device.did, false);
+  addSignedBy("device-raw-signature", byDeviceAs(rawRS), A.device.did, false);
+}
+
 // challenge ───────────────────────────────────────────────────────────────────
 const LEDGER = { establishment: EST, origin: ORIGIN };
 const PART_SET = "https://part.acme.example";
@@ -1022,6 +1071,18 @@ function addChallenge(slug, { ledger = LEDGER, purpose = "sign-in", given = SIGN
   addChallenge("other-other-origin", { others: [{ part: OTHER_PART, challenge: otherPartChallenge(OTHER_PART, "other part", { origin: "https://other.example" }) }], fault: "CHALLENGE_NOT_FOR_PART" });
   addChallenge("other-not-an-object", { others: [{ part: OTHER_PART, challenge: "an opaque token" }], fault: "CHALLENGE_NOT_FOR_PART" });
   addChallenge("other-null", { others: [{ part: OTHER_PART, challenge: null }], fault: "CHALLENGE_NOT_FOR_PART" });
+  // A sibling establishment's challenge rides the same touch (§2, step 5): asked of this part, it is this part's own, of the
+  // same purpose, at this address, for another establishment. Anything else asked of this part is refused.
+  const sibling = { part: ORIGIN, challenge: siblingChallenge("sign-in", "sibling") };
+  addChallenge("sibling", { others: [sibling] });
+  addChallenge("sibling-register", { purpose: "register", given: REGISTER.a.challenge, others: [{ part: ORIGIN, challenge: siblingChallenge("register", "sibling register") }] });
+  addChallenge("sibling-and-other-part", { others: [other, sibling] });
+  addChallenge("sibling-own-part-set", { ledger: { ...LEDGER, part: PART_SET }, given: recode({ ...own, part: PART_SET }), others: [{ part: PART_SET, challenge: siblingChallenge("sign-in", "sibling", { part: PART_SET }) }] });
+  addChallenge("sibling-other-purpose", { others: [{ part: ORIGIN, challenge: siblingChallenge("register", "sibling register") }], fault: "CHALLENGE_NOT_FOR_PART" });
+  addChallenge("sibling-other-origin", { others: [{ part: ORIGIN, challenge: siblingChallenge("sign-in", "sibling", { origin: "https://other.example" }) }], fault: "CHALLENGE_NOT_FOR_PART" });
+  addChallenge("sibling-other-part", { others: [{ part: ORIGIN, challenge: siblingChallenge("sign-in", "sibling", { part: "https://other.example" }) }], fault: "CHALLENGE_NOT_FOR_PART" });
+  addChallenge("sibling-extra-member", { others: [{ part: ORIGIN, challenge: { ...sibling.challenge, seat: A.seat } }], fault: "CHALLENGE_NOT_FOR_PART" }); // a sibling's shape fault is not CHALLENGE_SHAPE
+  addChallenge("sibling-minimal", { others: [{ part: ORIGIN, challenge: { part: ORIGIN, origin: ORIGIN } }], fault: "CHALLENGE_NOT_FOR_PART" }); // enough for another part, not for this one
 }
 
 // sign-in-read ────────────────────────────────────────────────────────────────
@@ -1043,6 +1104,47 @@ function addSignInRead(slug, statement, given, { carrier = W.device.did, origin 
   addSignInRead("other-origin", { ...s, origin: "https://other.example" }, W.A);
   addSignInRead("other-establishment", s, W.A, { establishment: OTHER_EST });
   addSignInRead("part-hash-missing", { ...s, parts: [hB] }, W.A);
+}
+
+// sign-in-with ────────────────────────────────────────────────────────────────
+// §2, `signInWith`: one touch signs a statement that holds this ledger's challenge and a sibling establishment's, both of
+// this part at this address (§11.4, the one touch). The sibling's device, with the same device key, adopts the statement
+// and the assertion with its own challenge: nothing is signed again.
+{
+  const touchAt = "2027-03-01T09:00:00.000Z";
+  const touchChallenge = (establishment, x) => challenge({
+    v: "challenge/2", purpose: "sign-in", part: ORIGIN, establishment, origin: ORIGIN,
+    nonce: b64url(sha256(`seat@2 tck nonce ${x}`)), issuedAt: touchAt, until: plusMs(touchAt, 5 * MIN),
+  }, TCK.hostSecret);
+  const first = touchChallenge(EST, "touch");
+  const sibling = touchChallenge(SIBLING_EST, "touch sibling");
+  const touchOf = (asked) => {
+    const statement = statementOf("seat-sign-in/2", A.device.did, ORIGIN, asked);
+    return { statement, assertion: assertionBy(A.passkey, passkeyChallengeFor(statement)) };
+  };
+  const touch = touchOf([{ part: ORIGIN, challenge: first }, { part: ORIGIN, challenge: sibling }]);
+  const withStatement = (more) => ({ ...touch, statement: { ...touch.statement, ...more } });
+  const SIBLING = { establishment: SIBLING_EST, origin: ORIGIN };
+  const addSignInWith = (slug, { ledger = SIBLING, device = A.device, t = touch, given = sibling, fault }) => {
+    const input = { ledger, device: { publicKey: hex(device.pub) }, touch: t, challenge: given };
+    if (fault) add("sign-in-with", slug, { input, valid: false, faults: [fault] });
+    else add("sign-in-with", slug, { input, expect: { signedIn: { statement: t.statement, assertion: t.assertion, challenge: given } }, valid: true });
+  };
+  addSignInWith("sibling", {});
+  addSignInWith("first-establishment", { ledger: LEDGER, given: first });
+  addSignInWith("with-other-part", { t: touchOf([{ part: ORIGIN, challenge: first }, { part: ORIGIN, challenge: sibling }, { part: OTHER_PART, challenge: otherPartChallenge(OTHER_PART, "touch other part") }]) });
+  // The challenge, held to this ledger as the device's own (§2, steps 1 and 2), then found in the statement.
+  addSignInWith("register-challenge", { given: siblingChallenge("register", "touch sibling register"), fault: "CHALLENGE_SHAPE" });
+  addSignInWith("challenge-for-another-ledger", { given: first, fault: "CHALLENGE_NOT_FOR_PART" });
+  addSignInWith("challenge-not-in-statement", { given: touchChallenge(SIBLING_EST, "touch sibling again"), fault: "CHALLENGE_NOT_FOR_PART" });
+  // The statement's shape (§3, readStatement).
+  addSignInWith("register-statement", { t: withStatement({ v: "seat-register/2" }), fault: "STATEMENT_SHAPE" });
+  addSignInWith("parts-unsorted", { t: withStatement({ parts: [...touch.statement.parts].reverse() }), fault: "STATEMENT_SHAPE" });
+  addSignInWith("extra-member", { t: withStatement({ seat: A.seat }), fault: "STATEMENT_SHAPE" });
+  addSignInWith("no-statement", { t: { assertion: touch.assertion }, fault: "STATEMENT_SHAPE" });
+  // The statement names another device key, or another address.
+  addSignInWith("other-device", { device: B.device, fault: "STATEMENT_NOT_THIS_DEVICE" });
+  addSignInWith("other-origin", { t: withStatement({ origin: "https://other.example" }), fault: "STATEMENT_NOT_THIS_DEVICE" });
 }
 
 // registration ────────────────────────────────────────────────────────────────
@@ -1812,6 +1914,78 @@ const seatsAB = (L, grantB = 3) => ({
     madeBy: ["example.sign-first"],
     evidence: evidenceOf(h1LaterRole, { madeBy: ["example.sign-first"], entries: [h1LaterRole.placed(5)], seats: { [A.seat]: { take: h1LaterRole.placed(1), grant: null, passkeys: [h1LaterRole.placed(3), h1LaterRole.placed(4)] } } }),
   });
+}
+
+// placed ──────────────────────────────────────────────────────────────────────
+// §6.7: the rows a head answer places under its head (§11.4, the placed rows' ledger). The ledger holds the rows the
+// refusals place too: one naming another establishment, one another principal, and one that is not an entry.
+{
+  const R = "ROW_NOT_WHAT_WAS_SIGNED";
+  const zone = (z, more = {}) => ({ body: entryBody("example.zone", hostActor, { data: { zone: z }, ...more }), signer: TCK.host });
+  const P = tckLedger([
+    opening, //                                                                       0
+    takeA, //                                                                         1
+    zone("Asia/Karachi"), //                                                          2
+    takeB, //                                                                         3
+    zone("Asia/Kathmandu"), //                                                        4
+    zone("Asia/Karachi", { establishment: OTHER_EST }), //                            5
+    zone("Asia/Karachi", { principal: TCK.otherHost.did }), //                        6
+    { ...zone("Asia/Karachi"), payloadType: "application/vnd.kash.seat-request+json" }, // 7
+  ]);
+  const n = P.rows.length;
+  const seatA = { id: A.seat, passkey: A.passkey.record };
+  const row = (L, i) => ({ stepIndex: i, body: L.rows[i].body });
+  /** The opening, both zones and seat A's take, placed under the head of `size` rows; `o` replaces any of the three. */
+  const placedOf = (o = {}, size = n) => ({ opening: P.placed(0, size), zones: [P.placed(2, size), P.placed(4, size)], takes: [P.placed(1, size)], ...o });
+  const answerOf = (placed, head = P.headEnvelope(n)) => ({ head, placed });
+  const addPlaced = (slug, { held = [P.headEnvelope(n)], seat = seatA, answer, outcome }) => {
+    const input = { ledger: CTX, held, seat, answer };
+    if (typeof outcome === "string") add("placed", slug, { input, valid: false, faults: [outcome] });
+    else add("placed", slug, { input, expect: outcome, valid: true });
+  };
+  addPlaced("opening-alone", { seat: null, answer: answerOf({ opening: P.placed(0), zones: [], takes: [] }), outcome: { opening: row(P, 0), zones: [], takes: [] } });
+  addPlaced("opening-zones-takes", { answer: answerOf(placedOf()), outcome: { opening: row(P, 0), zones: [row(P, 2), row(P, 4)], takes: [row(P, 1)] } });
+  // A device that holds no seat yet reads every seat's take: only a seat it holds narrows them.
+  addPlaced("takes-no-seat-held", { seat: null, answer: answerOf(placedOf({ takes: [P.placed(1), P.placed(3)] })), outcome: { opening: row(P, 0), zones: [row(P, 2), row(P, 4)], takes: [row(P, 1), row(P, 3)] } });
+  // Any head the device holds will do: here the earlier of two, every path that head's.
+  addPlaced("under-an-earlier-held-head", { held: [P.headEnvelope(5), P.headEnvelope(n)], answer: answerOf(placedOf({}, 5), P.headEnvelope(5)), outcome: { opening: row(P, 0), zones: [row(P, 2), row(P, 4)], takes: [row(P, 1)] } });
+
+  // HEAD_NOT_THIS_LEDGERS: the head reader's own (§6.3), before anything else is read.
+  addPlaced("other-host", { answer: answerOf(placedOf(), headEnvelope(P.tree, TCK.otherHost, n)), outcome: "HEAD_NOT_THIS_LEDGERS" });
+  addPlaced("no-head", { answer: { placed: placedOf() }, outcome: "HEAD_NOT_THIS_LEDGERS" });
+  // HEAD_NOT_HELD: this ledger's head, signed by its host, which the device does not hold.
+  addPlaced("head-not-held", { held: [P.headEnvelope(n - 1)], answer: answerOf(placedOf()), outcome: "HEAD_NOT_HELD" });
+  addPlaced("earlier-head-not-held", { answer: answerOf(placedOf({}, 5), P.headEnvelope(5)), outcome: "HEAD_NOT_HELD" });
+
+  // ROW_NOT_WHAT_WAS_SIGNED, the whole answer refused: its shape.
+  addPlaced("extra-member", { answer: answerOf({ ...placedOf(), more: [] }), outcome: R });
+  const { takes: _takes, ...noTakes } = placedOf();
+  addPlaced("missing-member", { answer: answerOf(noTakes), outcome: R });
+  addPlaced("zones-not-a-list", { answer: answerOf(placedOf({ zones: P.placed(2) })), outcome: R });
+  // A placement that does not prove.
+  const at2 = P.placed(2);
+  addPlaced("zone-path-does-not-prove", { answer: answerOf(placedOf({ zones: [{ ...at2, at: { ...at2.at, path: P.tree.path(3, n) } }] })), outcome: R });
+  addPlaced("zone-step-moved", { answer: answerOf(placedOf({ zones: [{ ...at2, at: { ...at2.at, stepIndex: 3 } }] })), outcome: R });
+  const at1 = P.placed(1);
+  addPlaced("take-claimed-at-changed", { answer: answerOf(placedOf({ takes: [{ ...at1, at: { ...at1.at, claimedAt: plusMs(at1.at.claimedAt, 1000) } }] })), outcome: R });
+  // The head of 4 rows holds rows 0 to 3: row 4, placed with its path in the head of 8, is past it.
+  addPlaced("zone-past-head", { held: [P.headEnvelope(4)], answer: answerOf(placedOf({ zones: [P.placed(4)] }, 4), P.headEnvelope(4)), outcome: R });
+  // A row that proves its place, and is not this ledger's.
+  addPlaced("zone-other-establishment", { answer: answerOf(placedOf({ zones: [P.placed(5)] })), outcome: R });
+  addPlaced("zone-other-principal", { answer: answerOf(placedOf({ zones: [P.placed(6)] })), outcome: R });
+  addPlaced("zone-not-an-entry", { answer: answerOf(placedOf({ zones: [P.placed(7)] })), outcome: R });
+  // The opening is the ledger's first row, signed by its host's key as itself.
+  addPlaced("opening-not-row-0", { answer: answerOf(placedOf({ opening: P.placed(2) })), outcome: R });
+  const openingOf = (slug, first) => {
+    const Q = tckLedger([first, zone("Asia/Karachi")]);
+    addPlaced(slug, { held: [Q.headEnvelope(2)], answer: answerOf({ opening: Q.placed(0), zones: [Q.placed(1)], takes: [] }, Q.headEnvelope(2)), outcome: R });
+  };
+  openingOf("opening-a-seats", takeA);
+  openingOf("opening-another-host-key", { body: entryBody("example.open", { kind: "host", key: TCK.otherHost.did }), signer: TCK.otherHost });
+  openingOf("opening-not-signed-by-host", { ...opening, signer: TCK.otherHost, keyid: TCK.host.did });
+  // A take is a seat's row, and the seat's this device holds, when it holds one.
+  addPlaced("take-by-the-host", { answer: answerOf(placedOf({ takes: [P.placed(2)] })), outcome: R });
+  addPlaced("take-by-another-seat", { answer: answerOf(placedOf({ takes: [P.placed(1), P.placed(3)] })), outcome: R });
 }
 
 // ── 11. The file ────────────────────────────────────────────────────────────

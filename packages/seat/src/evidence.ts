@@ -49,6 +49,14 @@ import { partHashOf, passkeyChallengeFor, readChallenge, readStatement } from ".
 import { type HeadRef, isHeadRef } from "./tree.ts";
 import { checkAssertion, passkeyOfCose, type RegisteredPasskey } from "./webauthn.ts";
 
+/**
+ * BUD-1's D (WS-12): a verdict's `why`, and the limit statement, are this device's own
+ * words for tests and logs — the frame draws its own words beside a row, never these. A release build
+ * defines KASH_DIAG to false and every sentence folds away at its own site; unbundled (every test,
+ * the host, a page under test), the sentences ride whole.
+ */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Where an envelope is in the ledger: what the kernel hashes its row from, but for the entry, and its path under the head the device holds. */
 export interface RowAt {
   readonly stepIndex: number;
@@ -88,7 +96,7 @@ export interface Evidence {
 }
 
 export const EVIDENCE_LIMIT =
-  "Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing ended the seat or its mandate, or halted or replaced a passkey, before or after the signature: a host chooses the rows it shows, and can hide a row that would show it; and the device checks placement and signatures, never admission, so a row the ledger refused — a take, a link, a grant or a signature — may be shown as if admitted, passing only if the host wrote it into the ledger, where it is for good, for anyone checking it to refuse. Leaving rows out never changes whom a row the ledger admitted is answered by. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.";
+  (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("Each signature is checked here, by the key that made it, back to the seat it was taken with, each passkey it took since, and the mandate it was granted, and each is a row of the ledger this device holds its host to. A passkey another seat put in a seat's place counts as that seat's, and signs only after its wait; one the owner's recovery put in place, which the host signs itself, counts as the owner's after its wait. Either is marked for good. What evidence cannot show is that nothing ended the seat or its mandate, or halted or replaced a passkey, before or after the signature: a host chooses the rows it shows, and can hide a row that would show it; and the device checks placement and signatures, never admission, so a row the ledger refused — a take, a link, a grant or a signature — may be shown as if admitted, passing only if the host wrote it into the ledger, where it is for good, for anyone checking it to refuse. Leaving rows out never changes whom a row the ledger admitted is answered by. The chain ends at the ledger's opening, signed by its host's key on the organisation's mandate: the organisation's own key is not in the ledger.") : "";
 
 /**
  * What a device makes of a row's evidence. Checked, it says how many signatures make the state (each checked here), how
@@ -146,7 +154,7 @@ export interface ShownRow {
 
 const not = (why: string): EvidenceVerdict => ({ checked: false, why });
 
-async function signedBy(env: DsseEnvelope, key: string): Promise<boolean> {
+export async function signedBy(env: DsseEnvelope, key: string): Promise<boolean> {
   if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE || !Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== key) return false;
   try {
     const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
@@ -245,15 +253,15 @@ async function checkSignInCeremony(body: EntryBody, passkey: RegisteredPasskey, 
  * says makes the state it shows; the evidence must match it, act for act, and the row it shows, field for field.
  */
 export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readonly string[], ctx: EvidenceContext, held: HeadRef | null, declared: EvidenceDeclared = {}): Promise<EvidenceVerdict> {
-  if (isObj(ev) && ev.v === EVIDENCE_FORMAT_FIRST) return not("This evidence is in the first form, which places nothing in the ledger this device holds.");
-  if (!isObj(ev) || ev.v !== EVIDENCE_FORMAT || !isObj(ev.row) || !Array.isArray(ev.entries) || !isObj(ev.seats) || !isObj(ev.opening) || !isHeadRef(ev.within)) return not("This is not a row's evidence.");
+  if (isObj(ev) && ev.v === EVIDENCE_FORMAT_FIRST) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This evidence is in the first form, which places nothing in the ledger this device holds.") : "");
+  if (!isObj(ev) || ev.v !== EVIDENCE_FORMAT || !isObj(ev.row) || !Array.isArray(ev.entries) || !isObj(ev.seats) || !isObj(ev.opening) || !isHeadRef(ev.within)) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This is not a row's evidence.") : "");
   const e = ev as unknown as Evidence;
-  if (e.row.id !== shown.id || e.row.object !== shown.object || e.row.view !== shown.view) return not("This evidence is for another row.");
-  if (e.row.state !== shown.state) return not("This evidence is for the row as it was: its state has changed since.");
-  if (madeBy.length === 0) return not("Nothing makes this state by signatures.");
-  if (e.entries.length !== madeBy.length) return not("Not every signature this state needs is here.");
+  if (e.row.id !== shown.id || e.row.object !== shown.object || e.row.view !== shown.view) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This evidence is for another row.") : "");
+  if (e.row.state !== shown.state) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This evidence is for the row as it was: its state has changed since.") : "");
+  if (madeBy.length === 0) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("Nothing makes this state by signatures.") : "");
+  if (e.entries.length !== madeBy.length) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("Not every signature this state needs is here.") : "");
   // Placed under the head this device holds, and no other: one the host signed, and must hold for good.
-  if (held === null || e.within.treeSize !== held.treeSize || e.within.rootHash !== held.rootHash) return not("This evidence is not placed in the ledger this device holds.");
+  if (held === null || e.within.treeSize !== held.treeSize || e.within.rootHash !== held.rootHash) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This evidence is not placed in the ledger this device holds.") : "");
   const sessionId = ledgerChainOf(ctx.establishment);
   const placed = async (p: unknown): Promise<DsseEnvelope | null> => {
     if (!isObj(p) || !isObj(p.entry) || !isObj(p.at)) return null;
@@ -270,7 +278,7 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
   const open = opening === null ? null : entryBodyOf(opening);
   // The ledger's opening is the first entry its host signs as itself (since WS-10 the owner's recovery is another, never at row 0): read by who signed it and where, never by an act's name.
   if (opening === null || (e.opening.at as RowAt).stepIndex !== 0 || open === null || open.actor.kind !== "host" || open.actor.key !== ctx.hostKey || open.establishment !== ctx.establishment || open.principal !== ctx.orgDid || !(await signedBy(opening, ctx.hostKey))) {
-    return not("The ledger's opening is not this ledger's first row, signed by its host.");
+    return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("The ledger's opening is not this ledger's first row, signed by its host.") : "");
   }
 
   // Resolve a seat's take and passkey chain up to a given ledger step (OS-11 (2/2)f: F1 & F2; OS-11 (2/2)g: G1, G2, G3).
@@ -299,18 +307,18 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
     const tk = Object.prototype.hasOwnProperty.call(e.seats, seat) ? e.seats[seat] : undefined;
     // The take is a row of the ledger this device holds: a seat the host made up of its own is not.
     const take = await placed(tk?.take);
-    if (take === null) return { ok: false, why: "A seat that signed is not shown taking its seat in the ledger this device holds." };
+    if (take === null) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat that signed is not shown taking its seat in the ledger this device holds." ) : ""};
     const takeBody = entryBodyOf(take);
     const firstKey = takeBody?.actor.kind === "seat" ? takeBody.actor.key : "";
     const first = await passkeyOfTake(take, seat, firstKey, ctx);
-    if (first === null) return { ok: false, why: "A seat that signed is not shown taking its seat in the ledger this device holds." };
+    if (first === null) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat that signed is not shown taking its seat in the ledger this device holds." ) : ""};
     // The seat's first take is the take that takes the seat, which names its role; a take on a link names none (H1). Else the
     // host could show a take on a link, a put passkey's, as the seat's own first, unmarked and unwaited.
-    if (typeof (takeBody?.data as { role?: unknown } | undefined)?.role !== "string") return { ok: false, why: "A seat that signed is not shown taking its seat: the take shown is not the one that takes a seat." };
+    if (typeof (takeBody?.data as { role?: unknown } | undefined)?.role !== "string") return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat that signed is not shown taking its seat: the take shown is not the one that takes a seat." ) : ""};
     const firstStep = (tk!.take.at as RowAt).stepIndex;
     const firstAt = Date.parse((tk!.take.at as RowAt).claimedAt);
     const links = tk?.passkeys ?? [];
-    if (links.length % 2 !== 0) return { ok: false, why: "A seat's later passkeys are shown as a link and its take, in pairs." };
+    if (links.length % 2 !== 0) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's later passkeys are shown as a link and its take, in pairs." ) : ""};
     const pairs: PlacedPair[] = [];
     let prevStep = firstStep;
     let prevAt = firstAt;
@@ -319,14 +327,14 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
       const took = await placed(links[i + 1]);
       const lb = link === null ? null : entryBodyOf(link);
       const tb = took === null ? null : entryBodyOf(took);
-      if (link === null || took === null || lb === null || tb === null || lb.establishment !== ctx.establishment || tb.establishment !== ctx.establishment || lb.principal !== ctx.orgDid || tb.principal !== ctx.orgDid) return { ok: false, why: "A seat's later passkey is not shown in the ledger this device holds." };
+      if (link === null || took === null || lb === null || tb === null || lb.establishment !== ctx.establishment || tb.establishment !== ctx.establishment || lb.principal !== ctx.orgDid || tb.principal !== ctx.orgDid) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's later passkey is not shown in the ledger this device holds." ) : ""};
       // A take on a link names no role: the one that names a role is the seat's first, and a seat has one (H1).
-      if (isObj(tb.data) && Object.prototype.hasOwnProperty.call(tb.data, "role")) return { ok: false, why: "A take on a link here names a role: only the take that takes a seat does." };
+      if (isObj(tb.data) && Object.prototype.hasOwnProperty.call(tb.data, "role")) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A take on a link here names a role: only the take that takes a seat does." ) : ""};
       const linkStep = (links[i]!.at as RowAt).stepIndex;
       const linkAt = Date.parse((links[i]!.at as RowAt).claimedAt);
       const tookStep = (links[i + 1]!.at as RowAt).stepIndex;
       const takenAt = Date.parse((links[i + 1]!.at as RowAt).claimedAt);
-      if (linkStep <= prevStep || tookStep <= linkStep || linkAt < prevAt || takenAt < linkAt) return { ok: false, why: "A seat's passkey chain is not in ledger order." };
+      if (linkStep <= prevStep || tookStep <= linkStep || linkAt < prevAt || takenAt < linkAt) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's passkey chain is not in ledger order." ) : ""};
       pairs.push({ link, lb, linkStep, linkAt, took, tb, tookStep, takenAt });
       prevStep = tookStep;
       prevAt = takenAt;
@@ -341,13 +349,13 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
     const loaded = await loadSeat(seat);
     if (!loaded.ok) return loaded;
     const { first, firstStep, firstAt, pairs } = loaded.data;
-    if (firstStep >= upToStep) return { ok: false, why: "A seat here was not yet taken in the ledger at that step." };
+    if (firstStep >= upToStep) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat here was not yet taken in the ledger at that step." ) : ""};
     let count = 0;
     while (count < pairs.length && pairs[count]!.tookStep < upToStep) count += 1;
     const cacheKey = `${seat}@${count}`;
     const cached = resolvedSeats.get(cacheKey);
     if (cached !== undefined) return { ok: true, chain: cached };
-    if (visiting.has(cacheKey)) return { ok: false, why: "A seat's passkey chain loops back to itself." };
+    if (visiting.has(cacheKey)) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's passkey chain loops back to itself." ) : ""};
     const nextVisiting = new Set(visiting);
     nextVisiting.add(cacheKey);
     const chain: ChainedPasskey[] = [{ passkey: first, put: false, answers: seat, takenAtStep: firstStep, takenAt: firstAt, worksFrom: firstAt, replaces: null }];
@@ -361,16 +369,16 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
       let replaces: string | "all" | null;
       if (lb.actor.kind === "seat") {
         const d = lb.data as { seat?: unknown; invitation?: { id?: unknown }; replaces?: unknown } | undefined;
-        if (d?.seat !== seat || !isObj(d.invitation) || !(await signedBy(link, lb.actor.device))) return { ok: false, why: "A link for a seat's passkey here is not that seat's, or not signed." };
-        if (d.replaces !== undefined && d.replaces !== null && typeof d.replaces !== "string") return { ok: false, why: "A link for a seat's passkey names at most one passkey it replaces." };
+        if (d?.seat !== seat || !isObj(d.invitation) || !(await signedBy(link, lb.actor.device))) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link for a seat's passkey here is not that seat's, or not signed." ) : ""};
+        if (d.replaces !== undefined && d.replaces !== null && typeof d.replaces !== "string") return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link for a seat's passkey names at most one passkey it replaces." ) : ""};
         id = d.invitation.id;
         const maker = lb.actor.seat;
         if (maker === seat) {
           // Made under this seat's current passkey (G1): never a replaced passkey, and never before its wait is over.
           const under = chain[chain.length - 1];
-          if (under === undefined || under.passkey.did !== lb.actor.key) return { ok: false, why: "A seat's own link here was not made under its current passkey." };
-          if (linkAt < under.worksFrom) return { ok: false, why: "A seat's own link here was made under a passkey before its wait was over." };
-          if (isPasskeyReplacedAt(chain, under, linkAt)) return { ok: false, why: "A seat's own link here was made under a passkey that had already been replaced." };
+          if (under === undefined || under.passkey.did !== lb.actor.key) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's own link here was not made under its current passkey." ) : ""};
+          if (linkAt < under.worksFrom) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's own link here was made under a passkey before its wait was over." ) : ""};
+          if (isPasskeyReplacedAt(chain, under, linkAt)) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's own link here was made under a passkey that had already been replaced." ) : ""};
           const siErr = await checkSignInCeremony(lb, under.passkey, lb.actor.device, ctx);
           if (siErr !== null) return { ok: false, why: siErr };
           put = under.put;
@@ -382,10 +390,10 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
           const makerRes = await chainOfSeat(maker, linkStep, nextVisiting);
           if (!makerRes.ok) return makerRes;
           const under = makerRes.chain.find((c) => c.passkey.did === lb.actor.key);
-          if (under === undefined) return { ok: false, why: "A link from another seat here was made under a passkey that seat is not shown holding." };
-          if (linkStep <= under.takenAtStep) return { ok: false, why: "A link from another seat here appears in the ledger before that seat's passkey was taken." };
-          if (linkAt < under.worksFrom) return { ok: false, why: "A link from another seat here was made under a passkey before its wait was over." };
-          if (isPasskeyReplacedAt(makerRes.chain, under, linkAt)) return { ok: false, why: "A link from another seat here was made under a passkey that had already been replaced." };
+          if (under === undefined) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link from another seat here was made under a passkey that seat is not shown holding." ) : ""};
+          if (linkStep <= under.takenAtStep) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link from another seat here appears in the ledger before that seat's passkey was taken." ) : ""};
+          if (linkAt < under.worksFrom) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link from another seat here was made under a passkey before its wait was over." ) : ""};
+          if (isPasskeyReplacedAt(makerRes.chain, under, linkAt)) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link from another seat here was made under a passkey that had already been replaced." ) : ""};
           const siErr = await checkSignInCeremony(lb, under.passkey, lb.actor.device, ctx);
           if (siErr !== null) return { ok: false, why: siErr };
           put = true;
@@ -395,18 +403,18 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
         }
       } else if (lb.actor.kind === "host") {
         const d = lb.data as { claim?: { id?: unknown } } | undefined;
-        if (lb.actor.key !== ctx.hostKey || !isObj(d?.claim) || !(await signedBy(link, ctx.hostKey))) return { ok: false, why: "A recovery here is not this ledger's host's." };
+        if (lb.actor.key !== ctx.hostKey || !isObj(d?.claim) || !(await signedBy(link, ctx.hostKey))) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A recovery here is not this ledger's host's." ) : ""};
         id = d.claim.id;
         put = true;
         answers = seat;
         worksFrom = linkAt + PUT_WAIT_MS;
         replaces = "all";
-      } else return { ok: false, why: "A link for a seat's passkey here was signed by neither a seat nor the host." };
+      } else return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A link for a seat's passkey here was signed by neither a seat nor the host." ) : ""};
       const tdata = tb.data as { invitation?: unknown } | undefined;
-      if (typeof id !== "string" || tdata?.invitation !== id || tb.actor.kind !== "seat" || tb.actor.seat !== seat || takenAt < linkAt) return { ok: false, why: "A take here is not on the link before it, or not for this seat." };
+      if (typeof id !== "string" || tdata?.invitation !== id || tb.actor.kind !== "seat" || tb.actor.seat !== seat || takenAt < linkAt) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A take here is not on the link before it, or not for this seat." ) : ""};
       const next = await passkeyOfTake(took, seat, tb.actor.key, ctx);
-      if (next === null) return { ok: false, why: "A seat's later passkey is not shown taken with the key it names." };
-      if (chain.some((c) => c.passkey.did === next.did)) return { ok: false, why: "A seat's passkey cannot be taken twice." };
+      if (next === null) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's later passkey is not shown taken with the key it names." ) : ""};
+      if (chain.some((c) => c.passkey.did === next.did)) return { ok: false, why: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat's passkey cannot be taken twice." ) : ""};
       chain.push({ passkey: next, put, answers, takenAtStep: tookStep, takenAt, worksFrom, replaces });
     }
     resolvedSeats.set(cacheKey, chain);
@@ -418,28 +426,28 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
   let putSigned = 0;
   for (const p of e.entries) {
     const entry = await placed(p);
-    if (entry === null) return not("A signed entry is not a row of the ledger this device holds.");
+    if (entry === null) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry is not a row of the ledger this device holds.") : "");
     const body: EntryBody | null = entryBodyOf(entry);
-    if (body === null || body.establishment !== ctx.establishment || body.principal !== ctx.orgDid) return not("A signed entry is not this ledger's.");
+    if (body === null || body.establishment !== ctx.establishment || body.principal !== ctx.orgDid) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry is not this ledger's.") : "");
     const act = body.act.name;
-    if (!madeBy.includes(act) || seen.has(act)) return not("A signed entry is not one this state is made by, or is here twice.");
+    if (!madeBy.includes(act) || seen.has(act)) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry is not one this state is made by, or is here twice.") : "");
     seen.add(act);
-    if (!body.objects.some((o) => o.kind === shown.object && o.id === shown.id)) return not("A signed entry is about another row.");
+    if (!body.objects.some((o) => o.kind === shown.object && o.id === shown.id)) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry is about another row.") : "");
     // A helper's signature never makes green: only a seat's, under its passkey.
-    if (body.actor.kind !== "seat") return not("A signature here is not a seat's.");
+    if (body.actor.kind !== "seat") return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signature here is not a seat's.") : "");
     const { seat, key, device } = body.actor;
-    if (!(await signedBy(entry, device))) return not("A signed entry does not verify under the device key it names.");
+    if (!(await signedBy(entry, device))) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry does not verify under the device key it names.") : "");
     const tk = Object.prototype.hasOwnProperty.call(e.seats, seat) ? e.seats[seat] : undefined;
     const signedStep = (p.at as RowAt).stepIndex;
     const seatRes = await chainOfSeat(seat, signedStep, new Set());
     if (!seatRes.ok) return not(seatRes.why);
     const chain = seatRes.chain;
     const signing = chain[chain.length - 1]!;
-    if (signing.passkey.did !== key) return not("A seat that signed is not shown taking the passkey that signed.");
+    if (signing.passkey.did !== key) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A seat that signed is not shown taking the passkey that signed.") : "");
     const signedAt = Date.parse((p.at as RowAt).claimedAt);
-    if (signedStep <= signing.takenAtStep) return not("A signed entry appears in the ledger before the passkey that signed it was taken.");
+    if (signedStep <= signing.takenAtStep) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A signed entry appears in the ledger before the passkey that signed it was taken.") : "");
     // A passkey put in another's place signs nothing until its wait is over (the workspace plan's ruling 6).
-    if (signedAt < signing.worksFrom) return not("A passkey put in a seat's place by another signed here before its wait was over.");
+    if (signedAt < signing.worksFrom) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A passkey put in a seat's place by another signed here before its wait was over.") : "");
     const siErr = await checkSignInCeremony(body, signing.passkey, device, ctx);
     if (siErr !== null) return not(siErr);
     // Under a mandate: the one granted to this seat's passkey, as the grant signed it, in the ledger this device holds.
@@ -448,24 +456,24 @@ export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readon
       const grant = granted === null ? null : entryBodyOf(granted);
       const m = (grant?.data as { mandate?: WorkMandate } | undefined)?.mandate;
       // A grant is known by what it carries, never by its act's name: a seat's signed entry whose data holds the very work mandate cited, delegated to this seat's passkey.
-      if (granted === null || grant === null || grant.actor.kind !== "seat" || m === undefined || !(await signedBy(granted, grant.actor.device))) return not("A mandate cited here is not shown granted in the ledger this device holds.");
+      if (granted === null || grant === null || grant.actor.kind !== "seat" || m === undefined || !(await signedBy(granted, grant.actor.device))) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A mandate cited here is not shown granted in the ledger this device holds.") : "");
       // A mandate follows its seat (WS-10): granted to any passkey this seat is shown holding.
-      if ((await mandateHashOf(m)) !== body.mandate.hash || !chain.some((c) => c.passkey.did === m.delegate?.key) || m.delegate?.kind !== "seat") return not("A mandate cited here was granted to another key, or is not the one granted.");
+      if ((await mandateHashOf(m)) !== body.mandate.hash || !chain.some((c) => c.passkey.did === m.delegate?.key) || m.delegate?.kind !== "seat") return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("A mandate cited here was granted to another key, or is not the one granted.") : "");
     }
     // When it was signed (OS-11r): the time the row shows for this act's moment is the row's own claimed time.
     const timeField = declared.madeAt !== undefined && Object.prototype.hasOwnProperty.call(declared.madeAt, act) ? declared.madeAt[act] : undefined;
-    if (timeField !== undefined && Object.prototype.hasOwnProperty.call(shown.fields, timeField) && shown.fields[timeField] !== (p.at as RowAt).claimedAt) return not(`The row shows "${timeField}" other than when it was signed.`);
+    if (timeField !== undefined && Object.prototype.hasOwnProperty.call(shown.fields, timeField) && shown.fields[timeField] !== (p.at as RowAt).claimedAt) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`The row shows "${timeField}" other than when it was signed.`) : "");
     // Under which rule (OS-11r): the rule the row shows is the one it was signed under.
     for (const f of declared.ruleFields ?? []) {
       if (body.rule === null || !Object.prototype.hasOwnProperty.call(shown.fields, f) || shown.fields[f] === null) continue;
       const r = shown.fields[f] as { id?: unknown; hash?: unknown };
-      if (!isObj(r) || r.id !== body.rule.id || r.hash !== body.rule.hash) return not(`The row shows its rule at another version than it was signed under.`);
+      if (!isObj(r) || r.id !== body.rule.id || r.hash !== body.rule.hash) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`The row shows its rule at another version than it was signed under.`) : "");
     }
     // Over this row, with these fields: what the row shows of what was signed is what was signed.
     for (const [k, v] of Object.entries((body.data ?? {}) as Record<string, unknown>)) {
       if (!Object.prototype.hasOwnProperty.call(shown.fields, k)) continue;
       const s = shownValue(shown.fields[k]);
-      if ((typeof v === "string" || typeof v === "number" || typeof v === "boolean") && s !== v) return not(`The row shows "${k}" other than it was signed.`);
+      if ((typeof v === "string" || typeof v === "number" || typeof v === "boolean") && s !== v) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`The row shows "${k}" other than it was signed.`) : "");
     }
     // Counted by who answers for each signature: a passkey another seat put in a seat's place counts as theirs (C13).
     signers.add(signing.answers);

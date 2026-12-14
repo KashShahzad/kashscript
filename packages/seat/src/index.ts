@@ -11,3 +11,4 @@ export * from "./device.ts";
 export * from "./evidence.ts";
 export * from "./day.ts";
 export * from "./refusals.ts";
+export * from "./placed.ts";

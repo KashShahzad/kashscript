@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRegisteredDst, isRegisteredFormat, lookupFormat } from "@kashscript/attest/dst";
-import { COMPILER, MANIFEST_FORMAT, MANIFEST_PAYLOAD_TYPE, WORDS_FORMAT } from "../src/index.ts";
+import { MANIFEST_FORMAT, MANIFEST_PAYLOAD_TYPE, WORDS_FORMAT } from "../src/index.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
 const MANIFEST = "oreoasis → @kashscript/module-manifest";
@@ -28,7 +28,7 @@ describe("the manifest's names, in attest's registry (OS-11 (2/2))", () => {
   const found = namesIn(SRC);
 
   test("the scan finds every name the format exports", () => {
-    for (const name of [MANIFEST_FORMAT, MANIFEST_PAYLOAD_TYPE, WORDS_FORMAT, COMPILER]) expect(found.has(name)).toBe(true);
+    for (const name of [MANIFEST_FORMAT, MANIFEST_PAYLOAD_TYPE, WORDS_FORMAT]) expect(found.has(name)).toBe(true);
   });
 
   test("the DSSE type is a registered DST, and each format id a registered format owned by this package", () => {
