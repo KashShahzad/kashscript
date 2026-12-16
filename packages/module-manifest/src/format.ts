@@ -258,10 +258,10 @@ export interface ActDecl {
 
 /**
  * The closed forms an input is checked against, when given (OS-13, 3 of 4): an id from another part, with its `prefix`
- * (`eng_…`); a git commit's fingerprint; a currency's three letters; a positive amount in decimal words; words with no
+ * (`eng_…`); an id the engine minted, exactly a ULID, with no prefix (OS-7id); a git commit's fingerprint; a currency's three letters; a positive amount in decimal words; words with no
  * contact or link in them; words with no link in them; one of the input's own `oneOf`.
  */
-export const SHAPES = ["foreign-id", "fingerprint", "currency", "amount", "no-contact", "no-link", "one-of"] as const;
+export const SHAPES = ["foreign-id", "foreign-ulid", "fingerprint", "currency", "amount", "no-contact", "no-link", "one-of"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 /** Who did it, when, under what rule, and whether one seat did both halves: the values an act gives beside its inputs. */

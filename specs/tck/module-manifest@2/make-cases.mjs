@@ -676,6 +676,11 @@ const TABLE = String.raw`
 | 297 | reader-exports-file | manifest | cartridge | m: add /exports {"repairs-csv":{"as":"csv","file":"repairs.ics","object":"repair","fields":["fault"],"rows":{},"columns":[{"column":"fault","is":"fault"}]}} | false | reader | exports.repairs-csv |
 | 298 | lint-10-rows-from-seats | manifest | cartridge | o.m: add /objects/seat {"about":"seat","fields":{"role":{"type":"role"},"name":{"type":"label"},"key":{"type":"label"}},"states":["taken"],"moves":["-> taken"],"term":"Kept with the ledger.","subject":"name"} · m: replace /views/repairs/rows {"of":[{"from":"repair"},{"from":"seat","fields":["fault"],"compute":{"fault":"role"}}]} | false | lint-10 | views.repairs |
 | 299 | lint-14-order-by-a-computed-seat | manifest | module | m: replace /views/tools/rows {"compute":{"holder":"lentBy"},"order":["holder","id"]} | false | lint-14 | views.tools.rows.compute.holder |
+| 300 | shape-foreign-ulid | manifest | cartridge | m: add /refusals {"REPAIR_REFUSED":"refusal.repair"} · w: add /en/words/refusal.repair "That cannot be done to this repair." · w: add /ur/words/refusal.repair "اس مرمت پر یہ نہیں ہو سکتا۔" · w: add /ur-Latn/words/refusal.repair "Is marammat par yeh nahin ho sakta." · m: add /acts/repair.log/does/checks [{"input":"fault","shape":"foreign-ulid","refuse":"REPAIR_REFUSED","says":"a fault is named by the engine's own id"}] | true | — |  |
+| 301 | reader-foreign-ulid-with-prefix | manifest | cartridge | m: add /acts/repair.log/does/checks [{"input":"fault","shape":"foreign-ulid","prefix":"eng","refuse":"REPAIR_REFUSED","says":"a fault is named by the engine's own id"}] | false | reader | acts.repair.log.does.checks[0] |
+| 302 | shape-foreign-id | manifest | cartridge | m: add /refusals {"REPAIR_REFUSED":"refusal.repair"} · w: add /en/words/refusal.repair "That cannot be done to this repair." · w: add /ur/words/refusal.repair "اس مرمت پر یہ نہیں ہو سکتا۔" · w: add /ur-Latn/words/refusal.repair "Is marammat par yeh nahin ho sakta." · m: add /acts/repair.log/does/checks [{"input":"fault","shape":"foreign-id","prefix":"eng","refuse":"REPAIR_REFUSED","says":"a fault is named by another part's id"}] | true | — |  |
+| 303 | reader-foreign-id-without-prefix | manifest | cartridge | m: add /acts/repair.log/does/checks [{"input":"fault","shape":"foreign-id","refuse":"REPAIR_REFUSED","says":"a fault is named by another part's id"}] | false | reader | acts.repair.log.does.checks[0] |
+| 304 | does-check-foreign-ulid-not-words | manifest | cartridge | m: add /refusals {"REPAIR_REFUSED":"refusal.repair"} · w: add /en/words/refusal.repair "That cannot be done to this repair." · w: add /ur/words/refusal.repair "اس مرمت پر یہ نہیں ہو سکتا۔" · w: add /ur-Latn/words/refusal.repair "Is marammat par yeh nahin ho sakta." · m: add /acts/repair.log/does/checks [{"input":"tool","shape":"foreign-ulid","refuse":"REPAIR_REFUSED","says":"a tool is named by the engine's own id"}] | false | does | acts.repair.log.does.checks[0] |
 `;
 
 function rowsOf(table) {
@@ -858,11 +863,11 @@ const cases = rows.map((row) => {
 
 // §10.6's counts.
 const count = (test) => cases.filter(test).length;
-expect("§10.6: the cases", cases.length, 299);
-expect("§10.6: the names, each unique", new Set(cases.map((c) => c.name)).size, 299);
-expect("§10.6: the valid cases", count((c) => c.valid), 48);
+expect("§10.6: the cases", cases.length, 304);
+expect("§10.6: the names, each unique", new Set(cases.map((c) => c.name)).size, 304);
+expect("§10.6: the valid cases", count((c) => c.valid), 50);
 expect("§10.6: the signed cases", count((c) => c.kind === "signed"), 20);
-expect("§10.6: the manifest cases", count((c) => c.kind === "manifest"), 265);
+expect("§10.6: the manifest cases", count((c) => c.kind === "manifest"), 270);
 expect("§10.6: the in-force cases", count((c) => c.kind === "in-force"), 10);
 expect("§10.6: the words-doc cases", count((c) => c.kind === "words-doc"), 4);
 for (const c of cases) if (c.valid !== (c.faults.length === 0)) throw new Error(`${c.name}: valid and faults disagree`);

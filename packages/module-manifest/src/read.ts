@@ -391,7 +391,7 @@ function readDoes(p: Problems, path: string, d: unknown): void {
           p.closed(at, c, ["input", "shape", "refuse", "says"], ["prefix"]);
           if (!(isStr(c.input) && WORD.test(c.input))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("input names an input") : "");
           if (!oneOf(SHAPES, c.shape)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a shape is one of ${SHAPES.join(", ")}`) : "");
-          if ((c.shape === "foreign-id") !== (c.prefix !== undefined)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a prefix comes with a foreign id, and only with one") : "");
+          if ((c.shape === "foreign-id") !== (c.prefix !== undefined)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a prefix comes with a foreign id, and only with one (never with a foreign ULID)") : "");
           if (c.prefix !== undefined && !(isStr(c.prefix) && /^[a-z]{2,8}$/.test(c.prefix))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a prefix is 2 to 8 lower-case letters") : "");
           refuses();
         } else if ("unique" in c) {
