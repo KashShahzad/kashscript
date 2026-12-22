@@ -5,7 +5,7 @@
  * headless `recover` scenario (test/headless.test.ts).
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { decompressP256PublicKey, didKeyType, ecdsaRawToDer, parseDidKey } from "@kashscript/identity-core";
 import { verifyHelperSet, type SignedHelperSet } from "@kashscript/attest/succession";
 import { createExpoWallet, type NativeRootModule } from "../src/expo";
@@ -14,6 +14,11 @@ import { base64UrlToBytes, buf, bytesToBase64Url } from "../src/crypto/bytes";
 import { keyEncodings } from "../src/core";
 import { isWalletError } from "../src/errors";
 import type { HelperEnrolment } from "../src/recovery";
+
+// Helpers' keys, chip keys and backups are made and sealed in each test. On a machine busy with another suite, three
+// tests here ran past Bun's 5-second default and failed the whole run, and one passed at 4875 ms (2026-12-23). So every
+// test in this file has 30 seconds: a test that hangs still fails (TM-29x, ADR-0048 §5).
+setDefaultTimeout(30_000);
 
 /** The adapter test's stand-in, trimmed: a root that only agrees, and signing keys answering in raw DER. */
 function chip() {

@@ -6,6 +6,7 @@
 
 export { createHeadlessWallet, type HeadlessOptions, type HeadlessWallet } from "./wallet";
 export { PracticeNetwork, type Handler } from "./practice/network";
+export { PracticeLocks, PracticeTab } from "./practice/locks";
 export { PracticeIssuer, PRACTICE_RECORD_DST, type PracticeConfig, type PracticeSdJwtConfig } from "./practice/issuer";
 export { PracticeVerifier, type Received } from "./practice/verifier";
 export { PracticeDesk, type DeskReceived } from "./practice/desk";

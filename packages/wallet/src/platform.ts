@@ -10,6 +10,8 @@
  *   random     a cryptographic random source (a seeded one only in headless mode).
  *   now        unix seconds — injected, so expiry is tested with a clock, never by editing data.
  *   transport  the only way out. Null means the wallet never sends anything.
+ *   holdStore  one run at a store (TM-29x): asked first, before anything is read. Absent: nothing is held, so the
+ *              app makes its wallet once per process (Expo asks none: TM-29x's fresh read).
  */
 
 export type RootStrength = "hardware" | "browser" | "practice";
@@ -104,6 +106,15 @@ export interface WalletPlatform {
   readonly transport: Transport | null;
   /** Hardware signing keys. Absent: relationship keys are Ed25519, sealed by the root, as before PL-2. */
   readonly signers?: HardwareSigners | null;
+  /**
+   * Hold the store for this run (TM-29x step 2, ADR-0048's dated note of 2026-12-23). `openWallet` asks it once, first,
+   * before anything is read. It answers a way to give the store up when this run now holds it, for as long as the run
+   * lasts (`openWallet` gives it up only when it fails to open), or `null` when another run holds it, and then the
+   * wallet does not open (`OPEN_ELSEWHERE`). Absent: nothing is held, and every wallet made over the store is a run of
+   * its own, so the app makes its wallet once per process (Expo asks none: TM-29x's fresh read). The web adapter holds
+   * its store by a Web Lock for the life of the tab.
+   */
+  readonly holdStore?: () => Promise<(() => void) | null>;
 }
 
 /** The platform's random source over `crypto.getRandomValues`. */

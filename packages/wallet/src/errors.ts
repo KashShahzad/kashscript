@@ -41,6 +41,8 @@ export type WalletErrorCode =
   | "RECOVERY_NOTHING_TO_RECOVER"
   | "RECOVERY_NOT_STARTED"
   | "RUNTIME_UNSUPPORTED"
+  | "OPEN_ELSEWHERE"
+  | "OPEN_ALREADY"
   | "PRACTICE_ONLY"
   | "WEAKER_NOT_ACKNOWLEDGED"
   | "NOT_BUILT";
@@ -57,11 +59,11 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   OFFER_ORIGIN: "This link points somewhere other than the place that made it, so it wasn't opened.",
   ISSUER_REFUSED: "The place didn't hand over the record. The code may be used up or out of date.",
   RECORD_REFUSED: "What arrived didn't check out, so it wasn't kept.",
-  CHOICE_ENDED: "This can't be kept any more: the choice ended, and nothing of it is left.",
+  CHOICE_ENDED: "Nothing was changed: this choice ended or was already made, or it isn't one this app has open.",
   REQUEST_INVALID: "This request can't be read.",
   ASK_REFUSED: "This request breaks the rules for asking, so it can't be answered.",
   DOOR_REFUSED: "This request or its rule doesn't check out, or isn't in force, so nothing was shown or sent.",
-  NOT_ANSWERABLE: "You don't hold what this request needs.",
+  NOT_ANSWERABLE: "Nothing was sent. You don't hold what this request needs, or something it needed was just shown to someone else. Open the request again to see what's left.",
   REDEEM_ELSEWHERE: "A thank-you can only be used with whoever gave it.",
   LINE_REFUSED: "This line doesn't check out, so it wasn't signed.",
   SIGN_REFUSED: "This can't be signed from here, so it wasn't.",
@@ -82,6 +84,8 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   RECOVERY_NOTHING_TO_RECOVER: "This file holds nothing your helpers can bring back. It was saved before you chose helpers.",
   RECOVERY_NOT_STARTED: "Start getting your keys back first.",
   RUNTIME_UNSUPPORTED: "This app is missing something it needs to keep your keys safe.",
+  OPEN_ELSEWHERE: "Your wallet is open in another tab: use it there, or close that tab and reload this one.",
+  OPEN_ALREADY: "Your wallet is already open on this page. Reload the page to open it again.",
   PRACTICE_ONLY: "This is for practice runs only, never for real records.",
   WEAKER_NOT_ACKNOWLEDGED: "A browser keeps keys less safely than a phone. Say you understand before using it.",
   NOT_BUILT: "This app can't do the next step with this place yet. Nothing was kept.",

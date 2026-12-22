@@ -55,7 +55,7 @@ import {
   type RuleRequest,
 } from "@kashscript/predicate";
 import { base64UrlToBytes } from "./crypto/bytes";
-import type { JsonResponse, WalletCore } from "./core";
+import type { CarriedCopy, JsonResponse, WalletCore } from "./core";
 import { redeemDoorDecision, type DoorDecision } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
 import type { HeldEntry } from "./records";
@@ -316,24 +316,26 @@ export class Doors {
     }
     // Once the packet is leaving — every check passed, the transport about to have it — these copies are this
     // viewer's, and the holder's own log says so, whatever the door answers or if it never does (TM-29w, ADR-0047
-    // §8). The log is also what rebuilds the assignment after an export and an import.
-    const leaving = async (): Promise<void> => {
-      const askRef = { key: rule.body.id, version: rule.body.version, sha256: rule.hash };
-      const log: PresentationLogEntry[] = [];
-      for (const ref of sent) {
-        const e = bySlot.get(ref);
-        const s = shown.get(ref);
-        if (e === undefined || s === undefined) continue;
-        if (e.artifact.kind === "sd-jwt") {
-          await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: door });
-          log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256: await credentialCopySha256(e.artifact.value as string) }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
-        } else {
-          // A countersigned record cannot be re-keyed: showing it links, by the holder's choice.
-          log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
-        }
+    // §8). The log is also what rebuilds the assignment after an export and an import. One send at a time: under the
+    // wallet's one lock each copy is read again, logged and then marked, and a copy another send took meanwhile stops
+    // this one before the transport has it (TM-29x, ADR-0048 §2).
+    const askRef = { key: rule.body.id, version: rule.body.version, sha256: rule.hash };
+    const carried: CarriedCopy[] = [];
+    const log: PresentationLogEntry[] = [];
+    for (const ref of sent) {
+      const e = bySlot.get(ref);
+      const s = shown.get(ref);
+      if (e === undefined || s === undefined) continue;
+      if (e.artifact.kind === "sd-jwt") {
+        const copySha256 = await credentialCopySha256(e.artifact.value as string);
+        carried.push({ slot: e.slot, boundKey: e.local.boundKey as string, copySha256 });
+        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256 }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
+      } else {
+        // A countersigned record cannot be re-keyed: showing it links, by the holder's choice.
+        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
       }
-      if (log.length > 0) await this.core.log.append(...log);
-    };
+    }
+    const leaving = (): Promise<void> => this.core.claimCopies(door, carried, log, signed);
     let res: JsonResponse;
     try {
       res = await this.core.postForm(

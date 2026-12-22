@@ -5,7 +5,7 @@
  * A `FOUNDER'S:` test is skipped: closing what it shows needs a decision that is the founder's, and it fails unskipped.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { verifyTrustList, type EncryptedKeyBackup } from "@kashscript/attest/holder";
@@ -22,6 +22,10 @@ import type { HttpRequest, HttpResponse } from "../src/platform";
 import { fetchTransport } from "../src/transport";
 import { DEFAULT_COPY, fill, type Wallet } from "../src/index";
 import { acceptAndHold, hostBooking } from "./helpers";
+
+// One test here ran at 4640 ms on a machine busy with another suite (2026-12-23), within a second of Bun's 5-second
+// default. So every test in this file has 30 seconds: a test that hangs still fails (TM-29x, ADR-0048 §5).
+setDefaultTimeout(30_000);
 
 const DAY = 86_400;
 const iso = (t: number): string => new Date(t * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");

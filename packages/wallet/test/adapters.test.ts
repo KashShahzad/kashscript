@@ -6,7 +6,7 @@ import { checkRuntime, createExpoWallet, expoInflate, type NativeRootModule } fr
 import { base64ToBytes, base64UrlToBytes, buf, bytesToBase64, bytesToBase64Url } from "../src/crypto/bytes";
 import { ecdsaRawToDer } from "@kashscript/identity-core";
 import { isWalletError } from "../src/errors";
-import { createHeadlessWallet } from "../src/headless";
+import { createHeadlessWallet, PracticeLocks } from "../src/headless";
 
 /** A stand-in for the native module: WebCrypto where the phone would use its secure chip. */
 function fakeNative(opts: { available?: boolean; reason?: "no-screen-lock" | "system-too-old" | "no-secure-hardware" } = {}) {
@@ -138,12 +138,16 @@ describe("the web adapter — weaker, and labelled so", () => {
 
   test("its root is a browser key, weaker, in words; it reopens locked and unlocks", async () => {
     const backend = memoryWebBackend();
-    const wallet = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null });
+    // A browser's tabs (TM-29x step 2): the wallet holds its store for the life of its tab, so it reopens in a new one.
+    const browser = new PracticeLocks();
+    const tab = browser.tab();
+    const wallet = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: tab });
     const info = wallet.root().info;
     expect(info).toMatchObject({ strength: "browser", where: "browser", unlock: "none", weaker: true });
     expect(info.text).toContain("phone's secure chip keeps them better");
     await wallet.proof.set("https://portal.practice.invalid", "on");
-    const again = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null });
+    tab.close();
+    const again = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: browser.tab() });
     expect(again.unlocked).toBe(false);
     await again.unlock();
     expect(await again.proof.get("https://portal.practice.invalid")).toBe("on");

@@ -10,13 +10,15 @@
  *
  * - **yes** — one holder-bound presentation per need, from a copy of the yes
  *   that has been shown to this verifier or to no one (rule 6: two verifiers
- *   never see the same copy or key — one yes at a time: two at once can both
- *   send the copy they chose, specs/wallet.md §9); no record hash disclosed; posted to the
+ *   never see the same copy or key); no record hash disclosed; posted to the
  *   verifier (`direct_post`, or encrypted to the verifier's key for
  *   `direct_post.jwt`); logged in the holder's own log. The copies are the
  *   verifier's, and logged, once the answer is leaving, whatever comes back:
  *   a send that fails after that says it may not have reached them
- *   (`SEND_UNCONFIRMED`, TM-29w, ADR-0047 §8).
+ *   (`SEND_UNCONFIRMED`, TM-29w, ADR-0047 §8). **One send at a time** (TM-29x,
+ *   ADR-0048 §2): at that moment, under the wallet's one lock, each copy is
+ *   read again, logged and then marked, so of two yeses at once that chose one
+ *   copy, the second is refused before the transport has it (`NOT_ANSWERABLE`).
  * - **no** — nothing. No message, no `access_denied`, no log entry, no write.
  *   The request simply expires (§6). A verifier who asked face to face would
  *   otherwise learn who said no.
@@ -79,7 +81,7 @@ import { checkStatus, statusEntryOf } from "@kashscript/attest/holder";
 import { decodeJws, parseSdJwt, presentSdJwt } from "@kashscript/attest/sd-jwt";
 import { DID_CLIENT_PREFIX, REQUEST_OBJECT_TYP } from "@kashscript/predicate";
 import { fill } from "./copy";
-import type { WalletCore } from "./core";
+import type { CarriedCopy, WalletCore } from "./core";
 import { base64UrlToBytes, utf8, utf8Decode } from "./crypto/bytes";
 import { asVerifierEncKey, encryptEcdhEs, type JweEnc, type VerifierEncKey } from "./crypto/jwe-ecdh";
 import { readLeaf, verifyEs256WithSpki } from "./crypto/x509";
@@ -405,26 +407,28 @@ export class Present {
     }
 
     // Once the answer is leaving — every check passed, the transport about to have it — the copies are this verifier's,
-    // and the holder's log says so, whatever it answers or if it never does (TM-29w, ADR-0047 §8).
-    const leaving = async (): Promise<void> => {
-      const askRef = { key: req.kash_ask.key, version: req.kash_ask.version, sha256: req.kash_ask_sha256 };
-      const entries: PresentationLogEntry[] = [];
-      for (const e of used) {
-        await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: req.client_id });
-        entries.push({
-          kind: "presentation",
-          atUnix: now,
-          verifier: req.client_id,
-          relationship: e.local.boundKey as string,
-          ask: askRef,
-          credentials: [{ vct: PREDICATE_VCT, copySha256: await credentialCopySha256(e.artifact.value as string) }],
-          disclosed: [],
-          attachedRecordIds: [],
-          linkedByHolder: false,
-        });
-      }
-      await this.core.log.append(...entries);
-    };
+    // and the holder's log says so, whatever it answers or if it never does (TM-29w, ADR-0047 §8). One send at a time:
+    // under the wallet's one lock each copy is read again, logged and then marked, and a copy another send took
+    // meanwhile stops this one before the transport has it (TM-29x, ADR-0048 §2).
+    const askRef = { key: req.kash_ask.key, version: req.kash_ask.version, sha256: req.kash_ask_sha256 };
+    const carried: CarriedCopy[] = [];
+    const entries: PresentationLogEntry[] = [];
+    for (const e of used) {
+      const copySha256 = await credentialCopySha256(e.artifact.value as string);
+      carried.push({ slot: e.slot, boundKey: e.local.boundKey as string, copySha256 });
+      entries.push({
+        kind: "presentation",
+        atUnix: now,
+        verifier: req.client_id,
+        relationship: e.local.boundKey as string,
+        ask: askRef,
+        credentials: [{ vct: PREDICATE_VCT, copySha256 }],
+        disclosed: [],
+        attachedRecordIds: [],
+        linkedByHolder: false,
+      });
+    }
+    const leaving = (): Promise<void> => this.core.claimCopies(req.client_id, carried, entries, made.checked);
     await this.post(reply, { vp_token: vpToken, ...(req.state !== undefined ? { state: req.state } : {}) }, await this.core.allowed(keyIds), leaving);
     return { status: "sent", verifier: req.client_id };
   }

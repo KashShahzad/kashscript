@@ -47,7 +47,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.14" as const;
+export const WALLET_VERSION = "0.1.0-alpha.15" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -168,8 +168,26 @@ export class Wallet {
 /**
  * Open the wallet on this device — making the root and the vault on first run.
  * A new wallet comes back unlocked; an existing one comes back locked.
+ *
+ * One run at a store (TM-29x step 2, ADR-0048's dated note): the platform's hold is asked first, before anything is
+ * read. A run that does not hold its store never opens (`OPEN_ELSEWHERE`), so on a platform that asks a hold every run
+ * that exists holds its store, and only such a run ever reads an entry as an earlier run's (`receive.resume`). A run
+ * that holds it and then fails to open gives it back. A platform that asks none (Expo) holds nothing, so an app makes
+ * its wallet once per process there (TM-29x's fresh read).
  */
 export async function openWallet(platform: WalletPlatform, config: WalletConfig = {}): Promise<Wallet> {
+  if (platform.holdStore === undefined) return openHeld(platform, config);
+  const giveUp = await platform.holdStore();
+  if (giveUp === null) throw new WalletError("OPEN_ELSEWHERE", "another run holds this wallet's store");
+  try {
+    return await openHeld(platform, config);
+  } catch (e) {
+    giveUp();
+    throw e;
+  }
+}
+
+async function openHeld(platform: WalletPlatform, config: WalletConfig): Promise<Wallet> {
   const copy = copyWith(config.copy);
   const vaultExists = await Vault.exists(platform.store);
   let root = await platform.roots.open();

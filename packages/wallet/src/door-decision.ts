@@ -46,6 +46,7 @@ import { credentialCopySha256, type PresentationLogEntry } from "@kashscript/att
 import { decodeJws, didOfJwk, jwkOf, parseSdJwt, signJws } from "@kashscript/attest/sd-jwt";
 import { signerKey } from "@kashscript/attest/signing";
 import { DECISION_VCT, readAdoption, readDecision, readRule, type ReadAdoption, type ReadRule } from "@kashscript/predicate";
+import { forgetEntry, handOut } from "./choices";
 import { fill, type Copy } from "./copy";
 import { bytesToHex } from "./crypto/bytes";
 import type { JsonResponse, WalletCore } from "./core";
@@ -386,8 +387,10 @@ async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, 
     return kept;
   }
   // From a desk the person's list does not name: the keep choice is theirs, in the app's hands. The entry stays, as a
-  // choice, until `receive.keep` or `receive.discard` settles it — or the app closes first (ADR-0047 §4).
+  // choice, until `receive.keep` or `receive.discard` settles it — or the app closes first (ADR-0047 §4). The wallet
+  // keeps its own text of the pending it hands out, and settles only that (TM-29x, ADR-0048 §4).
   await core.vault.put(name, { ...base, kind: "choice" } satisfies Choosing);
+  handOut(core, kept.pending, name);
   return kept;
 }
 
@@ -523,6 +526,8 @@ async function clear(core: WalletCore, name: string, slot: string): Promise<void
   await dropSlot(core, slot);
   await core.vault.remove(name);
   liveIn(core).delete(name);
+  // A keep choice that ended is no longer open: `keep` and `discard` refuse it (TM-29x, ADR-0048 §4).
+  forgetEntry(core, name);
 }
 
 /** A resume in progress, per wallet: a second call while one runs joins it, so no transaction is asked twice at once. */
@@ -690,7 +695,7 @@ async function arrived(core: WalletCore, name: string, w: Request | Transaction,
   // From a desk the person's list does not name: the entry becomes their keep choice, live in this run.
   await core.vault.put(name, { v: 2, kind: "choice", begunAtUnix: w.begunAtUnix, keySlot: w.keySlot, counterparty: w.counterparty, door: w.door } satisfies Choosing);
   liveIn(core).add(name);
-  return { status: "needs-keep-choice", counterparty: w.counterparty, pending: kept.pending };
+  return { status: "needs-keep-choice", counterparty: w.counterparty, pending: handOut(core, kept.pending, name) };
 }
 
 /** Exactly one credential, bound to the key proved for it: one key, one copy (OpenID4VCI 1.0 §8.3, and Q4). */

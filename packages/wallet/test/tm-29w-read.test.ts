@@ -5,19 +5,26 @@
  * Each hole found inside the block has its test here, committed failing before its fix. What lies outside the block is
  * characterised by a passing test, and what a block closing it must do is a skipped `NEXT:` test that fails when
  * unskipped. An attack that held is kept as a test that says what stops it.
+ *
+ * TM-29x (ADR-0048) closed the three `NEXT:` tests, each turned on and renamed to what then holds, and the
+ * characterisations they pinned became tests of what holds after. Its own tests are in the `TM-29x` blocks. The third
+ * (two runs over one store) was closed once the founder answered on a second tab (ADR-0048's dated note).
  */
 
 import { describe, expect, test } from "bun:test";
-import { ASK_FORMAT, askRequest, issuePredicateCredential, PREDICATE_VCT, type Ask } from "@kashscript/attest/exchange";
+import { ASK_FORMAT, askRequest, credentialCopySha256, issuePredicateCredential, PREDICATE_VCT, type Ask, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { verifyTrustList } from "@kashscript/attest/holder";
 import { decodeJws, didOfJwk } from "@kashscript/attest/sd-jwt";
 import { DECISION_VCT, type ReadRule } from "@kashscript/predicate";
 import { bookingReviewAboutRule, bookingReviewRule, PRACTICE_VCT, registerPracticeTypes, WORK_RECORD_TYPE } from "@kashscript/predicate/fixtures";
-import { ERROR_MESSAGES, isWalletError } from "../src/errors";
-import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, PracticePublisher, PRACTICE_T0 } from "../src/headless";
+import { ERROR_MESSAGES, isWalletError, type WalletError } from "../src/errors";
+import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeLocks, PracticeNetwork, PracticePublisher, PRACTICE_T0 } from "../src/headless";
 import { json } from "../src/headless/practice/network";
-import type { HttpRequest } from "../src/platform";
-import type { AskView, DoorView } from "../src/index";
+import type { BlobStore, HardwareRoot, HttpRequest, WalletPlatform } from "../src/platform";
+import { DEFAULT_COPY, openWallet, type AskView, type DoorView, type PendingRecords, type Wallet } from "../src/index";
+import { MemoryStore } from "../src/adapters/memory-store";
+import { newAgreementKeyPair, softwareRoot } from "../src/adapters/software-root";
+import { createWebWallet, indexedDbBackend, memoryWebBackend, STORE_LOCK, type WebBackend, type WebLocks } from "../src/web";
 import { acceptAndHold, hostBooking } from "./helpers";
 import { makeTestVerifier } from "./x509-builder";
 
@@ -293,22 +300,50 @@ async function twoAtOnce(w: YesDoor, which: "two asks" | "an ask and the door") 
   return { sameCopy, refused: refused(settled), shared: (w.desk.received[0]?.holderKeys ?? []).filter((k) => there.has(k)), logged: await logged() };
 }
 
-describe("TM-29w's fresh read · two sends at once (older than the block: characterised, not fixed)", () => {
-  test("today two asks said yes to at once, each opened before either was sent, both send the one fresh copy they both chose, and two parties hold one holder key (d62(d)3); the holder's log, written read-then-write, keeps only one of the two. An ask and a door at once are stopped only by the log's own check, whose words say the records can't be read; one after the other, the second is refused", async () => {
-    expect(await twoAtOnce(await yesDoor(), "two asks")).toEqual({ sameCopy: true, refused: [], shared: [expect.any(String)], logged: 1 });
-    // The door's send reaches its log line after the ask's is written: the log refuses one copy under two verifiers.
-    expect(await twoAtOnce(await yesDoor(), "an ask and the door")).toEqual({ sameCopy: true, refused: ["VAULT_CORRUPT"], shared: [], logged: 1 });
-    // One after the other, the copy is marked before the second reads it, and the second is refused.
+describe("TM-29w's fresh read · two sends at once (older than the block: closed by TM-29x, ADR-0048 §2)", () => {
+  test("closed: of two asks said yes to at once, each opened before either was sent, one is sent and the other is refused before the transport has it, in words that say nothing was sent and to open the request again; opened again, it sends another fresh copy, so the two parties hold no key in common. After an ask and a door at once, the copy's mark and the holder's log name the same party. One after the other, the second is refused, as before", async () => {
     const w = await yesDoor();
-    listen(w.net, ELSEWHERE);
-    listen(w.net, OTHER);
-    const a = await w.wallet.present.open(await unsignedAsk(w, "did:web:a.practice.invalid", 4));
-    const b = await w.wallet.present.open(await askRequest(anAsk("did:web:b.practice.invalid", w.now()), { nonce: "an-other-ask-nonce-4-0123456789", responseUri: `${OTHER}/response` }));
-    await w.wallet.present.yes(a);
-    expect(isWalletError(await w.wallet.present.yes(b).catch((e) => e), "NOT_ANSWERABLE")).toBe(true);
+    const gotA = listen(w.net, ELSEWHERE);
+    const gotB = listen(w.net, OTHER);
+    const toB = async (n: number) => askRequest(anAsk("did:web:b.practice.invalid", w.now()), { nonce: `an-other-ask-nonce-${n}-0123456789`, responseUri: `${OTHER}/response` });
+    const a = await w.wallet.present.open(await unsignedAsk(w, "did:web:a.practice.invalid", 3));
+    const b = await w.wallet.present.open(await toB(3));
+    expect(a.chosen.n1).toBe(b.chosen.n1);
+    const settled = await Promise.allSettled([w.wallet.present.yes(a), w.wallet.present.yes(b)]);
+    const lost = settled.findIndex((s) => s.status === "rejected");
+    const err = lost === -1 ? null : (settled[lost] as PromiseRejectedResult).reason;
+    expect({ sent: settled.filter((s) => s.status === "fulfilled").length, reached: gotA.length + gotB.length, code: err?.code, words: err?.message }).toEqual({
+      sent: 1,
+      reached: 1,
+      code: "NOT_ANSWERABLE",
+      words: ERROR_MESSAGES.NOT_ANSWERABLE,
+    });
+    expect({ nothingSent: /nothing was sent/i.test(ERROR_MESSAGES.NOT_ANSWERABLE), openAgain: /open the request again/i.test(ERROR_MESSAGES.NOT_ANSWERABLE) }).toEqual({ nothingSent: true, openAgain: true });
+    // As the words say: the refused request, opened again, is offered another fresh copy, and that one is sent.
+    const again = await w.wallet.present.open(lost === 0 ? await unsignedAsk(w, "did:web:a.practice.invalid", 33) : await toB(33));
+    expect(again.chosen.n1).not.toBe(a.chosen.n1);
+    await w.wallet.present.yes(again);
+    const there = new Set(gotA.flatMap(holderKeysIn));
+    expect({ reached: gotA.length + gotB.length, shared: gotB.flatMap(holderKeysIn).filter((k) => there.has(k)) }).toEqual({ reached: 2, shared: [] });
+
+    // An ask and a door at once: whichever is refused wrote nothing, so the mark and the log agree.
+    const d = await yesDoor();
+    const r = await twoAtOnce(d, "an ask and the door");
+    const marks = (await d.yeses()).flatMap((e) => (e.local.assignedVerifier === null ? [] : [e.local.assignedVerifier]));
+    const logged = (await d.wallet.log.list()).flatMap((e) => (e.kind === "presentation" ? [e.verifier] : []));
+    expect({ refused: r.refused, marks: marks.length, agree: marks[0] === logged[0], logged: logged.length }).toEqual({ refused: ["NOT_ANSWERABLE"], marks: 1, agree: true, logged: 1 });
+
+    // One after the other, the copy is marked before the second reads it, and the second is refused.
+    const s = await yesDoor();
+    listen(s.net, ELSEWHERE);
+    listen(s.net, OTHER);
+    const first = await s.wallet.present.open(await unsignedAsk(s, "did:web:a.practice.invalid", 4));
+    const second = await s.wallet.present.open(await askRequest(anAsk("did:web:b.practice.invalid", s.now()), { nonce: "an-other-ask-nonce-4-0123456789", responseUri: `${OTHER}/response` }));
+    await s.wallet.present.yes(first);
+    expect(isWalletError(await s.wallet.present.yes(second).catch((e) => e), "NOT_ANSWERABLE")).toBe(true);
   });
 
-  test.skip("NEXT: two sends at once never give one copy to two parties: each copy's assignment is read again and marked, and the log written, under one lock per wallet at onSending; a send whose copy became another's is refused before the transport has it, in words that say so, and the log keeps both", async () => {
+  test("two sends at once never give one copy to two parties: each copy is read again, logged and then marked under one lock per wallet at onSending, and a send whose copy became another's is refused before the transport has it (NOT_ANSWERABLE); the log keeps the one sent's line", async () => {
     for (const which of ["two asks", "an ask and the door"] as const) {
       const r = await twoAtOnce(await yesDoor(), which);
       expect({ which, refused: r.refused, shared: r.shared, logged: r.logged }).toEqual({ which, refused: ["NOT_ANSWERABLE"], shared: [], logged: 1 });
@@ -316,37 +351,53 @@ describe("TM-29w's fresh read · two sends at once (older than the block: charac
   });
 });
 
-describe("TM-29w's fresh read · two runs of the app over one store (step 2's design: characterised, the founder's question)", () => {
-  test("today a second run over the same store (two tabs of the web wallet both open its one IndexedDB) reads the first run's live entry as left by an earlier run: its resume clears the entry and its key while the first run's credential request is out, and the copy the desk then hands back is lost", async () => {
-    const w = await guestWorld();
-    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
-    await w.listDesks(desk);
-    let reached!: () => void;
-    const out = new Promise<void>((r) => {
-      reached = r;
-    });
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-      release = r;
-    });
-    w.net.mount(desk.origin, async (req) => {
-      const res = await desk.handler(req);
-      if (req.method !== "POST" || new URL(req.url).pathname !== "/credential") return res;
-      reached();
-      await gate;
-      return res;
-    });
-    const sending = w.wallet.doors.open(await desk.request()).then((view) => w.wallet.doors.send(view));
-    await out;
-    // A second tab opens while the first is collecting the copy, and resumes, as an app does when it opens.
-    const second = await w.guest.reopen();
-    expect((await second.receive.resume()).map((r) => (r.status === "ended" ? r.reason : r.status))).toEqual(["not-arrived"]);
-    release();
-    const sent = await sending;
-    expect({ decision: sent.decision.status, kept: (await w.wallet.records.list()).filter((e) => e.manifest.type.tag === DECISION_VCT).length, waiting: w.waiting() }).toEqual({ decision: "refused", kept: 0, waiting: [] });
+/** The holder's own log, reached as the wallet's own code reaches it: to write a line as a stopped send would leave it. */
+const logOf = (wallet: unknown) => (wallet as { core: { log: { append(...entries: readonly PresentationLogEntry[]): Promise<void> } } }).core.log;
+
+describe("TM-29x · the holder's log, one append at a time, and the log first (step 1, ADR-0048 §2)", () => {
+  test("two notes that an ask asked too much, made at once, keep both lines, and so do a yes and a note at once: no writer drops another's line", async () => {
+    const w = await yesDoor();
+    listen(w.net, ELSEWHERE);
+    const a = await w.wallet.present.open(await unsignedAsk(w, "did:web:a.practice.invalid", 7));
+    const b = await w.wallet.present.open(await unsignedAsk(w, "did:web:b.practice.invalid", 8));
+    await Promise.all([w.wallet.present.noteExcessive(a, ["R1-predicates-only"]), w.wallet.present.noteExcessive(b, ["R1-predicates-only"])]);
+    expect((await w.wallet.log.list()).map((e) => e.kind)).toEqual(["excessive-ask", "excessive-ask"]);
+    await Promise.all([w.wallet.present.yes(a), w.wallet.present.noteExcessive(b, ["R1-predicates-only"], "It asked again.")]);
+    expect((await w.wallet.log.list()).map((e) => e.kind).sort()).toEqual(["excessive-ask", "excessive-ask", "excessive-ask", "presentation"]);
   });
 
-  test.skip("NEXT: a second run over the same store leaves the first run's live entries alone, and the copy that comes is kept: the store is held by one run at a time (on the web, a lock held for the life of the tab), and an entry is read as left by an earlier run only by the run that holds it", async () => {
+  test("a copy the holder's log names as another party's while its mark was never written (an app stopped between the log line and the mark) is not sent: refused in NOT_ANSWERABLE's words, marked as the log says, and the request opened again sends another copy", async () => {
+    const w = await yesDoor();
+    const got = listen(w.net, ELSEWHERE);
+    const view = await w.wallet.present.open(await unsignedAsk(w, "did:web:a.practice.invalid", 9));
+    const copy = (await w.yeses()).find((e) => e.slot === view.chosen.n1)!;
+    const someoneElse = "did:web:someone-else.practice.invalid";
+    await logOf(w.wallet).append({
+      kind: "presentation",
+      atUnix: w.now(),
+      verifier: someoneElse,
+      relationship: copy.local.boundKey!,
+      ask: { key: view.request.kash_ask.key, version: view.request.kash_ask.version, sha256: view.request.kash_ask_sha256 },
+      credentials: [{ vct: PREDICATE_VCT, copySha256: await credentialCopySha256(copy.artifact.value as string) }],
+      disclosed: [],
+      attachedRecordIds: [],
+      linkedByHolder: false,
+    });
+    const err = await w.wallet.present.yes(view).catch((e) => e);
+    expect({ code: (err as { code?: string }).code, reached: got.length, mark: (await w.wallet.records.get(copy.slot))!.local.assignedVerifier }).toEqual({
+      code: "NOT_ANSWERABLE",
+      reached: 0,
+      mark: someoneElse,
+    });
+    const again = await w.wallet.present.open(await unsignedAsk(w, "did:web:a.practice.invalid", 10));
+    expect(again.chosen.n1).not.toBe(copy.slot);
+    await w.wallet.present.yes(again);
+    expect(got.length).toBe(1);
+  });
+});
+
+describe("TM-29w's fresh read · two runs of the app over one store (step 2's design, closed by TM-29x at the founder's answer)", () => {
+  test("closed: a second tab over the same store, opened while the first is collecting the copy, is refused before it reads anything, in one sentence (OPEN_ELSEWHERE): the store, the first tab's waiting entry and the traffic are as they were, and the first tab's copy is kept", async () => {
     const w = await guestWorld();
     const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
     await w.listDesks(desk);
@@ -367,10 +418,222 @@ describe("TM-29w's fresh read · two runs of the app over one store (step 2's de
     });
     const sending = w.wallet.doors.open(await desk.request()).then((view) => w.wallet.doors.send(view));
     await out;
-    const second = await w.guest.reopen();
-    await second.receive.resume();
+    const before = { store: w.guest.inspect.snapshot(), waiting: w.waiting(), sent: w.guest.inspect.traffic().length };
+    // A second tab opens while the first is collecting the copy, as a person may open the app twice.
+    const err = await w.guest.anotherTab().catch((e: unknown) => e);
+    expect({ code: (err as { code?: string }).code, words: (err as Error).message }).toEqual({ code: "OPEN_ELSEWHERE", words: DEFAULT_COPY.openInAnotherTab });
+    expect({ store: w.guest.inspect.snapshot(), waiting: w.waiting(), sent: w.guest.inspect.traffic().length }).toEqual(before);
     release();
     expect((await sending).decision.status).toBe("stored");
+  });
+
+  test("a second tab over the same store leaves the first tab's live entries alone, and the copy that comes is kept: the store is held by one run at a time (on the web, a Web Lock held for the life of the tab), so a second tab never opens, and only a run that holds the store reads an entry as an earlier run's", async () => {
+    const w = await guestWorld();
+    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+    await w.listDesks(desk);
+    let reached!: () => void;
+    const out = new Promise<void>((r) => {
+      reached = r;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    w.net.mount(desk.origin, async (req) => {
+      const res = await desk.handler(req);
+      if (req.method !== "POST" || new URL(req.url).pathname !== "/credential") return res;
+      reached();
+      await gate;
+      return res;
+    });
+    const sending = w.wallet.doors.open(await desk.request()).then((view) => w.wallet.doors.send(view));
+    await out;
+    // `reopen()` is the app closed and opened again (TM-29x); a second tab beside a live first is `anotherTab()`.
+    const second: unknown = await w.guest.anotherTab().catch((e: unknown) => e);
+    if (!isWalletError(second)) await (second as Wallet).receive.resume();
+    release();
+    expect({ second: isWalletError(second, "OPEN_ELSEWHERE"), decision: (await sending).decision.status }).toEqual({ second: true, decision: "stored" });
+  });
+});
+
+/** A web backend whose every touch is counted: a tab whose wallet never opens must touch nothing. */
+function countedBackend(inner: WebBackend = memoryWebBackend()) {
+  const calls: string[] = [];
+  const store: BlobStore = {
+    put: async (n, b) => {
+      calls.push(`put ${n}`);
+      return inner.store.put(n, b);
+    },
+    get: async (n) => {
+      calls.push(`get ${n}`);
+      return inner.store.get(n);
+    },
+    delete: async (n) => {
+      calls.push(`delete ${n}`);
+      return inner.store.delete(n);
+    },
+    list: async (p) => {
+      calls.push(`list ${p}`);
+      return inner.store.list(p);
+    },
+  };
+  const backend: WebBackend = {
+    getRoot: async () => {
+      calls.push("getRoot");
+      return inner.getRoot();
+    },
+    putRoot: async (pair) => {
+      calls.push("putRoot");
+      return inner.putRoot(pair);
+    },
+    store,
+    ...(inner.lockName !== undefined ? { lockName: inner.lockName } : {}),
+  };
+  return { backend, calls };
+}
+
+const practiceRootInfo = { strength: "practice", where: "memory", unlock: "none", weaker: true, text: "Practice keys." } as const;
+
+describe("TM-29x · one run at a store (step 2, ADR-0048's dated note, at the founder's answer on a second tab)", () => {
+  test("a run whose platform says another run holds the store never opens: OPEN_ELSEWHERE, in the copy's one sentence, before it reads, writes or sends anything", async () => {
+    const calls: string[] = [];
+    const inner = new MemoryStore();
+    const store: BlobStore = {
+      put: async (n, b) => {
+        calls.push(`put ${n}`);
+        return inner.put(n, b);
+      },
+      get: async (n) => {
+        calls.push(`get ${n}`);
+        return inner.get(n);
+      },
+      delete: async (n) => {
+        calls.push(`delete ${n}`);
+        return inner.delete(n);
+      },
+      list: async (p) => {
+        calls.push(`list ${p}`);
+        return inner.list(p);
+      },
+    };
+    const platform: WalletPlatform = {
+      roots: {
+        open: async () => {
+          calls.push("root open");
+          return null;
+        },
+        create: async () => {
+          calls.push("root create");
+          return softwareRoot(await newAgreementKeyPair(), practiceRootInfo);
+        },
+      },
+      store,
+      random: async (n) => {
+        calls.push("random");
+        return crypto.getRandomValues(new Uint8Array(n));
+      },
+      now: () => PRACTICE_T0,
+      transport: async () => {
+        calls.push("send");
+        return { status: 500, text: "" };
+      },
+      holdStore: async () => null,
+    };
+    const err = await openWallet(platform).catch((e: unknown) => e);
+    expect({ code: (err as { code?: string }).code, words: (err as Error).message, calls }).toEqual({ code: "OPEN_ELSEWHERE", words: DEFAULT_COPY.openInAnotherTab, calls: [] });
+  });
+
+  test("a run that holds its store keeps it for as long as it runs, and a run that holds it and then fails to open gives it back", async () => {
+    let givenBack = 0;
+    const store = new MemoryStore();
+    let root: HardwareRoot | null = null;
+    const platform = (): WalletPlatform => ({
+      roots: {
+        open: async () => root,
+        create: async () => {
+          root = await softwareRoot(await newAgreementKeyPair(), practiceRootInfo);
+          return root;
+        },
+      },
+      store,
+      random: async (n) => crypto.getRandomValues(new Uint8Array(n)),
+      now: () => PRACTICE_T0,
+      transport: null,
+      holdStore: async () => () => {
+        givenBack += 1;
+      },
+    });
+    await (await openWallet(platform())).proof.set("https://portal.practice.invalid", "on");
+    expect(givenBack).toBe(0);
+    // The root is gone and the vault is not: this run cannot open, so it holds nothing.
+    root = null;
+    const err = await openWallet(platform()).catch((e: unknown) => e);
+    expect({ code: (err as { code?: string }).code, givenBack }).toEqual({ code: "ROOT_LOST", givenBack: 1 });
+  });
+
+  test("on the web, a second tab over one store is refused before it touches the store, the first tab works on, and once the first tab closes a new one opens: one Web Lock per store, asked once with ifAvailable and held for the life of the tab", async () => {
+    const browser = new PracticeLocks();
+    const { backend, calls } = countedBackend();
+    const first = browser.tab();
+    const wallet = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: first });
+    await wallet.proof.set("https://portal.practice.invalid", "on");
+    expect(browser.heldNames()).toEqual([backend.lockName!]);
+    const touched = calls.length;
+    const err = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: browser.tab() }).catch((e: unknown) => e);
+    expect({ code: (err as { code?: string }).code, words: (err as Error).message, touched: calls.length }).toEqual({ code: "OPEN_ELSEWHERE", words: DEFAULT_COPY.openInAnotherTab, touched });
+    // The same tab opening its wallet a second time is a second run too, refused in its own words since TM-29x's fresh
+    // read (OPEN_ALREADY): no other tab need be open.
+    const twice = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: first }).catch((e: unknown) => e);
+    expect({ twice: isWalletError(twice, "OPEN_ALREADY"), touched: calls.length }).toEqual({ twice: true, touched });
+    expect(await wallet.proof.get("https://portal.practice.invalid")).toBe("on");
+    first.close();
+    expect(browser.heldNames()).toEqual([]);
+    const again = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: browser.tab() });
+    await again.unlock();
+    expect({ choice: await again.proof.get("https://portal.practice.invalid"), held: browser.heldNames() }).toEqual({ choice: "on", held: [backend.lockName!] });
+  });
+
+  test("on the web, a tab whose wallet fails to open holds nothing: the lock is given back, so the next tab is told what is wrong, not that the wallet is open elsewhere", async () => {
+    const browser = new PracticeLocks();
+    const inner = memoryWebBackend();
+    const made = browser.tab();
+    await createWebWallet({ acknowledgeWeaker: true, backend: inner, transport: null, locks: made });
+    made.close();
+    // The root is gone and the vault is not: this browser cleared one and not the other.
+    const rootless: WebBackend = { getRoot: async () => null, putRoot: inner.putRoot, store: inner.store, lockName: inner.lockName! };
+    const tries: (string | undefined)[] = [];
+    for (let i = 0; i < 2; i++) {
+      const e = await createWebWallet({ acknowledgeWeaker: true, backend: rootless, transport: null, locks: browser.tab() }).catch((x: unknown) => x);
+      tries.push((e as { code?: string }).code);
+    }
+    expect({ tries, held: browser.heldNames() }).toEqual({ tries: ["ROOT_LOST", "ROOT_LOST"], held: [] });
+  });
+
+  test("on the web, without the Web Locks API the wallet does not open, in words, and touches nothing; nor where the browser rejects the request: it never guesses that it is alone", async () => {
+    // Bun has no `navigator.locks`, as a browser outside a secure context has none.
+    expect((globalThis as { navigator?: { locks?: unknown } }).navigator?.locks).toBeUndefined();
+    const { backend, calls } = countedBackend();
+    const missing = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null }).catch((e: unknown) => e);
+    const rejecting: WebLocks = { request: () => Promise.reject(Object.assign(new Error("the document is not fully active"), { name: "InvalidStateError" })) };
+    const rejected = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: rejecting }).catch((e: unknown) => e);
+    expect({ missing: (missing as { code?: string }).code, rejected: (rejected as { code?: string }).code, calls }).toEqual({ missing: "RUNTIME_UNSUPPORTED", rejected: "RUNTIME_UNSUPPORTED", calls: [] });
+    expect({ missing: (missing as WalletError).detail?.includes("Web Locks"), rejected: (rejected as WalletError).detail?.includes("InvalidStateError") }).toEqual({ missing: true, rejected: true });
+  });
+
+  test("on the web, two stores under two names are both open, each in its own tab; a backend that names no lock is held under one name for the whole origin", async () => {
+    const browser = new PracticeLocks();
+    const a = memoryWebBackend();
+    const b = memoryWebBackend();
+    await createWebWallet({ acknowledgeWeaker: true, backend: a, transport: null, locks: browser.tab() });
+    await createWebWallet({ acknowledgeWeaker: true, backend: b, transport: null, locks: browser.tab() });
+    expect(indexedDbBackend("one").lockName).not.toBe(indexedDbBackend("two").lockName);
+    const unnamed = (): WebBackend => {
+      const m = memoryWebBackend();
+      return { getRoot: m.getRoot, putRoot: m.putRoot, store: m.store };
+    };
+    await createWebWallet({ acknowledgeWeaker: true, backend: unnamed(), transport: null, locks: browser.tab() });
+    const err = await createWebWallet({ acknowledgeWeaker: true, backend: unnamed(), transport: null, locks: browser.tab() }).catch((e: unknown) => e);
+    expect({ code: (err as { code?: string }).code, held: browser.heldNames() }).toEqual({ code: "OPEN_ELSEWHERE", held: [a.lockName!, b.lockName!, STORE_LOCK].sort() });
   });
 });
 
@@ -492,7 +755,7 @@ describe("TM-29w's fresh read · attacks that held", () => {
   });
 });
 
-describe("TM-29w's fresh read · a keep choice handed back changed (older than the block, TM-29i's: characterised, not fixed)", () => {
+describe("TM-29w's fresh read · a keep choice handed back changed (older than the block, TM-29i's: closed by TM-29x, ADR-0048 §4)", () => {
   /** A desk the person's list does not name hands its decision back: the keep choice is the app's to hand back. */
   async function aChoice() {
     const w = await guestWorld();
@@ -508,12 +771,103 @@ describe("TM-29w's fresh read · a keep choice handed back changed (older than t
     return { desk, assigned: copy.local.assignedVerifier, logged };
   }
 
-  test("today keep holds the door's decision with whatever local fields the app hands back: emptied, the copy is kept as no one's and logged as no one's, so any other door's request may be offered a key the deciding desk holds (d62(d)3)", async () => {
-    expect(await aChoice()).toMatchObject({ assigned: null, logged: 0 });
+  test("closed: keep keeps the pending the wallet made, whatever the app hands back: with its record swapped for another the person holds and its key for the person's key with the host, the door's decision is kept all the same, on the key proved for it, as the door's (d62(d)3)", async () => {
+    const w = await guestWorld();
+    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    const pending = sent.decision.pending;
+    const other = (await w.wallet.records.list()).find((e) => e.artifact.kind === "countersign-bundle")!;
+    const changed = { ...pending, items: pending.items.map((i) => ({ ...i, record: { manifest: other.manifest, artifact: other.artifact }, local: { ...i.local, boundKey: other.local.boundKey } })) };
+    expect((await w.wallet.receive.keep(changed)).status).toBe("stored");
+    const copy = (await w.wallet.records.list()).find((e) => e.manifest.type.tag === DECISION_VCT);
+    expect({ kept: copy !== undefined, key: copy?.local.boundKey, assigned: copy?.local.assignedVerifier }).toEqual({ kept: true, key: pending.copyKeys[0], assigned: desk.clientId });
   });
 
-  test.skip("NEXT: keep takes the door, the key and the log line from the choice entry the wallet wrote (it names the door), never from what the app hands back: the copy is kept as the door's and logged so, whatever the pending says", async () => {
+  test("keep takes the door, the key and the log line from the keep choice the wallet made (its own text of the pending, and its choice entry), never from what the app hands back: the copy is kept as the door's and logged so, whatever the pending says", async () => {
     const r = await aChoice();
     expect({ assigned: r.assigned, logged: r.logged }).toEqual({ assigned: r.desk.clientId, logged: 1 });
+  });
+});
+
+/** Every key the wallet holds, by its identifier. */
+const keyIdsOf = async (wallet: unknown): Promise<readonly string[]> =>
+  (await (wallet as { core: { keys: { list(): Promise<readonly { keyId: string }[]> } } }).core.keys.list()).map((k) => k.keyId);
+
+/**
+ * A guest whose list names one desk (its decision kept on its own key) and not another (its decision waits for the keep
+ * choice): with the person's key for the host, bound to the booking they hold, as the two keys a choice must never take.
+ */
+async function aChoiceBesideKeptKeys() {
+  const w = await guestWorld();
+  const listed = await w.desk("https://listed.practice.invalid", "A practice reviews desk on the list");
+  await w.listDesks(listed);
+  const kept = await w.wallet.doors.send(await w.wallet.doors.open(await listed.request()));
+  if (kept.decision.status !== "stored") throw new Error(`expected the listed desk's decision kept, got ${kept.decision.status}`);
+  const unlisted = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+  const sent = await w.wallet.doors.send(await w.wallet.doors.open(await unlisted.request()));
+  if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+  const held = await w.wallet.records.list();
+  const others = [held.find((e) => e.manifest.type.tag === DECISION_VCT)!.local.boundKey!, held.find((e) => e.artifact.kind === "countersign-bundle")!.local.boundKey!];
+  const state = async () => ({ keys: await keyIdsOf(w.wallet), records: (await w.wallet.records.list()).length, log: (await w.wallet.log.list()).length, waiting: w.waiting() });
+  return { ...w, pending: sent.decision.pending, own: sent.decision.pending.copyKeys[0]!, others, state };
+}
+
+describe("TM-29x · a keep choice is the wallet's own (step 3, ADR-0048 §4)", () => {
+  test("discard removes only the keys the wallet named for that choice: the very pending handed back with a held decision's key and the person's key for the host added to its copy keys removes neither, and the choice's own key and entry go", async () => {
+    const t = await aChoiceBesideKeptKeys();
+    (t.pending.copyKeys as string[]).push(...t.others);
+    await t.wallet.receive.discard(t.pending);
+    const after = await keyIdsOf(t.wallet);
+    expect({ others: t.others.filter((k) => after.includes(k)).length, own: after.includes(t.own), waiting: t.waiting() }).toEqual({ others: 2, own: false, waiting: [] });
+  });
+
+  test("a pending this wallet did not hand out (one naming more keys than the choice, one naming only others, and one written by hand from a record the person holds) is refused by keep and by discard alike: nothing is kept, written or removed, and the choice it imitates stays open", async () => {
+    const t = await aChoiceBesideKeptKeys();
+    const before = await t.state();
+    const bundle = (await t.wallet.records.list()).find((e) => e.artifact.kind === "countersign-bundle")!;
+    const imitations: PendingRecords[] = [
+      { ...t.pending, copyKeys: [t.own, ...t.others] },
+      { ...t.pending, copyKeys: t.others },
+      { counterparty: t.pending.counterparty, unlistedIssuers: [], items: [{ record: { manifest: bundle.manifest, artifact: bundle.artifact }, local: { ...bundle.local, assignedVerifier: null }, needsKeep: false }], copyKeys: [], log: [] },
+    ];
+    for (const [i, p] of imitations.entries()) {
+      for (const act of ["keep", "discard"] as const) {
+        const err = await (act === "keep" ? t.wallet.receive.keep(p) : t.wallet.receive.discard(p)).then(() => null, (e: unknown) => e);
+        expect({ i, act, refused: isWalletError(err, "CHOICE_ENDED") }).toEqual({ i, act, refused: true });
+      }
+    }
+    expect(await t.state()).toEqual(before);
+    expect((await t.wallet.receive.keep(t.pending)).status).toBe("stored");
+  });
+
+  test("a keep that held its copy and then failed (here the holder's log refused its line) leaves the choice open, and a discard after it never removes the key the held copy is bound to", async () => {
+    const w = await guestWorld();
+    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    const key = sent.decision.pending.copyKeys[0]!;
+    // The log already names the copy's key under another party, so the keep's own line is refused after its copy is held.
+    await logOf(w.wallet).append({ kind: "presentation", atUnix: w.now(), verifier: "did:web:someone-else.practice.invalid", relationship: key, ask: null, credentials: [], disclosed: [], attachedRecordIds: [], linkedByHolder: false });
+    expect(isWalletError(await w.wallet.receive.keep(sent.decision.pending).catch((e) => e), "VAULT_CORRUPT")).toBe(true);
+    expect((await w.wallet.records.list()).some((e) => e.local.boundKey === key)).toBe(true);
+    await w.wallet.receive.discard(sent.decision.pending);
+    expect(await keyIdsOf(w.wallet)).toContain(key);
+  });
+
+  test("a keep choice that ended in this run (its 30 days) is closed: discard refuses it as keep does, and nothing more is removed", async () => {
+    const w = await guestWorld();
+    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+    const t0 = w.clock.t;
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    w.clock.t = t0 + 30 * DAY;
+    expect((await w.wallet.receive.resume()).map((r) => (r.status === "ended" ? r.reason : r.status))).toEqual(["not-chosen"]);
+    const keys = await keyIdsOf(w.wallet);
+    for (const act of ["discard", "keep"] as const) {
+      const err = await (act === "keep" ? w.wallet.receive.keep(sent.decision.pending) : w.wallet.receive.discard(sent.decision.pending)).then(() => null, (e: unknown) => e);
+      expect({ act, refused: isWalletError(err, "CHOICE_ENDED") }).toEqual({ act, refused: true });
+    }
+    expect(await keyIdsOf(w.wallet)).toEqual(keys);
   });
 });

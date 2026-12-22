@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { issueSdJwt, jwkOf } from "@kashscript/attest/sd-jwt";
 import { verifyTrustList } from "@kashscript/attest/holder";
 import { DECISION_VCT } from "@kashscript/predicate";
@@ -7,6 +7,11 @@ import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, Pr
 import { isWalletError } from "../src/errors";
 import { bookingReviewRule } from "@kashscript/predicate/fixtures";
 import { acceptAndHold, hold, hostBooking } from "./helpers";
+
+// Each door's world builds keys, a trust list and a rule before its test begins. On a machine busy with another suite,
+// four tests here ran past Bun's 5-second default and failed the whole run (2026-12-23: 5000 to 5204 ms; one more at
+// 2640 ms). So every test in this file has 30 seconds: a test that hangs still fails (TM-29x, ADR-0048 §5).
+setDefaultTimeout(30_000);
 
 const DAY = 86_400;
 const iso = (t: number): string => new Date(t * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");

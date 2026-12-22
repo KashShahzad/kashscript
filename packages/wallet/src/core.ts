@@ -1,14 +1,16 @@
 /**
- * The pieces every part of the wallet shares, and the one guarded way out.
+ * The pieces every part of the wallet shares, the one guarded way out, and the one send at a time.
  */
 
+import type { PresentationLogEntry } from "@kashscript/attest/exchange";
 import { decompressP256PublicKey } from "@kashscript/identity-core";
 import type { Copy } from "./copy";
 import { bytesToBase64, bytesToBase64Url, bytesToHex, base64UrlToBytes } from "./crypto/bytes";
+import { WalletError } from "./errors";
 import type { KeyRegistry } from "./keys";
 import type { PresentationLog } from "./log";
 import type { Clock, HardwareRoot, HttpRequest, Random, Transport } from "./platform";
-import type { Records } from "./records";
+import type { HeldEntry, Records } from "./records";
 import type { Relationship, Relationships } from "./relationships";
 import { guardedSend, type Identifiers } from "./transport";
 import type { TrustStore } from "./trust";
@@ -32,7 +34,17 @@ export interface JsonResponse {
   readonly json: unknown;
 }
 
+/** A copy a send carries: its slot, the key it is bound to, and its digest as the holder's log names it. */
+export interface CarriedCopy {
+  readonly slot: string;
+  readonly boundKey: string;
+  readonly copySha256: string;
+}
+
 export class WalletCore {
+  /** The tail of this wallet's one send at a time (TM-29x, ADR-0048 §2): in memory, so it ends with the run. */
+  private sending: Promise<void> = Promise.resolve();
+
   constructor(
     readonly vault: Vault,
     readonly root: HardwareRoot,
@@ -72,6 +84,54 @@ export class WalletCore {
     }
     if (relationship?.theirDid) out.push(relationship.theirDid);
     return out;
+  }
+
+  /**
+   * Run `step` alone: after the step before it, whatever that one's outcome, and before the next. One chain per wallet,
+   * held in memory with no timer, so a crash takes it with the run and nothing is ever left held (ADR-0048 §2).
+   */
+  oneAtATime<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.sending.then(step);
+    this.sending = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  /**
+   * At `onSending`, one send at a time: the copies a send carries become `to`'s (TM-29x, ADR-0048 §2). Each is read
+   * again, and the send is refused before the transport has it (`NOT_ANSWERABLE`) when one is gone, is bound to another
+   * key, or was shown to anyone but `to` (by its mark, or by the holder's own log), or to anyone at all when `mayBeTos`
+   * is false: an unsigned request gets fresh copies only. A copy the log names and its mark does not (an app stopped
+   * between the two writes, or an import into a device that already held the copy) is first marked as the log says, so
+   * the next opening chooses another. Then the log lines are written, and only then the copies marked. Both come before
+   * the transport has the request, so a stop between them sends nothing; the log comes first so that a send the log's
+   * own check refuses marks nothing. Held for these few writes alone, never across the transport.
+   */
+  claimCopies(to: string, copies: readonly CarriedCopy[], lines: readonly PresentationLogEntry[], mayBeTos: boolean): Promise<void> {
+    return this.oneAtATime(async () => {
+      const named = new Map<string, string>();
+      for (const e of await this.log.list()) {
+        if (e.kind === "presentation") for (const c of e.credentials) if (!named.has(c.copySha256)) named.set(c.copySha256, e.verifier);
+      }
+      const taking: HeldEntry[] = [];
+      for (const c of copies) {
+        const e = await this.records.get(c.slot);
+        if (e === null || e.local.boundKey !== c.boundKey) throw new WalletError("NOT_ANSWERABLE", "a copy this answer carries is no longer held");
+        const shown = e.local.assignedVerifier ?? named.get(c.copySha256) ?? null;
+        if (shown !== null && (shown !== to || !mayBeTos)) {
+          if (e.local.assignedVerifier === null) await this.records.updateLocal(e.slot, { ...e.local, assignedVerifier: shown });
+          throw new WalletError(
+            "NOT_ANSWERABLE",
+            shown === to ? "a copy this answer carries was just shown to this party by another answer, and this request was not checked as theirs" : "a copy this answer carries was just shown to someone else",
+          );
+        }
+        taking.push(e);
+      }
+      if (lines.length > 0) await this.log.append(...lines);
+      for (const e of taking) await this.records.updateLocal(e.slot, { ...e.local, assignedVerifier: to });
+    });
   }
 
   /** `onSending`: run once the guard has passed, just before the transport has the request (TM-29w, ADR-0047 §8). */

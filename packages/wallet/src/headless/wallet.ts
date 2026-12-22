@@ -12,6 +12,10 @@
  *   without it, keys are Ed25519 sealed by the root, as on the web.
  * - `inspect` shows only what the platform around a wallet could see anyway:
  *   the ciphertext it stores and the requests it sends. Never a key.
+ * - One process to its store, its runs following one another, as on a phone (TM-29x step 2). So that a practice run
+ *   can show what a second tab of the web wallet does, it holds its store by the web adapter's own code over a
+ *   practice stand-in of the Web Locks API: `reopen` closes the run before it, as a closed tab gives its lock up, and
+ *   `anotherTab` opens one beside it, which is refused.
  */
 
 import { openWallet, type Wallet } from "../index";
@@ -20,8 +24,10 @@ import { seededRandom } from "../crypto/drbg";
 import { WalletError } from "../errors";
 import { MemoryStore } from "../adapters/memory-store";
 import { newAgreementKeyPair, softwareRoot } from "../adapters/software-root";
+import { holdForTheTab, STORE_LOCK } from "../adapters/store-hold";
 import type { Clock, HardwareRoot, HttpRequest, Transport } from "../platform";
 import { practiceHardwareSigners, type PracticeHardware } from "./practice/hardware";
+import { PracticeLocks, type PracticeTab } from "./practice/locks";
 
 export interface HeadlessOptions {
   /** Must be `true`: this wallet is for practice runs, never for a person's records. */
@@ -48,6 +54,12 @@ export interface HeadlessWallet {
    * first's, so the two never name a slot alike. Every request either sends shows in `traffic()`.
    */
   reopen(): Promise<Wallet>;
+  /**
+   * A second run over the same store while this one is open, as a second tab of the web wallet is (TM-29x step 2,
+   * ADR-0048's dated note). The run open now holds the store, so this one is refused (`OPEN_ELSEWHERE`) before it
+   * reads anything. Unlocked if it ever opened, as `reopen` is; its random source is seeded apart from every other.
+   */
+  anotherTab(): Promise<Wallet>;
   readonly inspect: {
     /** Every stored name and byte, as one comparable string. A decline must not change it. */
     snapshot(): string;
@@ -77,7 +89,10 @@ export async function createHeadlessWallet(opts: HeadlessOptions): Promise<Headl
   let root: HardwareRoot | null = null;
   const seedText = typeof opts.seed === "string" ? opts.seed : Array.from(opts.seed).join(",");
   const chip: PracticeHardware | null = opts.hardwareSigning === true ? practiceHardwareSigners(seededRandom(`${seedText}/chip`), copy.rootPractice) : null;
-  const open = (random: ReturnType<typeof seededRandom>) =>
+  // The store's tabs: the run open now holds the store, by the web adapter's own lock, over a practice stand-in.
+  const browser = new PracticeLocks();
+  let current: PracticeTab = browser.tab();
+  const open = (random: ReturnType<typeof seededRandom>, tab: PracticeTab) =>
     openWallet(
       {
         roots: {
@@ -92,6 +107,7 @@ export async function createHeadlessWallet(opts: HeadlessOptions): Promise<Headl
         now: opts.now ?? (() => Math.floor(Date.now() / 1000)),
         transport,
         signers: chip,
+        holdStore: holdForTheTab(tab, STORE_LOCK),
       },
       {
         ...(opts.pinnedPublishers !== undefined ? { pinnedPublishers: opts.pinnedPublishers } : {}),
@@ -100,14 +116,23 @@ export async function createHeadlessWallet(opts: HeadlessOptions): Promise<Headl
         ...(opts.authorizationRedirectUri !== undefined ? { authorizationRedirectUri: opts.authorizationRedirectUri } : {}),
       },
     );
-  const wallet = await open(seededRandom(opts.seed));
+  const wallet = await open(seededRandom(opts.seed), current);
   let reopened = 0;
+  let tabs = 0;
   return {
     wallet,
     reopen: async () => {
-      const again = await open(seededRandom(`${seedText}/reopened/${++reopened}`));
+      // The app closed: its tab's lock goes with it (Web Locks API §2.6), and the app opens again in a new one.
+      current.close();
+      current = browser.tab();
+      const again = await open(seededRandom(`${seedText}/reopened/${++reopened}`), current);
       await again.unlock();
       return again;
+    },
+    anotherTab: async () => {
+      const beside = await open(seededRandom(`${seedText}/another-tab/${++tabs}`), browser.tab());
+      await beside.unlock();
+      return beside;
     },
     inspect: {
       snapshot: () =>

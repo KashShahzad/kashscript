@@ -5,6 +5,7 @@
  * readable as a key: the blobs are ciphertext, and the root cannot be exported.
  */
 
+import { STORE_LOCK } from "../adapters/store-hold";
 import type { BlobStore } from "../platform";
 import type { WebBackend } from "./index";
 
@@ -66,5 +67,7 @@ export function indexedDbBackend(dbName = "wallet"): WebBackend {
       await use(ROOT, "readwrite", (s) => s.put(pair, ROOT));
     },
     store,
+    // Held under its database's name: one Web Lock per database, shared by every tab of the origin (TM-29x step 2).
+    lockName: `${STORE_LOCK}:${dbName}`,
   };
 }

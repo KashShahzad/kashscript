@@ -33,10 +33,11 @@
 import { THANK_YOU_VCT, verifyThankYou, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { decodeJws, didOfJwk, parseSdJwt, signJws } from "@kashscript/attest/sd-jwt";
 import type { HeldArtifact, HeldRecord } from "@kashscript/attest/holder";
+import { handOut, take } from "./choices";
 import { buf, bytesToBase64Url, bytesToHex, utf8 } from "./crypto/bytes";
 import type { WalletCore } from "./core";
 import { resumeWaiting, settleChoice, type ResumeResult } from "./door-decision";
-import { WalletError } from "./errors";
+import { isWalletError, WalletError } from "./errors";
 import { detectKind, type RecordLocal } from "./records";
 import { counterpartyOf, type ProofChoice } from "./relationships";
 
@@ -372,7 +373,8 @@ export class Receive {
     }
 
     const pending: PendingRecords = { counterparty: view.counterparty, unlistedIssuers: [...unlistedIssuers], items, copyKeys };
-    if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending };
+    // The keep choice is the app's to hand back, and the wallet keeps its own text of it (TM-29x, ADR-0048 §4).
+    if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending: handOut(this.core, pending, null) };
     return { status: "stored", slots: await this.keepAll(pending) };
   }
 
@@ -440,20 +442,42 @@ export class Receive {
    * The holder chose to keep records from a sender no pinned list names. They show as unlisted. A door's copy whose
    * choice already ended — the app closed first, and its key was cleared (TM-29w) — is refused: nothing is ever kept on
    * a key that is gone.
+   *
+   * Only a choice this wallet handed out and has not seen settled (TM-29x, ADR-0048 §4): what is kept is the wallet's
+   * own text of the pending, read back — its records, their door and key, its log lines — never the app's copy, which
+   * only says which choice is meant. A pending that names no open choice is refused (`CHOICE_ENDED`), keeping nothing.
    */
-  async keep(pending: PendingRecords): Promise<ReceiveResult> {
-    for (const item of pending.items) {
-      if (item.local.boundKey !== null && (await this.core.keys.find(item.local.boundKey)) === null) throw new WalletError("CHOICE_ENDED", "the key this copy is bound to is gone");
+  async keep(handed: PendingRecords): Promise<ReceiveResult> {
+    const choice = take(this.core, handed);
+    if (choice === null) throw new WalletError("CHOICE_ENDED", "no keep choice this wallet has open names this: it ended, it was already made, or this wallet did not make it");
+    const { own, entry } = choice;
+    try {
+      if (entry !== null && (await this.core.vault.get(entry)) === null) throw new WalletError("CHOICE_ENDED", "its entry is gone: the choice ended");
+      for (const item of own.items) {
+        if (item.local.boundKey !== null && (await this.core.keys.find(item.local.boundKey)) === null) throw new WalletError("CHOICE_ENDED", "the key this copy is bound to is gone");
+      }
+      const slots = await this.keepAll(own);
+      await settleChoice(this.core, own.copyKeys, true);
+      return { status: "stored", slots };
+    } catch (e) {
+      // Not kept, and not ended: the choice is the person's to make again, as before.
+      if (!isWalletError(e, "CHOICE_ENDED")) choice.putBack();
+      throw e;
     }
-    const slots = await this.keepAll(pending);
-    await settleChoice(this.core, pending.copyKeys, true);
-    return { status: "stored", slots };
   }
 
-  /** The holder chose not to keep them. Nothing of them remains — not even the keys made for them, nor a door's entry. */
-  async discard(pending: PendingRecords): Promise<void> {
-    await settleChoice(this.core, pending.copyKeys, false);
-    for (const k of pending.copyKeys) await this.core.keys.remove(k);
+  /**
+   * The holder chose not to keep them. Nothing of them remains — not even the keys made for them, nor a door's entry.
+   * Only a choice this wallet handed out, and only what it named for it (TM-29x, ADR-0048 §4): a door's `choice` entry
+   * with its key, and the choice's own copy keys, never one a held copy is bound to. A pending that names no open choice
+   * is refused (`CHOICE_ENDED`), removing nothing.
+   */
+  async discard(handed: PendingRecords): Promise<void> {
+    const choice = take(this.core, handed);
+    if (choice === null) throw new WalletError("CHOICE_ENDED", "no keep choice this wallet has open names this: it ended, it was already made, or this wallet did not make it");
+    await settleChoice(this.core, choice.own.copyKeys, false);
+    const bound = new Set((await this.core.records.list()).flatMap((e) => (e.local.boundKey === null ? [] : [e.local.boundKey])));
+    for (const k of choice.own.copyKeys) if (!bound.has(k)) await this.core.keys.remove(k);
   }
 
   private keepAll(pending: PendingRecords): Promise<readonly string[]> {

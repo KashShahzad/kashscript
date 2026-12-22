@@ -45,6 +45,11 @@ export interface Copy {
   /** A keep choice that ended before the person made it: the app closed first, or 30 days passed (TM-29w, ADR-0047 §3, §4). */
   readonly doorDecisionNotChosen: string;
   readonly unlistedKeepQuestion: string;
+  /**
+   * A second tab over the same wallet, which does nothing else (TM-29x step 2, at the founder's answer of 2026-12-23).
+   * The wallet in it never opens (`OPEN_ELSEWHERE`, whose message is this sentence by default).
+   */
+  readonly openInAnotherTab: string;
   readonly checkSignedByBoth: string;
   readonly checkOneSignature: string;
   readonly checkSigned: string;
@@ -116,6 +121,7 @@ export const DEFAULT_COPY: Copy = {
   doorDecisionNotArrived: "The decision from {name} didn't arrive before the app closed. Nothing of it was kept.",
   doorDecisionNotChosen: "The choice whether to keep the decision from {name} ended before you made it, so it wasn't kept.",
   unlistedKeepQuestion: "This came from {name}, who isn't on your list of known senders. Keep it anyway?",
+  openInAnotherTab: "Your wallet is open in another tab: use it there, or close that tab and reload this one.",
   checkSignedByBoth: "Signed by both sides.",
   checkOneSignature: "One signature so far. It isn't proof until both sides sign.",
   checkSigned: "Signed by {name}. One signature is a claim by its signer.",
