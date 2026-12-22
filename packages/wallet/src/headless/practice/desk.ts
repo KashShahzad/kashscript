@@ -15,9 +15,16 @@
  * own values within the rule's bounds (d85(b) rule 8): then it is the anchor —
  * its request carries the adoption, it routes under the adopted values, and
  * the decision is its own standing decision, issued by it (d85(d)).
+ *
+ * **It signs its requests (TM-29r, ADR-0046):** an OpenID4VP request object by
+ * value under `decentralized_identifier:` with its own key's `did:key`, so
+ * the package's tests run the real path. Its door is that full client
+ * identifier (`clientId`), and it checks each answer against the claims it
+ * signed. `unsignedRequest()` gives the form a door sent before, which the
+ * engine's desk and Indusland's doors send until their own blocks.
  */
 
-import { generateKeyPair, deriveDid, type KashKeyPair } from "@kashscript/identity-core";
+import { deriveDidKey, generateKeyPair, deriveDid, type KashKeyPair } from "@kashscript/identity-core";
 import type { StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 import {
   artifactHolderOf,
@@ -27,6 +34,7 @@ import {
   decidePerson,
   decisionFromRoute,
   DECISION_VCT,
+  DID_CLIENT_PREFIX,
   issueDecision,
   readAdoption,
   readRule,
@@ -34,6 +42,7 @@ import {
   ruleRequest,
   signAdoption,
   signRule,
+  signRuleRequest,
   type AdoptionBody,
   type DecisionBody,
   type PacketCheck,
@@ -42,6 +51,7 @@ import {
   type RouteResult,
   type RuleBody,
   type RuleRequest,
+  type SignedRuleRequest,
 } from "@kashscript/predicate";
 import { bytesToHex } from "../../crypto/bytes";
 import type { Clock, HttpRequest, HttpResponse } from "../../platform";
@@ -49,6 +59,8 @@ import { PracticeIssuer } from "./issuer";
 import { formOf, json } from "./network";
 
 const DAY = 86_400;
+/** How long a request this desk signs stands (its `exp`): an hour. */
+const REQUEST_LIFE_SEC = 3_600;
 const rand = (): string => bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
 const isoOf = (sec: number): string => new Date(sec * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -73,6 +85,8 @@ interface Ticket {
 
 export class PracticeDesk {
   readonly did: string;
+  /** Its door: `decentralized_identifier:` + its key's `did:key` — what a signed request names, and every copy is bound to (OpenID4VP §14.8). */
+  readonly clientId: string;
   readonly received: DeskReceived[] = [];
   trustLists: readonly TrustListReport[] = [];
   statusLists: readonly StatusListReport[] = [];
@@ -92,6 +106,7 @@ export class PracticeDesk {
     private readonly seat: KashKeyPair,
   ) {
     this.did = deriveDid(key.publicKey);
+    this.clientId = `${DID_CLIENT_PREFIX}${deriveDidKey({ type: "Ed25519", publicKey: key.publicKey })}`;
   }
 
   static async create(opts: { origin: string; name: string; now: Clock }): Promise<PracticeDesk> {
@@ -168,8 +183,28 @@ export class PracticeDesk {
     return this.adoption;
   }
 
-  /** The rule's request, with a fresh nonce and state — from this desk as the anchor when it adopted the rule. */
-  request(): RuleRequest {
+  /**
+   * The rule's request, signed by this desk's own key (TM-29r): `{client_id, request}`, a request object by value with a
+   * fresh nonce and state, standing an hour — from this desk as the anchor when it adopted the rule. It keeps the claims it
+   * signed, to check the answer against.
+   */
+  async request(): Promise<SignedRuleRequest> {
+    if (this.rule === null) throw new Error("publish or adopt a rule first");
+    const now = this.now();
+    const { request, claims } = await signRuleRequest(
+      this.rule,
+      { nonce: rand(), responseUri: `${this.origin}/door`, state: rand(), iatUnix: now, expUnix: now + REQUEST_LIFE_SEC, ...(this.adoption !== null ? { adoption: this.adoption } : {}) },
+      this.signer,
+    );
+    this.pending.set(claims.state!, claims);
+    return request;
+  }
+
+  /**
+   * The rule's request unsigned, as a door sent it before TM-29r and as the engine's desk and Indusland's doors send it
+   * until their own blocks: its `client_id` is the bare DID, and nothing ties its `response_uri` to the door (ADR-0046 §5).
+   */
+  unsignedRequest(): RuleRequest {
     if (this.rule === null) throw new Error("publish or adopt a rule first");
     const req = ruleRequest(this.rule, { nonce: rand(), responseUri: `${this.origin}/door`, state: rand(), ...(this.adoption !== null ? { adoption: this.adoption } : {}) });
     this.pending.set(req.state!, req);

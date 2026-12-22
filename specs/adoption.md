@@ -44,6 +44,7 @@ Pure; reads no clock. It refuses:
 - **Signed** by the anchor's own key: DSSE, payloadType `application/vnd.kash.adoption+json` (attest's registry, owner `@kashscript/predicate`), payload = JCS of the body (`signAdoption`). **Its hash** is SHA-256 hex of the signed bytes.
 - **Read** offline from the anchor's self-certifying DID, against the rule it adopts (`readAdoption`): the signature is the anchor's, the bytes are canonical, and it validates.
 - **Carried** in the door's request: `ruleRequest(rule, {…, adoption})` sets `client_id` to the anchor, so every presentation binds the anchor's audience, and adds `kash_adoption` and `kash_adoption_sha256`. `openRuleRequest` — and the wallet's `doors.open` — verify it, check the digest, that the request comes from the anchor, and that the adoption is in force (`adopted ≤ now < endsAt`).
+- **The request, signed since TM-29r** ([rule.md](rule.md) v5.4 §6; ADR-0046): the anchor signs its door's request with `signRuleRequest(rule, {…, adoption}, its key)`, as a request object naming it under `decentralized_identifier:` with its `did:key`. The person's side holds the key that signed to the anchor's, compared as one key whether the adoption spells it `did:kash` or `did:key`, so no other key may sign the anchor's request, the rule's author's included. An unsigned request is still read as above, until wallet `0.2.0-alpha.0` refuses it.
 
 ## 4. What the evaluator does with it
 
@@ -59,4 +60,5 @@ Pure; reads no clock. It refuses:
 
 | Version | Date | |
 |---|---|---|
+| **v1.0.1** | 2026-12-22 | TM-29r (ADR-0046), no format change: §3's request is signed by the anchor's own key, and the person's side holds the signing key to the anchor's. predicate `0.3.0-alpha.13`, **not published.** |
 | **v1** | 2026-10-29 | KS-Q1b. The record, its validation, signing and reading; carried in the request; read by the checklist, the routing and the decision. **Published under `alpha`, 2026-10-28 (21:19 UTC).** |

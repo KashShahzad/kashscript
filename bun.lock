@@ -162,7 +162,7 @@
     },
     "packages/predicate": {
       "name": "@kashscript/predicate",
-      "version": "0.3.0-alpha.12",
+      "version": "0.3.0-alpha.13",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -199,7 +199,7 @@
     },
     "packages/wallet": {
       "name": "@kashscript/wallet",
-      "version": "0.1.0-alpha.12",
+      "version": "0.1.0-alpha.13",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",

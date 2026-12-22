@@ -30,6 +30,8 @@ export interface Copy {
   readonly askMissing: string;
   /** At a door, before sending: what happens to its decision if it hands one back (TM-29i). */
   readonly doorDecisionComesBack: string;
+  /** At a door whose request is not signed, said first: nothing kept for a door is offered to it (TM-29r, ADR-0046 §5). */
+  readonly doorNotSigned: string;
   readonly unlistedKeepQuestion: string;
   readonly checkSignedByBoth: string;
   readonly checkOneSignature: string;
@@ -96,6 +98,7 @@ export const DEFAULT_COPY: Copy = {
   askNotInLibrary: "This request isn't in your copy of the public list of requests.",
   askMissing: "You don't hold what this request needs.",
   doorDecisionComesBack: "If they send their decision back, it is kept with your records, and shown only to them.",
+  doorNotSigned: "This request isn't signed, so the wallet can't check who sent it. Nothing kept for someone or already shown to someone is offered here, except records that can't be made into a fresh copy, and the list says which of those link.",
   unlistedKeepQuestion: "This came from {name}, who isn't on your list of known senders. Keep it anyway?",
   checkSignedByBoth: "Signed by both sides.",
   checkOneSignature: "One signature so far. It isn't proof until both sides sign.",

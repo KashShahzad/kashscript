@@ -57,7 +57,7 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   RECORD_REFUSED: "What arrived didn't check out, so it wasn't kept.",
   REQUEST_INVALID: "This request can't be read.",
   ASK_REFUSED: "This request breaks the rules for asking, so it can't be answered.",
-  DOOR_REFUSED: "This rule doesn't check out, or isn't in force, so nothing was shown or sent.",
+  DOOR_REFUSED: "This request or its rule doesn't check out, or isn't in force, so nothing was shown or sent.",
   NOT_ANSWERABLE: "You don't hold what this request needs.",
   REDEEM_ELSEWHERE: "A thank-you can only be used with whoever gave it.",
   LINE_REFUSED: "This line doesn't check out, so it wasn't signed.",

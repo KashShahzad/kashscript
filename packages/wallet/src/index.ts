@@ -47,7 +47,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.12" as const;
+export const WALLET_VERSION = "0.1.0-alpha.13" as const;
 
 export class Wallet {
   readonly receive: Receive;

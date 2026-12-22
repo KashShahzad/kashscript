@@ -101,7 +101,7 @@ describe("TM-29i, the read · every endpoint the copy is collected from is on th
       w.net.mount(desk.origin, metadata(desk.handler, c.doc, c.rewrite));
       w.net.mount(ELSEWHERE, relay(desk));
       const before = await keyIdsOf(w.wallet);
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       expect(sent.status).toBe("sent");
       expect(sent.decision).toMatchObject({ status: "refused", code: "OFFER_ORIGIN" });
       expect(w.sentTo(ELSEWHERE)).toEqual([]);
@@ -118,7 +118,7 @@ describe("TM-29i, the read · every endpoint the copy is collected from is on th
     w.net.mount(desk.origin, metadata(desk.handler, "openid-credential-issuer", (m) => ({ ...m, deferred_credential_endpoint: `${ELSEWHERE}/deferred` })));
     w.net.mount(ELSEWHERE, relay(desk));
     const before = await keyIdsOf(w.wallet);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "OFFER_ORIGIN" });
     expect(await keyIdsOf(w.wallet)).toEqual(before);
     expect(w.waiting()).toEqual([]);
@@ -137,7 +137,7 @@ describe("TM-29i, the read · every endpoint the copy is collected from is on th
     w.net.mount(desk.origin, metadata(desk.handler, "openid-credential-issuer", (m) => ({ ...m, credential_issuer: ELSEWHERE })));
     w.net.mount(ELSEWHERE, relay(desk));
     const before = await keyIdsOf(w.wallet);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "OFFER_ORIGIN" });
     expect(w.guest.inspect.traffic().map((r) => new URL(r.url).pathname)).toEqual(["/door", "/.well-known/openid-credential-issuer"]);
     expect(await keyIdsOf(w.wallet)).toEqual(before);
@@ -149,7 +149,7 @@ describe("TM-29i, the read · every endpoint the copy is collected from is on th
     await w.listDesks(desk);
     w.net.mount(desk.origin, metadata(desk.handler, "oauth-authorization-server", (m) => ({ ...m, issuer: ELSEWHERE })));
     const before = await keyIdsOf(w.wallet);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "OFFER_ORIGIN" });
     expect(w.guest.inspect.traffic().some((r) => new URL(r.url).pathname === "/token")).toBe(false);
     expect(await keyIdsOf(w.wallet)).toEqual(before);
@@ -169,7 +169,7 @@ describe("TM-29i, the read · every endpoint the copy is collected from is on th
       await w.listDesks(desk);
       w.net.mount(desk.origin, metadata(desk.handler, "oauth-authorization-server", (m) => ({ ...m, token_endpoint: token })));
       w.net.mount(ELSEWHERE, relay(desk));
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       if (door) {
         expect({ token, decision: sent.decision.status }).toEqual({ token, decision: "stored" });
       } else {
@@ -185,7 +185,7 @@ describe("TM-29i, the read · a key that goes twice", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     const proved = desk.provedKeys[0]!;
     await desk.decide(0, "yes");
     w.clock.t += DAY;
@@ -202,7 +202,7 @@ describe("TM-29i, the read · a key that goes twice", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     const proved = desk.provedKeys[0]!;
     // The desk hands the copy to the first collection of a transaction; any later one is told the transaction has ended (§9.3).
     const collected = new Set<string>();
@@ -229,7 +229,7 @@ describe("TM-29i, the read · a key that goes twice", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     const proved = desk.provedKeys[0]!;
     await desk.decide(0, "yes");
     w.clock.t += DAY;
@@ -253,7 +253,7 @@ describe("TM-29i, the read · a key that goes twice", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     const proved = desk.provedKeys[0]!;
     await desk.decide(0, "yes");
     w.clock.t += DAY;
@@ -284,7 +284,7 @@ describe("TM-29i, the read · a key that goes twice", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     const proved = desk.provedKeys[0]!;
     await desk.decide(0, "yes");
     w.clock.t += DAY;
@@ -373,7 +373,7 @@ describe("TM-29i, the read · every refusal leaves nothing behind: no key, no wa
       await w.listDesks(desk);
       w.net.mount(desk.origin, onPath(desk.handler, f.method, f.path, f.answer));
       const before = await keyIdsOf(w.wallet);
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       expect(sent.status).toBe("sent");
       expect(sent.decision.status).toBe("refused");
       expect(await keyIdsOf(w.wallet)).toEqual(before);
@@ -397,7 +397,7 @@ describe("TM-29i, the read · every refusal leaves nothing behind: no key, no wa
       if (req.method === "POST" && path === "/nonce") atNonce = await keyIdsOf(w.wallet);
       return desk.handler(req);
     });
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const copy = (await decisionsOf(w.wallet))[0]!;
     expect([...(atToken ?? [])].sort()).toEqual([...before].sort());
     expect([...(atNonce ?? [])].sort()).toEqual([...before, copy.local.boundKey!].sort());
@@ -409,7 +409,7 @@ describe("TM-29i, the read · what leaves the wallet", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    const view = await w.wallet.doors.open(desk.request());
+    const view = await w.wallet.doors.open(await desk.request());
     expect(w.guest.inspect.traffic()).toEqual([]);
     expect((await w.wallet.doors.send(view)).decision.status).toBe("stored");
     const copy = (await decisionsOf(w.wallet))[0]!;
@@ -438,12 +438,12 @@ describe("TM-29i, the read · what leaves the wallet", () => {
     const kept = await world();
     const a = await kept.desk(REVIEWS, "A practice reviews desk");
     await kept.listDesks(a.desk);
-    expect((await kept.wallet.doors.send(await kept.wallet.doors.open(a.desk.request()))).decision.status).toBe("stored");
+    expect((await kept.wallet.doors.send(await kept.wallet.doors.open(await a.desk.request()))).decision.status).toBe("stored");
     const refused = await world();
     const b = await refused.desk(REVIEWS, "A practice reviews desk");
     await refused.listDesks(b.desk);
     refused.net.mount(b.desk.origin, onPath(b.desk.handler, "POST", "/credential", (res) => json(200, { credentials: [...(bodyOf(res).credentials as unknown[]), ...(bodyOf(res).credentials as unknown[])] })));
-    expect((await refused.wallet.doors.send(await refused.wallet.doors.open(b.desk.request()))).decision.status).toBe("refused");
+    expect((await refused.wallet.doors.send(await refused.wallet.doors.open(await b.desk.request()))).decision.status).toBe("refused");
     expect(pathsOf(refused.guest.inspect.traffic())).toEqual(pathsOf(kept.guest.inspect.traffic()));
     refused.clock.t += 30 * DAY;
     kept.clock.t += 30 * DAY;
@@ -461,7 +461,7 @@ describe("TM-29i, the read · what leaves the wallet", () => {
       issued = { transaction_id: bodyOf(res).transaction_id as string, token: req.headers.authorization!.replace(/^Bearer /, "") };
       return res;
     }));
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision.status).toBe("waiting");
     await desk.decide(0, "yes");
     w.clock.t += DAY;
@@ -491,7 +491,7 @@ describe("TM-29i, the read · what the wallet keeps", () => {
     await w.listDesks(a.desk, b.desk);
     // The guest answers B; B's offer is taken out on its way back, so B keeps its decision and the guest holds none.
     w.net.mount(b.desk.origin, onPath(b.desk.handler, "POST", "/door", (res) => json(res.status, { ...bodyOf(res), decision_offer: undefined })));
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(b.desk.request()))).decision.status).toBe("none");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await b.desk.request()))).decision.status).toBe("none");
     const ticket = (b.desk as unknown as { tickets: { check: PacketCheck; rule: ReadRule; body: DecisionBody }[] }).tickets[0]!;
     const keyB = (b.desk as unknown as { key: KashKeyPair }).key;
     // At A, the credential endpoint hands back B's decision, signed by B, bound to the key the wallet has just proved to A.
@@ -511,7 +511,7 @@ describe("TM-29i, the read · what the wallet keeps", () => {
       return json(200, { credentials: [{ credential }] });
     }));
     const before = await keyIdsOf(w.wallet);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(a.desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await a.desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "RECORD_REFUSED" });
     expect(await keyIdsOf(w.wallet)).toEqual(before);
     expect(await decisionsOf(w.wallet)).toEqual([]);
@@ -521,11 +521,11 @@ describe("TM-29i, the read · what the wallet keeps", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const first = (await decisionsOf(w.wallet))[0]!;
     w.net.mount(desk.origin, onPath(desk.handler, "POST", "/credential", () => json(200, { credentials: [{ credential: first.artifact.value }] })));
     const before = await keyIdsOf(w.wallet);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "RECORD_REFUSED" });
     expect(await keyIdsOf(w.wallet)).toEqual(before);
     expect((await decisionsOf(w.wallet)).map((c) => [c.slot, c.local.boundKey])).toEqual([[first.slot, first.local.boundKey]]);
@@ -535,16 +535,16 @@ describe("TM-29i, the read · what the wallet keeps", () => {
     const w = await world();
     const { desk, rule } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     await desk.decide(0, "no");
     w.clock.t += DAY;
     expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["stored"]);
     const copy = (await decisionsOf(w.wallet))[0]!;
     const read = await readDecision(copy.artifact.value as string, { nowSec: w.now(), rule });
     expect({ ok: read?.ok, outcome: read?.decision.outcome, about: read?.decision.about }).toEqual({ ok: true, outcome: "no", about: undefined });
-    expect(copy.local.assignedVerifier).toBe(desk.did);
+    expect(copy.local.assignedVerifier).toBe(desk.clientId);
     await desk.publish(readsAGrant(desk.did));
-    const view = await w.wallet.doors.open(desk.request());
+    const view = await w.wallet.doors.open(await desk.request());
     expect(view.checklist.rows.flatMap((r) => r.receipts)).not.toContain(copy.slot);
   });
 });
@@ -556,7 +556,7 @@ describe("TM-29i, the read · the per-place switch, and nothing else arriving un
     await w.listDesks(desk);
     await w.wallet.proof.set(desk.origin, "off");
     await w.wallet.proof.set(desk.did, "off");
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     expect(await decisionsOf(w.wallet)).toHaveLength(1);
     expect([await w.wallet.proof.get(desk.origin), await w.wallet.proof.get(desk.did)]).toEqual(["off", "off"]);
   });
@@ -569,7 +569,7 @@ describe("TM-29i, the read · the per-place switch, and nothing else arriving un
       const offer = { credential_issuer: desk.origin, credential_configuration_ids: ids, grants: { "urn:ietf:params:oauth:grant-type:pre-authorized_code": { "pre-authorized_code": "a-practice-code" } } };
       w.net.mount(desk.origin, onPath(desk.handler, "POST", "/door", (res) => json(res.status, { ...bodyOf(res), decision_offer: offer })));
       const before = await keyIdsOf(w.wallet);
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       expect({ ids, decision: sent.decision }).toMatchObject({ ids, decision: { status: "refused", code: "OFFER_INVALID" } });
       expect(pathsOf(w.sentTo(desk.origin)).filter((p) => p === "POST /token")).toEqual([]);
       expect(await keyIdsOf(w.wallet)).toEqual(before);
@@ -583,7 +583,7 @@ describe("TM-29i, the read · presenting the copy later", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const copy = (await decisionsOf(w.wallet))[0]!;
     const verifier = await PracticeVerifier.create({ origin: "https://verifier.practice.invalid", name: "A practice verifier", now: w.now });
     w.net.mount(verifier.origin, verifier.handler);
@@ -645,7 +645,7 @@ describe("TM-29i, the read · the founder's", () => {
         }
         return res;
       });
-      expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+      expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
       const proved = desk.provedKeys[0]!;
       // Nobody at the desk ever decides. The app is opened once a month, for three years.
       for (let month = 0; month < 36; month++) {
@@ -672,7 +672,7 @@ describe("TM-29i, the read · the founder's", () => {
           return new Promise<HttpResponse>(() => undefined);
         }));
         const before = await keyIdsOf(w.wallet);
-        void w.wallet.doors.open(desk.request()).then((view) => w.wallet.doors.send(view));
+        void desk.request().then((r) => w.wallet.doors.open(r)).then((view) => w.wallet.doors.send(view));
         await out;
         // Opened again a day later, and resumed: nothing the wallet holds names that key, and nothing removes it.
         w.net.mount(desk.origin, desk.handler);
@@ -681,7 +681,7 @@ describe("TM-29i, the read · the founder's", () => {
         expect({ how, left: (await keyIdsOf(w.wallet)).filter((k) => !before.includes(k)).length }).toEqual({ how, left: 0 });
       } else {
         const before = await keyIdsOf(w.wallet);
-        expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("needs-keep-choice");
+        expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("needs-keep-choice");
         // The choice lives only in the app's memory; the app is closed before it is made.
         w.clock.t += DAY;
         await w.wallet.receive.resume();
@@ -690,11 +690,11 @@ describe("TM-29i, the read · the founder's", () => {
     }
   });
 
-  test.skip("FOUNDER'S: a door's request from another origin that names the deciding organisation as its client_id is offered that door's copy, and on the person's yes the copy and a proof by its key go there. A door's request is unsigned and its response_uri is tied to nothing (Q5 made the signed request a block of its own); tying the copy to the origin it came from instead needs a field an export keeps", async () => {
+  test("a door's request from another origin that names the deciding organisation as its client_id is never offered that door's copy, and nothing goes there: the door signs its requests, its copy is kept under its signed client identifier, and an unsigned request is offered no copy kept as a door's (TM-29r, ADR-0046; skipped as FOUNDER'S until then)", async () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const copy = (await decisionsOf(w.wallet))[0]!;
     // The desk publishes a rule that reads its own grants. The rule is public: someone elsewhere asks with it, naming the desk.
     const grants = await desk.publish(readsAGrant(desk.did));
@@ -726,7 +726,7 @@ describe("TM-29i, the read · the founder's", () => {
         if (down && req.method === "POST" && new URL(req.url).pathname === "/credential") return json(status, {});
         return desk.handler(req);
       });
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       // The desk is back a minute later, and the app resumes.
       down = false;
       w.clock.t += 60;
@@ -739,7 +739,7 @@ describe("TM-29i, the read · the founder's", () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const credential = w.sentTo(desk.origin).find((r) => new URL(r.url).pathname === "/credential")!;
     const header = decodeJws((JSON.parse(credential.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!)!.header;
     expect(header.jwk !== undefined || /^did:(key|jwk):/.test(String(header.kid))).toBe(true);

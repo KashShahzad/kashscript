@@ -77,7 +77,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     await w.receive(40, true, 300);
     await w.receive(45, false, 500);
 
-    const view = await w.wallet.doors.open(w.deskA.request());
+    const view = await w.wallet.doors.open(await w.deskA.request());
     const state = Object.fromEntries(view.checklist.rows.map((r) => [r.criterion, r.state]));
     expect(state).toEqual({ "cycle-hours": "answered", "structured-hours": "answered", declaration: "own-word" });
     expect(view.decider).toBe("CPD officer");
@@ -93,7 +93,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     expect(sent.decision.status).toBe("stored");
     const decisions = (await w.wallet.records.list()).filter((e) => e.manifest.type.tag === DECISION_VCT);
     expect(decisions.length).toBe(1);
-    expect(decisions.every((d) => d.manifest.issuer === w.deskA.did && d.local.assignedVerifier === w.deskA.did)).toBe(true);
+    expect(decisions.every((d) => d.manifest.issuer === w.deskA.did && d.local.assignedVerifier === w.deskA.clientId)).toBe(true);
     expect(await w.wallet.proof.get(w.deskA.origin)).toBe("unset");
   });
 
@@ -102,18 +102,18 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     await w.receive(50, true, 100);
     await w.receive(40, true, 300);
     await w.receive(45, false, 500);
-    const rule = (await w.wallet.doors.open(w.deskA.request())).rule;
+    const rule = (await w.wallet.doors.open(await w.deskA.request())).rule;
     const adoption = await w.deskB.adopt(rule, "cpd-cycle", { minHours: 150 });
 
     // 135 hours: enough under the rule's own 120, not under the anchor's 150.
-    const short = await w.wallet.doors.open(w.deskB.request());
-    expect(short.door).toBe(w.deskB.did);
+    const short = await w.wallet.doors.open(await w.deskB.request());
+    expect(short.door).toBe(w.deskB.clientId);
     expect(short.adoption?.hash).toBe(adoption.hash);
     expect(short.adoption?.body.parameters).toEqual({ minHours: 150 });
     expect(short.checklist.rows.find((r) => r.criterion === "cycle-hours")!.state).toBe("missing");
 
     await w.receive(20, true, 50);
-    const view = await w.wallet.doors.open(w.deskB.request());
+    const view = await w.wallet.doors.open(await w.deskB.request());
     expect(view.checklist.rows.find((r) => r.criterion === "cycle-hours")!.state).toBe("answered");
     const sent = await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } });
     const answer = sent.answer as { route: string };
@@ -125,14 +125,15 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     expect(sent.decision.status).toBe("stored");
     const decisions = (await w.wallet.records.list()).filter((e) => e.manifest.type.tag === DECISION_VCT);
     expect(decisions.length).toBe(1);
-    expect(decisions.every((d) => d.manifest.issuer === w.deskB.did && d.local.assignedVerifier === w.deskB.did)).toBe(true);
+    expect(decisions.every((d) => d.manifest.issuer === w.deskB.did && d.local.assignedVerifier === w.deskB.clientId)).toBe(true);
   });
 
   test("an adoption carried by anyone but its anchor is refused unopened", async () => {
     const w = await doorWorld();
-    const rule = (await w.wallet.doors.open(w.deskA.request())).rule;
+    const rule = (await w.wallet.doors.open(await w.deskA.request())).rule;
     await w.deskB.adopt(rule, "cpd-cycle", { minHours: 150 });
-    const req = { ...w.deskB.request(), client_id: w.deskA.did };
+    // Unsigned, as the engine's desk and Indusland's doors send until their own blocks (TM-29r): a signed request's door is the key that signed it.
+    const req = { ...w.deskB.unsignedRequest(), client_id: w.deskA.did };
     const err = await w.wallet.doors.open(req).catch((e) => e);
     expect(isWalletError(err, "DOOR_REFUSED")).toBe(true);
   });
@@ -142,7 +143,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     await w.receive(80, true, 100);
     await w.receive(60, true, 200);
     for (const desk of [w.deskA, w.deskB]) {
-      const view = await w.wallet.doors.open(desk.request());
+      const view = await w.wallet.doors.open(await desk.request());
       await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } });
     }
     const a = new Set(w.deskA.received[0]!.holderKeys);
@@ -150,9 +151,9 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     expect(a.size).toBeGreaterThan(0);
     expect(b.some((k) => a.has(k))).toBe(false);
     const assigned = (await w.wallet.records.list()).filter((e) => e.local.assignedVerifier !== null).map((e) => e.local.assignedVerifier);
-    expect(new Set(assigned)).toEqual(new Set([w.deskA.did, w.deskB.did]));
+    expect(new Set(assigned)).toEqual(new Set([w.deskA.clientId, w.deskB.clientId]));
     // The same door, asked again, is shown the copies it already saw — never fresh ones that would look like more records.
-    const again = await w.wallet.doors.open(w.deskA.request());
+    const again = await w.wallet.doors.open(await w.deskA.request());
     await w.wallet.doors.send(again, { ownWord: { declaration: { declared: true } } });
     const firstA = w.deskA.received[0]!.check.byCriterion["cycle-hours"]!.receipts.map((m) => m.view.id).sort();
     const secondA = w.deskA.received[1]!.check.byCriterion["cycle-hours"]!.receipts.map((m) => m.view.id).sort();
@@ -163,12 +164,12 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     const w = await doorWorld();
     await w.receive(80, true, 100);
     await w.receive(60, true, 200);
-    await w.wallet.doors.send(await w.wallet.doors.open(w.deskA.request()), { ownWord: { declaration: { declared: true } } });
+    await w.wallet.doors.send(await w.wallet.doors.open(await w.deskA.request()), { ownWord: { declaration: { declared: true } } });
     const { text } = await w.wallet.exportAll({ passphrase: "a practice passphrase" });
     // The app ships its pinned publisher; the export carries the lists, the records, the keys and the log.
     const moved = await createHeadlessWallet({ practice: true, seed: "doors-moved", now: () => w.clock.t, transport: w.net.transport, pinnedPublishers: [w.publisher.did] });
     await moved.wallet.importAll(text, { passphrase: "a practice passphrase" });
-    await moved.wallet.doors.send(await moved.wallet.doors.open(w.deskB.request()), { ownWord: { declaration: { declared: true } } });
+    await moved.wallet.doors.send(await moved.wallet.doors.open(await w.deskB.request()), { ownWord: { declaration: { declared: true } } });
     const a = new Set(w.deskA.received[0]!.holderKeys);
     expect(w.deskB.received[0]!.holderKeys.some((k) => a.has(k))).toBe(false);
     expect((await moved.wallet.log.list()).filter((e) => e.kind === "presentation").length).toBeGreaterThan(0);
@@ -179,7 +180,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     await w.receive(80, true, 100);
     const before = w.person.inspect.snapshot();
     const sentBefore = w.person.inspect.traffic().length;
-    const view = await w.wallet.doors.open(w.deskA.request());
+    const view = await w.wallet.doors.open(await w.deskA.request());
     w.wallet.doors.no(view);
     expect(w.person.inspect.snapshot()).toBe(before);
     expect(w.person.inspect.traffic().length).toBe(sentBefore);
@@ -189,7 +190,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
   test("short of the cycle's hours, the checklist says so, and nothing can be sent", async () => {
     const w = await doorWorld();
     await w.receive(20, true, 100);
-    const view = await w.wallet.doors.open(w.deskA.request());
+    const view = await w.wallet.doors.open(await w.deskA.request());
     expect(view.checklist.rows.find((r) => r.criterion === "cycle-hours")!.state).toBe("missing");
     expect(view.checklist.ready).toBe(false);
     const err = await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } }).catch((e) => e);
@@ -199,7 +200,8 @@ describe("the wallet's door — a rule checked on the person's side first", () =
 
   test("a request whose query asks for more than its rule is refused unopened", async () => {
     const w = await doorWorld();
-    const req = w.deskA.request();
+    // Unsigned: a signed request's query is read only from inside its signature (TM-29r; predicate's signed-request tests hold that case).
+    const req = w.deskA.unsignedRequest();
     const err = await w.wallet.doors.open({ ...req, dcql_query: { credentials: [], credential_sets: [] } }).catch((e) => e);
     expect(isWalletError(err, "DOOR_REFUSED")).toBe(true);
   });
@@ -225,7 +227,7 @@ describe("KS-Q11 — a guest presents the booking receipt they countersigned", (
   test("a headless wallet holding an accepted booking.delivered/1 answers a door whose query names the countersigner", async () => {
     const w = await reviewWorld();
     const { keyId } = await acceptAndHold(w.guest.wallet, w.booking, PRACTICE_T0 - 4 * DAY + 600);
-    const view = await w.guest.wallet.doors.open(w.desk.request());
+    const view = await w.guest.wallet.doors.open(await w.desk.request());
     expect(view.checklist.rows.find((r) => r.criterion === "delivered")!.state).toBe("answered");
     expect(view.links).toContain("delivered");
     const sent = await w.guest.wallet.doors.send(view);
@@ -244,7 +246,7 @@ describe("KS-Q11 — a guest presents the booking receipt they countersigned", (
     const { bundle } = await acceptAndHold(w.guest.wallet, w.booking, PRACTICE_T0 - 4 * DAY + 600);
     const other = await createHeadlessWallet({ practice: true, seed: "someone-else", now: w.now, transport: w.net.transport });
     await hold(other.wallet, bundle, w.booking.host.did, null);
-    const view = await other.wallet.doors.open(w.desk.request());
+    const view = await other.wallet.doors.open(await w.desk.request());
     const err = await other.wallet.doors.send(view).catch((e) => e);
     expect(isWalletError(err, "NOT_ANSWERABLE")).toBe(true);
     expect(w.desk.received.length).toBe(0);

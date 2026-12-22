@@ -6,7 +6,7 @@ A door is anywhere someone decides on evidence (ECOSYSTEM d84). It publishes a *
 
 | Subpath | What it does |
 |---|---|
-| `@kashscript/predicate/rule` | `validateRule` (the floor: P4's second rule, node rules 10–11, d43 — and, since PY-5, no rule reads which items of a batch fell short, and a rule about a person reads nothing of a batch but its acceptance), `ruleHash`, `signRule` / `readRule` (DSSE, by the author), `ruleRequest` / `openRuleRequest` (OpenID4VP `direct_post`), sealed thresholds for private rules |
+| `@kashscript/predicate/rule` | `validateRule` (the floor: P4's second rule, node rules 10–11, d43 — and, since PY-5, no rule reads which items of a batch fell short, and a rule about a person reads nothing of a batch but its acceptance), `ruleHash`, `signRule` / `readRule` (DSSE, by the author), `signRuleRequest` (the door's request, signed: an OpenID4VP request object under `decentralized_identifier:` with the door's `did:key`, since TM-29r) / `openRuleRequest` (the person's side: derives the door's key on the device, checks the signature, reads only the signed claims), `ruleRequest` (the unsigned form, until wallet `0.2.0-alpha.0` refuses it), sealed thresholds for private rules |
 | `@kashscript/predicate/checklist` | `checklist(rule, heldReceipts, {asOf, …})` — per criterion: **answered**, **missing** (and who the rule accepts), **own-word** or **sealed**. No number anywhere |
 | `@kashscript/predicate/packet` | `buildPacket` (one `vp_token`: SD-JWT copies with KB-JWT, the person's own word, `kash-artifact` with its binding) and `checkPacket` (the desk's free, offline check) |
 | `@kashscript/predicate/route` | `route` → `automatic-yes`, `not-yet` or `to-a-person`. **Never a refusal** |
@@ -16,13 +16,14 @@ A door is anywhere someone decides on evidence (ECOSYSTEM d84). It publishes a *
 | `@kashscript/predicate/fixtures` | practice rules: hiring, internship credit, a CPD cycle, income — and one planted violation per refusal |
 
 ```ts
-import { readRule, ruleRequest, checklist, buildPacket, checkPacket, route, decisionFromRoute } from "@kashscript/predicate";
+import { readRule, signRuleRequest, openRuleRequest, checklist, buildPacket, checkPacket, route, decisionFromRoute } from "@kashscript/predicate";
 
 const rule = await readRule(signedRuleEnvelope);                  // verifies offline from its author's DID
-const req = ruleRequest(rule, { nonce, responseUri });            // the door's request
+const { request, claims } = await signRuleRequest(rule, { nonce, responseUri, iatUnix }, authorKey); // the door's request, signed
+const opened = await openRuleRequest(request, nowUnix);          // the person's side: the door's key derived here, nothing fetched
 const list = await checklist(rule, heldReceipts, { asOf, trustLists });   // the person's side, first
-const packet = await buildPacket({ rule, request: req, entries, iatUnix });  // on the person's yes
-const check = await checkPacket({ rule, request: req, vp_token: packet.vp_token, ctx: { trustLists }, asOf });
+const packet = await buildPacket({ rule, request: opened.request, entries, iatUnix });  // on the person's yes
+const check = await checkPacket({ rule, request: claims, vp_token: packet.vp_token, ctx: { trustLists }, asOf }); // against what it signed
 const routed = await route(rule, check, { asOf });               // automatic-yes | not-yet | to-a-person
 if (routed.route !== "to-a-person") decisionFromRoute(routed, rule, { decidedAt: asOf });
 ```

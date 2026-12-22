@@ -35,13 +35,22 @@
  * every query reads the about path as a claim, in every `claim_sets` option;
  * an own-word path names one of the criterion's declared string fields, and
  * only on a criterion about an organisation or a place (TM-29f (8)).
+ *
+ * **Since TM-29r (ADR-0046):** a door signs its request in OpenID4VP 1.0's own
+ * form — a request object by value (JAR), typed `oauth-authz-req+jwt`, under
+ * the `decentralized_identifier:` prefix with the door's `did:key`
+ * (`signRuleRequest`). The person's side derives the key from the DID on the
+ * device, checks the signature and that the key is the rule's author's or the
+ * anchor's, and reads only the signed claims (`openRuleRequest`). An unsigned
+ * request still reads, and says so (`signed: null`).
  */
 
-import { canonicalize, canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalize, canonicalizeBytes, deriveDidKey, parseDidKeyMethod } from "@kashscript/identity-core";
 import { sha256Hex } from "@kashscript/attest/chain";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
-import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey } from "@kashscript/attest/signing";
+import { decodeJws, signJws, verifyJws } from "@kashscript/attest/sd-jwt";
+import { canonicalSignerOf, resolveVerificationKey, signerKey, type KashPublicKey, type RawSigner } from "@kashscript/attest/signing";
 import { validate } from "@kashscript/lexicons/schema";
 import { KASH_RULE_1_5_BODY_SCHEMA, type Criterion1_1 as Criterion, type RuleBody1_5 as RuleBody, type Subject } from "@kashscript/lexicons/extensions/door";
 import { addressTexts, checkAddress, completeness, type Completeness } from "./address";
@@ -614,18 +623,182 @@ export function ruleRequest(rule: ReadRule, opts: { readonly nonce: string; read
   };
 }
 
+/* ── the request, signed (TM-29r, ADR-0046) ─────────────────────────────── */
+
+/** OpenID4VP 1.0 §5: a request object's JOSE `typ` (JAR, RFC 9101 §4). A wallet processes no request object without it. */
+export const REQUEST_OBJECT_TYP = "oauth-authz-req+jwt" as const;
+/** OpenID4VP 1.0 §5.8: a request object's `aud` when the door cannot know which wallet will read it (static discovery). */
+export const SELF_ISSUED_AUDIENCE = "https://self-issued.me/v2" as const;
+/** OpenID4VP 1.0 §5.9.3: the client identifier prefix of a door that signs as its own DID. */
+export const DID_CLIENT_PREFIX = "decentralized_identifier:" as const;
+/** How far ahead of the person's clock a request object's `iat`, or its `nbf`, may be. */
+const IAT_AHEAD_SEC = 300;
+/** OpenID4VP 1.0 §5.2: a nonce holds only ASCII URL-safe characters. */
+const URL_SAFE = /^[A-Za-z0-9._~-]+$/;
+
+/**
+ * The claims of a door's signed request object: the request a door sent
+ * before, its `client_id` now `decentralized_identifier:` + the door's
+ * `did:key`, with OpenID4VP's `aud` and `client_metadata` and JWT's `iat`
+ * (and `exp`, when the door sets one). No `iss` (§5: a wallet ignores it), no
+ * `sub`, never `request` or `request_uri` (JAR §4).
+ */
+export interface RuleRequestClaims extends RuleRequest {
+  readonly aud: typeof SELF_ISSUED_AUDIENCE;
+  readonly iat: number;
+  readonly exp?: number;
+  /** §5.9.3: all metadata but the key comes from here — the formats the door's own query names. */
+  readonly client_metadata: { readonly vp_formats_supported: Readonly<Record<string, Readonly<Record<string, never>>>> };
+}
+
+/** What a door hands the person, by value (JAR §5.1): its client identifier, and the signed request object. As an object, as JSON, or as a link's query. */
+export interface SignedRuleRequest {
+  readonly client_id: string;
+  readonly request: string;
+}
+
+/** A request the person's side read as signed: the request object as it came, and the door's `did:key`. */
+export interface RequestSignature {
+  readonly requestObject: string;
+  readonly did: string;
+}
+
+/** The one verification method a `did:key` names (did:key v0.9): the DID, `#`, its multibase value. */
+function didKeyKid(did: string): string {
+  return `${did}#${did.slice("did:key:".length)}`;
+}
+
+/**
+ * The request a door sends, signed by the door's own key: the rule's author's,
+ * or under an adoption the anchor's — the same key, in either spelling, as the
+ * one that signed the rule or the adoption. The client identifier is
+ * `decentralized_identifier:` + that key's `did:key`, so the house spelling is
+ * never written where a stranger's wallet reads (ADR-0035). The desk keeps
+ * `claims` to check the answer against: the presentation's audience is the
+ * full client identifier (OpenID4VP §14.8, B.3.6).
+ */
+export async function signRuleRequest(
+  rule: ReadRule,
+  opts: { readonly nonce: string; readonly responseUri: string; readonly state?: string; readonly adoption?: ReadAdoption; readonly iatUnix: number; readonly expUnix?: number },
+  signer: RawSigner,
+): Promise<{ readonly request: SignedRuleRequest; readonly claims: RuleRequestClaims }> {
+  const base = ruleRequest(rule, opts);
+  if (!URL_SAFE.test(opts.nonce)) throw new RuleError("RULE_REQUEST", "a nonce is URL-safe characters only (OpenID4VP §5.2)");
+  if (!Number.isSafeInteger(opts.iatUnix)) throw new RuleError("RULE_REQUEST", "a request's iat is a time in whole seconds");
+  if (opts.expUnix !== undefined && !(Number.isSafeInteger(opts.expUnix) && opts.expUnix > opts.iatUnix)) throw new RuleError("RULE_REQUEST", "a request's exp is after it is signed");
+  const did = deriveDidKey(signerKey(signer));
+  // The door's own key: the one its rule's author (or the anchor) names, under either spelling (RW-19 B).
+  if (canonicalSignerOf(did) !== canonicalSignerOf(base.client_id)) {
+    throw new RuleError("RULE_SIGNER", "a door's request is signed by the door's own key: the rule's author's, or the anchor's whose adoption it carries");
+  }
+  const client_id = `${DID_CLIENT_PREFIX}${did}`;
+  const formats = [...new Set(base.dcql_query.credentials.map((c) => c.format))];
+  const claims: RuleRequestClaims = {
+    aud: SELF_ISSUED_AUDIENCE,
+    iat: opts.iatUnix,
+    ...(opts.expUnix !== undefined ? { exp: opts.expUnix } : {}),
+    ...base,
+    client_id,
+    client_metadata: { vp_formats_supported: Object.fromEntries(formats.map((f) => [f, {}])) },
+  };
+  const request = await signJws({ typ: REQUEST_OBJECT_TYP, kid: didKeyKid(did) }, claims as unknown as Record<string, unknown>, signer);
+  return { request: { client_id, request }, claims };
+}
+
+/** The authorization request's own parameters: an object, JSON, or a link's query. */
+function outerOf(input: unknown): Record<string, unknown> {
+  if (typeof input === "string") {
+    const text = input.trim();
+    if (text.startsWith("{")) return outerOf(JSON.parse(text) as unknown);
+    let url: URL;
+    try {
+      url = new URL(text);
+    } catch {
+      throw new RuleError("RULE_REQUEST", "not a request: neither JSON nor a link");
+    }
+    return Object.fromEntries(url.searchParams.entries());
+  }
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw new RuleError("RULE_REQUEST", "not an OpenID4VP direct_post request carrying a rule");
+  return input as Record<string, unknown>;
+}
+
+/**
+ * A signed request object, checked before anything in it is read: the client
+ * identifier beside it is the one inside, its `typ` is a request object's, its
+ * header names no critical extension (this reader understands none: RFC 7515
+ * §4.1.11), it names its door as `decentralized_identifier:` + a `did:key`,
+ * its `kid` is that DID's one key, the signature holds under the key the DID
+ * itself declares — derived here, with nothing asked of anyone (d28) — its
+ * `aud` is the self-issued audience, it has not run out, and it is not yet to
+ * be accepted when its `nbf` is ahead (RFC 7519 §4.1.5). Only its claims are
+ * read after this (JAR §5, §6.3).
+ */
+async function signedClaims(outer: Readonly<Record<string, unknown>>, nowSec: number): Promise<{ readonly claims: Record<string, unknown>; readonly signed: RequestSignature }> {
+  const compact = outer.request;
+  const jws = typeof compact === "string" ? decodeJws(compact) : null;
+  if (typeof compact !== "string" || jws === null) throw new RuleError("RULE_REQUEST", "the request object is not a compact JWS");
+  const claims = jws.payload;
+  // JAR §5 and §6.3: the client identifier beside it is the one inside, prefix and all (OpenID4VP §5.10.1 says the same of one fetched by reference).
+  if (typeof outer.client_id !== "string" || outer.client_id !== claims.client_id) {
+    throw new RuleError("RULE_REQUEST", "the client_id beside the request object is not identical to the one inside it (RFC 9101 §6.3)");
+  }
+  const clientId = outer.client_id;
+  if (jws.header.typ !== REQUEST_OBJECT_TYP) throw new RuleError("RULE_REQUEST", `a request object is typed ${REQUEST_OBJECT_TYP} (OpenID4VP §5)`);
+  // RFC 7515 §4.1.11: an extension named critical that the reader does not understand makes the JWS invalid; this one understands none.
+  if (jws.header.crit !== undefined) throw new RuleError("RULE_REQUEST", "the request object's header names a critical extension (crit), which this wallet does not understand, so it is not read (RFC 7515 §4.1.11)");
+  if ("request" in claims || "request_uri" in claims) throw new RuleError("RULE_REQUEST", "a request object carries no request or request_uri inside it (JAR §4)");
+  if (!clientId.startsWith(DID_CLIENT_PREFIX)) throw new RuleError("RULE_REQUEST", `a door's signed request names it as ${DID_CLIENT_PREFIX} and its did:key (OpenID4VP §5.9.3)`);
+  const did = clientId.slice(DID_CLIENT_PREFIX.length);
+  let key: KashPublicKey;
+  try {
+    key = parseDidKeyMethod(did);
+  } catch {
+    throw new RuleError("RULE_REQUEST", `a door is named by a did:key, which this device reads without asking anyone; ${did.split(":").slice(0, 2).join(":")} is not read by this version (ADR-0046)`);
+  }
+  if (jws.header.kid !== didKeyKid(did)) throw new RuleError("RULE_SIGNATURE", "the request's kid is not the one key its did:key names");
+  if (!(await verifyJws(jws, key))) throw new RuleError("RULE_SIGNATURE", "the request's signature does not hold under the key its client identifier names");
+  if (claims.aud !== SELF_ISSUED_AUDIENCE) throw new RuleError("RULE_REQUEST", `the request object's aud is not ${SELF_ISSUED_AUDIENCE} (OpenID4VP §5.8)`);
+  if (claims.exp !== undefined && !(typeof claims.exp === "number" && nowSec < claims.exp)) throw new RuleError("RULE_REQUEST", "the request has run out: its exp has passed");
+  if (claims.iat !== undefined && !(typeof claims.iat === "number" && claims.iat <= nowSec + IAT_AHEAD_SEC)) throw new RuleError("RULE_REQUEST", "the request says it was signed ahead of this device's clock");
+  // JAR registers nbf for a request; RFC 7519 §4.1.5: not accepted before it, with the same leeway as iat.
+  if (claims.nbf !== undefined && !(typeof claims.nbf === "number" && claims.nbf <= nowSec + IAT_AHEAD_SEC)) throw new RuleError("RULE_REQUEST", "the request is not yet in force: its nbf is ahead of this device's clock (RFC 7519 §4.1.5)");
+  return { claims, signed: { requestObject: compact, did } };
+}
+
 /**
  * Read a door's request on the person's side: the rule verifies and validates,
  * its digest matches, the request comes from its author — or from the anchor
  * whose adoption it carries, which verifies too — and the DCQL query is
- * exactly the rule's own, never more. A draft is never put to anyone. Throws
- * `RuleError`, or `AdoptionError` for an adoption that does not hold.
+ * exactly the rule's own, never more. A draft is never put to anyone.
+ *
+ * **A signed request** (TM-29r) is read only from its request object, after
+ * `signedClaims` holds, and its door is the DID whose key signed it — the
+ * rule's author's or the anchor's, compared as one key. **An unsigned one**
+ * reads as before, says so (`signed: null`), and may not name its door under
+ * `decentralized_identifier:`. A request by reference is not read, and
+ * neither is one carrying `transaction_data` (none is supported) or a
+ * `redirect_uri` beside its `response_uri`. Throws `RuleError`, or
+ * `AdoptionError` for an adoption that does not hold.
  */
-export async function openRuleRequest(input: unknown, nowSec: number): Promise<{ readonly request: RuleRequest; readonly rule: ReadRule; readonly adoption?: ReadAdoption }> {
-  const req = (typeof input === "string" ? JSON.parse(input) : input) as Partial<RuleRequest>;
+export async function openRuleRequest(
+  input: unknown,
+  nowSec: number,
+): Promise<{ readonly request: RuleRequest; readonly rule: ReadRule; readonly adoption?: ReadAdoption; readonly signed: RequestSignature | null }> {
+  const outer = outerOf(input);
+  if (outer.request_uri !== undefined) throw new RuleError("RULE_REQUEST", "a request by reference is not read by this version: a door sends its request by value (ADR-0046)");
+  let signed: RequestSignature | null = null;
+  let req: Partial<RuleRequest>;
+  if (outer.request !== undefined) {
+    const s = await signedClaims(outer, nowSec);
+    signed = s.signed;
+    req = s.claims as Partial<RuleRequest>;
+  } else {
+    req = outer as Partial<RuleRequest>;
+    if (typeof req.client_id === "string" && req.client_id.startsWith(DID_CLIENT_PREFIX)) {
+      throw new RuleError("RULE_REQUEST", `a request that names its door under ${DID_CLIENT_PREFIX} must be signed by it (OpenID4VP §5.9.3)`);
+    }
+  }
   if (
-    req === null ||
-    typeof req !== "object" ||
     req.response_type !== "vp_token" ||
     req.response_mode !== "direct_post" ||
     typeof req.client_id !== "string" ||
@@ -638,6 +811,10 @@ export async function openRuleRequest(input: unknown, nowSec: number): Promise<{
   ) {
     throw new RuleError("RULE_REQUEST", "not an OpenID4VP direct_post request carrying a rule");
   }
+  // OpenID4VP §5 and §8.4: a wallet that supports no transaction data refuses a request carrying it. §8.2: under direct_post, no redirect_uri.
+  const own = req as Readonly<Record<string, unknown>>;
+  if (own.transaction_data !== undefined) throw new RuleError("RULE_REQUEST", "the request carries transaction_data, which this wallet does not support, so it is refused (OpenID4VP §5, §8.4)");
+  if (own.redirect_uri !== undefined) throw new RuleError("RULE_REQUEST", "a direct_post request carries no redirect_uri beside its response_uri (OpenID4VP §8.2)");
   const rule = await readRule(req.kash_rule as DsseEnvelope);
   if (rule.hash !== req.kash_rule_sha256) throw new RuleError("RULE_REQUEST", "the rule's digest does not match");
   if (rule.body.draft === true) throw new RuleError("RULE_REQUEST", "the rule is a draft — no door decides under it");
@@ -645,14 +822,18 @@ export async function openRuleRequest(input: unknown, nowSec: number): Promise<{
   if (req.kash_adoption !== undefined) {
     adoption = await readAdoption(req.kash_adoption, rule);
     if (adoption.hash !== req.kash_adoption_sha256) throw new RuleError("RULE_REQUEST", "the adoption's digest does not match");
-    if (req.client_id !== adoption.body.anchor) throw new RuleError("RULE_REQUEST", "the request is not from the anchor that adopted the rule");
+    if (signed === null && req.client_id !== adoption.body.anchor) throw new RuleError("RULE_REQUEST", "the request is not from the anchor that adopted the rule");
     if (!adoptionInForce(adoption, nowSec)) throw new RuleError("RULE_REQUEST", "the adoption is not in force");
-  } else if (req.client_id !== rule.body.author) {
+  } else if (signed === null && req.client_id !== rule.body.author) {
     throw new RuleError("RULE_REQUEST", "the request is not from the rule's author");
+  }
+  // A signed request's door is the key that signed it: the rule's author's, or the anchor's (one key, either spelling).
+  if (signed !== null && canonicalSignerOf(signed.did) !== canonicalSignerOf(adoption?.body.anchor ?? rule.body.author)) {
+    throw new RuleError("RULE_SIGNER", "the request is signed by a key that is not the door's: the rule's author's, or the anchor's whose adoption it carries");
   }
   if (canonicalize(req.dcql_query) !== canonicalize(ruleToDcql(rule.body, rule.hash))) throw new RuleError("RULE_REQUEST", "the query asks for more than the rule says");
   if (!ruleLive(rule.body, nowSec).live) throw new RuleError("RULE_REQUEST", "the rule is not in force");
-  return { request: req as RuleRequest, rule, ...(adoption !== undefined ? { adoption } : {}) };
+  return { request: req as RuleRequest, rule, ...(adoption !== undefined ? { adoption } : {}), signed };
 }
 
 export { criterionQueries };

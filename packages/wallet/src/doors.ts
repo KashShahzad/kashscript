@@ -7,11 +7,19 @@
  * - **open** — the rule verifies offline from its author's DID, passes the
  *   floor's validation, is in force, and the request's DCQL query is exactly
  *   the rule's own. At an anchor's door the anchor's adoption verifies too, and
- *   its local values are what the checklist reads (d85(b) rule 8). Then the
+ *   its local values are what the checklist reads (d85(b) rule 8). **A signed
+ *   request** (TM-29r, ADR-0046) is a request object under
+ *   `decentralized_identifier:` whose `did:key` this device reads itself; the
+ *   signature must hold under that key, and the key must be the rule's
+ *   author's or the anchor's. Its door is the full client identifier. Then the
  *   checklist, over this wallet's records. Nothing is written and nothing is
- *   sent.
- * - **send** — on the person's yes only: copies this viewer has seen or no one
- *   has, never another viewer's (d62(d)3); the person's own word under a fresh
+ *   sent, and no one is asked who the door is (d28).
+ * - **send** — on the person's yes only, after reading the request object the
+ *   view came from again, so the answer goes only to the `response_uri` the door
+ *   signed and a changed view is refused: copies this viewer has seen or no one
+ *   has, never another viewer's (d62(d)3) — and to an unsigned request, which
+ *   cannot show it is the door's, no copy kept as any door's at all (ADR-0046
+ *   §5); the person's own word under a fresh
  *   key made for this viewer alone; a countersigned record only where this
  *   wallet holds the key the record names — and the view says such a record
  *   links (it cannot be re-keyed). Posted to the door as `vp_token` and `state`,
@@ -77,6 +85,15 @@ export interface DoorView {
   readonly declineCosts: string;
   /** Said before sending: a yes also keeps the door's decision, if it hands one back — one copy, for this door alone (TM-29i, Q3). */
   readonly decisionComesBack: string;
+  /**
+   * Whether the door signed its request (TM-29r, ADR-0046): only a signed request is known to be the door's own, so only
+   * it is offered what this wallet keeps for that door, and its answer goes only where its signature says.
+   */
+  readonly signed: boolean;
+  /** The request object as the door signed it; the yes reads it again. Null when the request is unsigned. */
+  readonly requestObject: string | null;
+  /** Said first when the request is unsigned (the time between, ADR-0046 §5). Null when it is signed. */
+  readonly notSigned: string | null;
 }
 
 export type DoorSendResult = {
@@ -135,8 +152,11 @@ async function sha256HexOf(s: string): Promise<string> {
 export class Doors {
   constructor(private readonly core: WalletCore) {}
 
-  /** The records a door may read: one copy per group — this viewer's own, else a fresh one — and countersigned records. */
-  private async held(door: string): Promise<{ held: HeldReceipt[]; bySlot: Map<string, HeldEntry> }> {
+  /**
+   * The records a door may read: one copy per group — this viewer's own, else a fresh one — and countersigned records.
+   * To an unsigned request, which cannot show it comes from the door it names, no copy kept as any door's: only fresh ones.
+   */
+  private async held(door: string, signed: boolean): Promise<{ held: HeldReceipt[]; bySlot: Map<string, HeldEntry> }> {
     const all = await this.core.records.list();
     const mineFirst = [...all].sort((a, b) => Number(b.local.assignedVerifier === door) - Number(a.local.assignedVerifier === door));
     const groups = new Set<string>();
@@ -148,6 +168,8 @@ export class Doors {
         if (e.manifest.type.tag === THANK_YOU_VCT) continue;
         // A copy shown to another viewer would link this door to that one (d62(d)3).
         if (e.local.assignedVerifier !== null && e.local.assignedVerifier !== door) continue;
+        // A copy kept as a door's goes only to a request that door signed (TM-29r, ADR-0046 §5).
+        if (!signed && e.local.assignedVerifier !== null) continue;
         if (e.local.boundKey === null || (await this.core.keys.find(e.local.boundKey)) === null) continue;
         const group = await copyGroupOf(e);
         if (groups.has(group)) continue;
@@ -175,16 +197,12 @@ export class Doors {
 
   /** Check a door's request and its rule against what this wallet holds. Sends nothing; writes nothing. */
   async open(input: string | object, opts: { readonly ownWord?: Readonly<Record<string, Readonly<Record<string, unknown>>>> } = {}): Promise<DoorView> {
-    let opened: { request: RuleRequest; rule: ReadRule; adoption?: ReadAdoption };
-    try {
-      opened = await openRuleRequest(input, this.core.now());
-    } catch (e) {
-      if (e instanceof RuleError || e instanceof AdoptionError || e instanceof SyntaxError) throw new WalletError("DOOR_REFUSED", e.message);
-      throw e;
-    }
-    const { request, rule } = opened;
+    // A request, never a promise of one: a forgotten await would otherwise read as a refusal. Anything else is read, and refused there.
+    if (typeof input === "object" && input !== null && typeof (input as { then?: unknown }).then === "function") throw new TypeError("doors.open takes a request, not a promise of one");
+    const opened = await this.read(input);
+    const { request, rule, signed } = opened;
     const adoption = opened.adoption ?? null;
-    const { held } = await this.held(request.client_id);
+    const { held } = await this.held(request.client_id, signed !== null);
     const list = await this.list(rule, held, opts.ownWord, adoption);
     const body = rule.body;
     const links = list.rows.filter((r) => r.receipts.some((ref) => held.find((h) => h.ref === ref && typeof h.value !== "string"))).map((r) => r.criterion);
@@ -204,15 +222,48 @@ export class Doors {
       links,
       declineCosts: `Saying no costs only this: ${body.outcome.grants}`,
       decisionComesBack: this.core.copy.doorDecisionComesBack,
+      signed: signed !== null,
+      requestObject: signed?.requestObject ?? null,
+      notSigned: signed === null ? this.core.copy.doorNotSigned : null,
     };
+  }
+
+  /** A door's request, read by predicate's `openRuleRequest`; any refusal is the person's `DOOR_REFUSED`, its reason in `detail`. */
+  private async read(input: unknown): Promise<Awaited<ReturnType<typeof openRuleRequest>>> {
+    try {
+      return await openRuleRequest(input, this.core.now());
+    } catch (e) {
+      if (e instanceof RuleError || e instanceof AdoptionError || e instanceof SyntaxError) throw new WalletError("DOOR_REFUSED", e.message);
+      throw e;
+    }
+  }
+
+  /**
+   * The request a view was opened from, read again before anything is sent (TM-29r): a signed one from its request
+   * object, so the answer goes only to the `response_uri` the door signed and nothing the view says of itself is
+   * trusted; an unsigned one from its fields, as before. A view that is not that request is refused, and so is one
+   * whose kind is not the request's: a view that says it is signed is never sent as an unsigned request, nor the reverse.
+   */
+  private async reread(view: DoorView): Promise<{ request: RuleRequest; rule: ReadRule; adoption: ReadAdoption | null; door: string; signed: boolean }> {
+    const again = await this.read(view.requestObject !== null ? { client_id: view.door, request: view.requestObject } : view.request);
+    const adoption = again.adoption ?? null;
+    const same =
+      view.signed === (again.signed !== null) &&
+      again.request.client_id === view.door &&
+      canonicalize(again.request) === canonicalize(view.request) &&
+      again.rule.hash === view.rule.hash &&
+      (adoption?.hash ?? null) === (view.adoption?.hash ?? null);
+    if (!same) throw new WalletError("DOOR_REFUSED", "the view is not the request it was opened from");
+    return { request: again.request, rule: again.rule, adoption, door: again.request.client_id, signed: again.signed !== null };
   }
 
   /** Yes: send the packet. Only what the checklist chose, and the person's own word as they state it. */
   async send(view: DoorView, opts: { readonly ownWord?: Readonly<Record<string, Readonly<Record<string, unknown>>>> } = {}): Promise<DoorSendResult> {
-    const { request, rule } = view;
+    // Only what the door signed: its response_uri, nonce and state, its rule, and the door it is (TM-29r).
+    const { request, rule, adoption, door, signed } = await this.reread(view);
     const now = this.core.now();
-    const { held, bySlot } = await this.held(view.door);
-    const list = await this.list(rule, held, opts.ownWord, view.adoption);
+    const { held, bySlot } = await this.held(door, signed);
+    const list = await this.list(rule, held, opts.ownWord, adoption);
     if (!list.ready) throw new WalletError("NOT_ANSWERABLE", list.rows.filter((r) => !(r.state === "answered" || r.state === "sealed" || (r.state === "own-word" && r.holds === true))).map((r) => r.criterion).join(", "));
 
     const ctx = await this.core.trust.context();
@@ -278,17 +329,17 @@ export class Doors {
       const s = shown.get(ref);
       if (e === undefined || s === undefined) continue;
       if (e.artifact.kind === "sd-jwt") {
-        await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: view.door });
-        log.push({ kind: "presentation", atUnix: now, verifier: view.door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256: await credentialCopySha256(e.artifact.value as string) }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
+        await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: door });
+        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256: await credentialCopySha256(e.artifact.value as string) }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
       } else {
         // A countersigned record cannot be re-keyed: showing it links, by the holder's choice.
-        log.push({ kind: "presentation", atUnix: now, verifier: view.door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
+        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
       }
     }
     if (log.length > 0) await this.core.log.append(...log);
     // The door's decision, if its reply hands one back: that door's one copy, kept on the person's yes at the door.
-    const decision = await redeemDoorDecision(this.core, res.json, { door: view.door, responseUri: request.response_uri, rule, adoption: view.adoption });
-    return { status: "sent", door: view.door, answer: res.json, decision };
+    const decision = await redeemDoorDecision(this.core, res.json, { door, responseUri: request.response_uri, rule, adoption });
+    return { status: "sent", door, answer: res.json, decision };
   }
 
   /**

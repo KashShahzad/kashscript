@@ -114,7 +114,7 @@ describe("TM-29i (13) · the practice desk decides under a rule that names its r
       delete body.decision_offer;
       return json(res.status, body);
     });
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect((sent.answer as { route: string }).route).toBe("automatic-yes");
     expect(typeof offer).toBe("string");
 
@@ -143,7 +143,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const w = await world();
     const { desk, rule } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    const view = await w.wallet.doors.open(desk.request());
+    const view = await w.wallet.doors.open(await desk.request());
     expect(view.decisionComesBack.length).toBeGreaterThan(20);
     const before = await keysOf(w.wallet);
 
@@ -162,9 +162,9 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     expect(read?.holder).toBe(copy.local.boundKey);
     expect(read?.decision.about).toEqual({ id: w.listing });
     // The copy is that door's alone, and the holder's own log says so — which is what keeps it so after a move.
-    expect(copy.local.assignedVerifier).toBe(desk.did);
+    expect(copy.local.assignedVerifier).toBe(desk.clientId);
     const logged = (await w.wallet.log.list()).filter((e) => e.kind === "presentation" && e.relationship === copy.local.boundKey);
-    expect(logged.map((e) => (e.kind === "presentation" ? e.verifier : null))).toEqual([desk.did]);
+    expect(logged.map((e) => (e.kind === "presentation" ? e.verifier : null))).toEqual([desk.clientId]);
     // Q3: the yes at the door covered keeping this one copy; the switch for the desk's place was not asked or set.
     expect(await w.wallet.proof.get(desk.origin)).toBe("unset");
   });
@@ -173,7 +173,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     const copy = (await decisionsOf(w.wallet))[0]!;
     const key = (await keysOf(w.wallet)).find((k) => k.keyId === copy.local.boundKey)!;
     expect(desk.received[0]!.holderKeys).not.toContain(key.keyId);
@@ -188,7 +188,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const w = await world({ hardwareSigning: true });
     const { desk, rule } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision.status).toBe("stored");
     const copy = (await decisionsOf(w.wallet))[0]!;
     const key = (await keysOf(w.wallet)).find((k) => k.keyId === copy.local.boundKey)!;
@@ -203,13 +203,13 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const a = await w.desk(REVIEWS, "A practice reviews desk");
     const b = await w.desk(OTHER_REVIEWS, "Another practice reviews desk");
     await w.listDesks(a.desk, b.desk);
-    for (const d of [a, b]) expect((await w.wallet.doors.send(await w.wallet.doors.open(d.desk.request()))).decision.status).toBe("stored");
+    for (const d of [a, b]) expect((await w.wallet.doors.send(await w.wallet.doors.open(await d.desk.request()))).decision.status).toBe("stored");
     const copies = await decisionsOf(w.wallet);
     expect(copies.length).toBe(2);
     const copyA = copies.find((c) => c.manifest.issuer === a.desk.did)!;
     const copyB = copies.find((c) => c.manifest.issuer === b.desk.did)!;
     expect(copyA.local.boundKey).not.toBe(copyB.local.boundKey);
-    expect([copyA.local.assignedVerifier, copyB.local.assignedVerifier]).toEqual([a.desk.did, b.desk.did]);
+    expect([copyA.local.assignedVerifier, copyB.local.assignedVerifier]).toEqual([a.desk.clientId, b.desk.clientId]);
     expect(a.desk.provedKeys).toEqual([copyA.local.boundKey!]);
     expect(b.desk.provedKeys).toEqual([copyB.local.boundKey!]);
     // Each door then asks for a review right it granted, as a yes: its checklist is offered its own copy, never the other's.
@@ -218,7 +218,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
       [b, copyB, copyA],
     ] as const) {
       await d.desk.publish(readsAGrant(d.desk.did));
-      const view = await w.wallet.doors.open(d.desk.request());
+      const view = await w.wallet.doors.open(await d.desk.request());
       const offered = view.checklist.rows.flatMap((r) => r.receipts);
       expect(offered).toContain(mine.slot);
       expect(offered).not.toContain(theirs.slot);
@@ -232,7 +232,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     // Between the desk and the wallet, the credential endpoint's answer carries its one copy twice: two credentials, one key.
     w.net.mount(desk.origin, rewriting(desk.handler, "/credential", (body) => ({ ...body, credentials: [...(body.credentials as unknown[]), ...(body.credentials as unknown[])] })));
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     // The answer arrived; only the copy was refused.
     expect(sent.status).toBe("sent");
     expect(sent.decision).toMatchObject({ status: "refused", code: "RECORD_REFUSED" });
@@ -250,7 +250,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
     for (const offer of [elsewhere.offer(["practice-yes"]), `openid-credential-offer://?credential_offer_uri=${encodeURIComponent(`${elsewhere.origin}/offers/1`)}`]) {
       w.net.mount(desk.origin, rewriting(desk.handler, "/door", (body) => ({ ...body, decision_offer: offer })));
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       expect(sent.status).toBe("sent");
       expect(sent.decision).toMatchObject({ status: "refused", code: "OFFER_ORIGIN" });
     }
@@ -263,7 +263,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("stored");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
     const traffic = w.guest.inspect.traffic();
     const answer = traffic.find((r) => r.url === `${desk.origin}/door`)!;
     expect([...new URLSearchParams(answer.body!).keys()].sort()).toEqual(["state", "vp_token"]);
@@ -281,7 +281,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
-    const view = await w.wallet.doors.open(desk.request());
+    const view = await w.wallet.doors.open(await desk.request());
     const stored = w.guest.inspect.snapshot();
     const sentBefore = w.guest.inspect.traffic().length;
     const keys = (await keysOf(w.wallet)).map((k) => k.keyId);
@@ -298,12 +298,12 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
     await w.listDesks(desk);
     w.net.mount(desk.origin, rewriting(desk.handler, "/door", ({ decision_offer: _offer, ...rest }) => rest));
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toEqual({ status: "none" });
     expect((sent.answer as { route: string }).route).toBe("automatic-yes");
     expect(await decisionsOf(w.wallet)).toEqual([]);
     expect((await keysOf(w.wallet)).map((k) => k.keyId)).toEqual(before);
-    expect((await w.wallet.log.list()).some((e) => e.kind === "presentation" && e.verifier === desk.did)).toBe(true);
+    expect((await w.wallet.log.list()).some((e) => e.kind === "presentation" && e.verifier === desk.clientId)).toBe(true);
   });
 
   test("(a guard) the desk checks the key's proof: a proof whose signature does not check gets no copy, and its key is removed", async () => {
@@ -319,7 +319,7 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
       return desk.handler({ ...req, body: JSON.stringify({ ...body, proofs: { jwt: [`${h}.${p}.${flipped}`] } }) });
     });
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect(sent.decision).toMatchObject({ status: "refused", code: "ISSUER_REFUSED" });
     expect(desk.provedKeys).toEqual([]);
     expect(await decisionsOf(w.wallet)).toEqual([]);
@@ -331,15 +331,15 @@ describe("TM-29i · at a door whose rule names its record, the yes keeps that do
       const w = await world();
       const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
       const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-      const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+      const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
       if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a choice, got ${sent.decision.status}`);
       expect(sent.decision.pending.unlistedIssuers).toEqual([desk.did]);
       expect(await decisionsOf(w.wallet)).toEqual([]);
       if (choice === "keep") {
         expect((await w.wallet.receive.keep(sent.decision.pending)).status).toBe("stored");
         const copy = (await decisionsOf(w.wallet))[0]!;
-        expect(copy.local.assignedVerifier).toBe(desk.did);
-        expect((await w.wallet.log.list()).some((e) => e.kind === "presentation" && e.relationship === copy.local.boundKey && e.verifier === desk.did)).toBe(true);
+        expect(copy.local.assignedVerifier).toBe(desk.clientId);
+        expect((await w.wallet.log.list()).some((e) => e.kind === "presentation" && e.relationship === copy.local.boundKey && e.verifier === desk.clientId)).toBe(true);
       } else {
         await w.wallet.receive.discard(sent.decision.pending);
         expect(await decisionsOf(w.wallet)).toEqual([]);
@@ -357,7 +357,7 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
     const w = await world();
     const { desk, rule } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     expect((sent.answer as { route: string }).route).toBe("to-a-person");
     if (sent.decision.status !== "waiting") throw new Error(`a person decides: expected waiting, got ${sent.decision.status}`);
     expect(sent.decision.counterparty).toBe(desk.origin);
@@ -398,7 +398,7 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
     expect(copies).toHaveLength(1);
     const copy = copies[0]!;
     expect(copy.local.boundKey).toBe(key);
-    expect(copy.local.assignedVerifier).toBe(desk.did);
+    expect(copy.local.assignedVerifier).toBe(desk.clientId);
     const read = await readDecision(copy.artifact.value as string, { nowSec: w.now(), rule });
     expect(read?.ok).toBe(true);
     expect(read?.holder).toBe(key);
@@ -414,7 +414,7 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     expect((await keysOf(w.wallet)).length).toBe(before.length + 1);
     // No one decides, and the desk's transaction lapses: it can no longer issue the copy, and says so.
     w.clock.t += 31 * DAY;
@@ -429,7 +429,7 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
     await w.listDesks(desk);
-    const sent = await w.wallet.doors.send(await w.wallet.doors.open(desk.request()));
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     if (sent.decision.status !== "waiting") throw new Error(`a person decides: expected waiting, got ${sent.decision.status}`);
     const keys = (await keysOf(w.wallet)).map((k) => k.keyId);
     // Too many requests, a request timeout, too early, a server error: none says the transaction ended (OpenID4VCI 1.0 §9.3).
@@ -469,7 +469,7 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
       return desk.handler(req);
     });
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
-    for (let i = 0; i < 2; i++) expect((await w.wallet.doors.send(await w.wallet.doors.open(desk.request()))).decision.status).toBe("waiting");
+    for (let i = 0; i < 2; i++) expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     expect(tokens.size).toBe(2);
     await desk.decide(0, "yes");
     await desk.decide(1, "yes");
@@ -500,8 +500,8 @@ describe("TM-29i (12) · an export carries the copy, never a chip key, and count
         }
         return res;
       });
-      expect((await w.wallet.doors.send(await w.wallet.doors.open(a.desk.request()))).decision.status).toBe("stored");
-      expect((await w.wallet.doors.send(await w.wallet.doors.open(b.desk.request()))).decision.status).toBe("waiting");
+      expect((await w.wallet.doors.send(await w.wallet.doors.open(await a.desk.request()))).decision.status).toBe("stored");
+      expect((await w.wallet.doors.send(await w.wallet.doors.open(await b.desk.request()))).decision.status).toBe("waiting");
       const copy = (await decisionsOf(w.wallet))[0]!;
       const copyKey = (await keysOf(w.wallet)).find((k) => k.keyId === copy.local.boundKey)!;
       expect(copyKey.custody).toBe(hardwareSigning ? "hardware" : "sealed-software");
@@ -530,7 +530,7 @@ describe("TM-29i (12) · an export carries the copy, never a chip key, and count
       const there = await decisionsOf(moved.wallet);
       expect(there).toHaveLength(1);
       expect(there[0]!.artifact.value).toBe(copy.artifact.value);
-      expect(there[0]!.local.assignedVerifier).toBe(a.desk.did);
+      expect(there[0]!.local.assignedVerifier).toBe(a.desk.clientId);
       expect(there[0]!.local.boundKey).toBe(hardwareSigning ? null : copyKey.keyId);
       expect((await keysOf(moved.wallet)).some((k) => k.keyId === waitingKey)).toBe(false);
       expect(await moved.wallet.receive.resume()).toEqual([]);
