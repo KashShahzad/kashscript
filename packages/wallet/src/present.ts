@@ -10,9 +10,13 @@
  *
  * - **yes** — one holder-bound presentation per need, from a copy of the yes
  *   that has been shown to this verifier or to no one (rule 6: two verifiers
- *   never see the same copy or key); no record hash disclosed; posted to the
+ *   never see the same copy or key — one yes at a time: two at once can both
+ *   send the copy they chose, specs/wallet.md §9); no record hash disclosed; posted to the
  *   verifier (`direct_post`, or encrypted to the verifier's key for
- *   `direct_post.jwt`); logged in the holder's own log.
+ *   `direct_post.jwt`); logged in the holder's own log. The copies are the
+ *   verifier's, and logged, once the answer is leaving, whatever comes back:
+ *   a send that fails after that says it may not have reached them
+ *   (`SEND_UNCONFIRMED`, TM-29w, ADR-0047 §8).
  * - **no** — nothing. No message, no `access_denied`, no log entry, no write.
  *   The request simply expires (§6). A verifier who asked face to face would
  *   otherwise learn who said no.
@@ -42,6 +46,22 @@
  * `x509_san_dns` is checked against the leaf's own names. An unsigned request
  * with no prefix is read only when it carries an ask, which is checked by its
  * own rules, as before.
+ *
+ * Since TM-29w (ADR-0047 §7, as the founder ruled on 2026-12-22):
+ *
+ * - **`decentralized_identifier:` is untrusted here,** signed or not: such a
+ *   request MUST be signed with the DID's key (OpenID4VP §5.9.3), and the ask
+ *   path checks no DID signature (a door does).
+ * - **A request object is read only when typed `oauth-authz-req+jwt`** (§5) and
+ *   naming no extension in `crit`, which the wallet understands none of
+ *   (RFC 7515 §4.1.11) — signed or `alg: none` alike.
+ * - **A copy kept as a verifier's is offered only to a request whose signature
+ *   was checked here under that verifier's own client identifier** (`x509_hash`,
+ *   `x509_san_dns`), and sent only from the view the wallet made of it, to the
+ *   address that view named. Every other ask is answered with fresh copies.
+ * - **The yes sends only a view the wallet made, unchanged since** (TM-29w's
+ *   fresh read): the request, the reply and the copies are read back from what
+ *   the wallet stored when it made the view, and any other view is refused.
  */
 
 import { canonicalize } from "@kashscript/identity-core";
@@ -57,12 +77,13 @@ import {
 } from "@kashscript/attest/exchange";
 import { checkStatus, statusEntryOf } from "@kashscript/attest/holder";
 import { decodeJws, parseSdJwt, presentSdJwt } from "@kashscript/attest/sd-jwt";
+import { DID_CLIENT_PREFIX, REQUEST_OBJECT_TYP } from "@kashscript/predicate";
 import { fill } from "./copy";
 import type { WalletCore } from "./core";
 import { base64UrlToBytes, utf8, utf8Decode } from "./crypto/bytes";
 import { asVerifierEncKey, encryptEcdhEs, type JweEnc, type VerifierEncKey } from "./crypto/jwe-ecdh";
 import { readLeaf, verifyEs256WithSpki } from "./crypto/x509";
-import { WalletError } from "./errors";
+import { isWalletError, WalletError, type WalletErrorCode } from "./errors";
 import type { HeldEntry } from "./records";
 import type { LibraryState } from "./trust";
 
@@ -224,7 +245,27 @@ interface CandidateCopy {
   readonly claims: Record<string, unknown>;
 }
 
+/**
+ * What a view says it will send: its request, its reply and the copies chosen, as one string. Null when it cannot be
+ * written down, so such a view sends nothing.
+ */
+function saidOf(view: AskView): string | null {
+  try {
+    return JSON.stringify([view.request, view.reply, view.chosen]);
+  } catch {
+    return null;
+  }
+}
+
 export class Present {
+  /**
+   * Every view this wallet made, with what it made it from (`said`: the request and the reply as read, and the copies
+   * it chose) and whether the request's signature was checked here under its own client identifier. The yes sends only
+   * what is stored here, and only for a view unchanged since: a view an app built, copied or changed sends nothing.
+   * Only a checked one sends a copy kept as its verifier's (TM-29w, ADR-0047 §7, and its fresh read).
+   */
+  private readonly made = new WeakMap<AskView, { readonly said: string; readonly checked: boolean }>();
+
   constructor(private readonly core: WalletCore) {}
 
   /** Check a request and say what it asks, why, and what a no costs. Sends nothing. */
@@ -265,6 +306,10 @@ export class Present {
     if (jwt !== null) {
       const d = decodeJwt(jwt);
       if (d === null) return { kind: "untrusted", reason: "the request object is not a JWT" };
+      // OpenID4VP §5: never processed untyped or typed otherwise; RFC 7515 §4.1.11: an extension not understood makes
+      // the JWS invalid, and this wallet understands none. Signed or alg none alike (TM-29w, ADR-0047 §7).
+      if (d.header.typ !== REQUEST_OBJECT_TYP) return { kind: "untrusted", reason: `a request object is typed ${REQUEST_OBJECT_TYP} (OpenID4VP §5)` };
+      if (d.header.crit !== undefined) return { kind: "untrusted", reason: "the request object names an extension in crit, which this wallet does not understand (RFC 7515 §4.1.11)" };
       if (d.header.alg !== "none") signed = d;
       // OpenID4VP §5.10.1: the outer client_id and the request object's are identical, prefix included.
       if (typeof outer.client_id !== "string" || outer.client_id !== d.payload.client_id) return { kind: "untrusted", reason: "the client_id outside the request object differs from the one inside" };
@@ -281,6 +326,10 @@ export class Present {
     if (responseUri === null) return { kind: "untrusted", reason: "no https response_uri: nowhere to answer" };
 
     // ── is the request tied to the verifier it names? ───────────────────────────────────────────
+    // A DID's request MUST be signed with its key (OpenID4VP §5.9.3), and no DID signature is checked here: a door's is.
+    if (clientId.startsWith(DID_CLIENT_PREFIX)) {
+      return { kind: "untrusted", reason: signed === null ? "a decentralized_identifier request must be signed (OpenID4VP §5.9.3)" : "a decentralized_identifier request is checked at a door, not on the ask path" };
+    }
     const prefix = KNOWN_PREFIXES.find((p) => clientId.startsWith(p));
     if (prefix !== undefined) {
       const value = clientId.slice(prefix.length);
@@ -311,7 +360,9 @@ export class Present {
     if (claims.kash_ask === undefined) return { kind: "no-ask", verifier: clientId, reason: "this request carries no ask, so it is not answered (d42; presentation §1)" };
     if (!isPlainObject(claims.kash_ask) || typeof claims.kash_ask_sha256 !== "string") return invalid("the ask is not readable");
     const req = { ...claims, response_uri: responseUri.href } as unknown as PresentationRequest;
-    return { kind: "ask", view: await this.askView(req, reply) };
+    // Signed and checked under the verifier's own client identifier: only then is it offered what that verifier holds.
+    const checked = prefix === "x509_hash:" || prefix === "x509_san_dns:";
+    return { kind: "ask", view: await this.askView(req, reply, checked) };
   }
 
   /** Tell the verifier its request was broken — only when the person chooses to. Nothing is written. */
@@ -324,16 +375,25 @@ export class Present {
   /** One yes, for the whole ask. */
   async yes(view: AskView): Promise<PresentResult> {
     if (!view.answerable) throw new WalletError("NOT_ANSWERABLE");
-    const req = view.request;
+    // Only a view this wallet made, unchanged since: the request, the reply and the copies are read back from what it
+    // stored, never from the view. Otherwise a copy sent to another address would be marked as the named verifier's,
+    // or a door's, and offered to it again while that address holds its key (d62(d)3; TM-29w's fresh read).
+    const made = this.made.get(view);
+    const said = saidOf(view);
+    if (made === undefined || said === null || said !== made.said) throw new WalletError("REQUEST_INVALID", "this is not the view the wallet made of the request: open the request again");
+    const [req, reply, chosen] = JSON.parse(made.said) as [PresentationRequest, Reply, Record<string, string>];
     const now = this.core.now();
     if (req.kash_ask.expiresAtUnix <= now) throw new WalletError("ASK_REFUSED", "the ask has expired");
     const vpToken: Record<string, string[]> = {};
     const used: HeldEntry[] = [];
     const keyIds: string[] = [];
     for (const need of req.kash_ask.needs) {
-      const entry = await this.core.records.get(view.chosen[need.id] ?? "");
+      const entry = await this.core.records.get(chosen[need.id] ?? "");
       if (entry === null || entry.local.boundKey === null || typeof entry.artifact.value !== "string") throw new WalletError("NOT_ANSWERABLE");
       if (entry.local.assignedVerifier !== null && entry.local.assignedVerifier !== req.client_id) throw new WalletError("NOT_ANSWERABLE", "that copy belongs to another verifier");
+      // A copy kept as a verifier's goes only from a view the wallet made of that verifier's checked request, to the
+      // address it checked: never to an unsigned ask (TM-29w, ADR-0047 §7).
+      if (entry.local.assignedVerifier !== null && !made.checked) throw new WalletError("NOT_ANSWERABLE", "a copy kept as a verifier's goes only to that verifier's request, signed and checked here");
       const held = entry.artifact.value;
       // No disclosure: the record hashes stay hidden, so nothing links this yes to another.
       const presentation = await this.core.keys.withSigner(entry.local.boundKey, (s) =>
@@ -344,26 +404,28 @@ export class Present {
       keyIds.push(entry.local.boundKey);
     }
 
-    await this.post(view.reply, { vp_token: vpToken, ...(req.state !== undefined ? { state: req.state } : {}) }, await this.core.allowed(keyIds));
-
-    // Only after it arrived: the copies are now this verifier's, and the holder's log says so.
-    const askRef = { key: req.kash_ask.key, version: req.kash_ask.version, sha256: req.kash_ask_sha256 };
-    const entries: PresentationLogEntry[] = [];
-    for (const e of used) {
-      await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: req.client_id });
-      entries.push({
-        kind: "presentation",
-        atUnix: now,
-        verifier: req.client_id,
-        relationship: e.local.boundKey as string,
-        ask: askRef,
-        credentials: [{ vct: PREDICATE_VCT, copySha256: await credentialCopySha256(e.artifact.value as string) }],
-        disclosed: [],
-        attachedRecordIds: [],
-        linkedByHolder: false,
-      });
-    }
-    await this.core.log.append(...entries);
+    // Once the answer is leaving — every check passed, the transport about to have it — the copies are this verifier's,
+    // and the holder's log says so, whatever it answers or if it never does (TM-29w, ADR-0047 §8).
+    const leaving = async (): Promise<void> => {
+      const askRef = { key: req.kash_ask.key, version: req.kash_ask.version, sha256: req.kash_ask_sha256 };
+      const entries: PresentationLogEntry[] = [];
+      for (const e of used) {
+        await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: req.client_id });
+        entries.push({
+          kind: "presentation",
+          atUnix: now,
+          verifier: req.client_id,
+          relationship: e.local.boundKey as string,
+          ask: askRef,
+          credentials: [{ vct: PREDICATE_VCT, copySha256: await credentialCopySha256(e.artifact.value as string) }],
+          disclosed: [],
+          attachedRecordIds: [],
+          linkedByHolder: false,
+        });
+      }
+      await this.core.log.append(...entries);
+    };
+    await this.post(reply, { vp_token: vpToken, ...(req.state !== undefined ? { state: req.state } : {}) }, await this.core.allowed(keyIds), leaving);
     return { status: "sent", verifier: req.client_id };
   }
 
@@ -429,19 +491,31 @@ export class Present {
     return { responseUri: responseUri.href, mode: "direct_post.jwt", ...state, encryption: { key, enc } };
   }
 
-  /** Post an answer, in the reply's mode. An error under direct_post.jwt goes encrypted too when a key is there. */
-  private async post(reply: Reply, params: Record<string, unknown>, allow: readonly string[]): Promise<void> {
+  /**
+   * Post an answer, in the reply's mode. An error under direct_post.jwt goes encrypted too when a key is there. With
+   * `leaving` (the copies a yes carries), a send that fails once it has left says so: `SEND_UNCONFIRMED`, since what it
+   * carried counts as shown to the verifier from then (TM-29w, ADR-0047 §8); without it, `SEND_FAILED`, as before.
+   */
+  private async post(reply: Reply, params: Record<string, unknown>, allow: readonly string[], leaving?: () => Promise<void>): Promise<void> {
     let fields: Record<string, string>;
     if (reply.mode === "direct_post.jwt" && reply.encryption !== null) {
       fields = { response: await encryptEcdhEs(utf8(JSON.stringify(params)), reply.encryption.key, reply.encryption.enc, this.core.random) };
     } else {
       fields = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]));
     }
-    const res = await this.core.postForm(reply.responseUri, fields, allow);
-    if (res.status < 200 || res.status >= 300) throw new WalletError("SEND_FAILED", `the verifier answered ${res.status}`);
+    const failed: WalletErrorCode = leaving === undefined ? "SEND_FAILED" : "SEND_UNCONFIRMED";
+    let res: { readonly status: number };
+    try {
+      res = await this.core.postForm(reply.responseUri, fields, allow, {}, leaving);
+    } catch (e) {
+      if (isWalletError(e, "SEND_FAILED")) throw new WalletError(failed, e.detail);
+      throw e;
+    }
+    if (res.status < 200 || res.status >= 300) throw new WalletError(failed, `the verifier answered ${res.status}`);
   }
 
-  private async askView(req: PresentationRequest, reply: Reply): Promise<AskView> {
+  /** `checked`: the request was signed, and its signature checked here under its own client identifier. */
+  private async askView(req: PresentationRequest, reply: Reply, checked: boolean): Promise<AskView> {
     const ask = req.kash_ask;
     const now = this.core.now();
     const valid = validateAsk(ask);
@@ -459,14 +533,15 @@ export class Present {
     const needs: NeedView[] = [];
     for (const need of ask.needs) {
       const fitting = candidates.filter((c) => this.answers(c, need, now));
-      const mine = fitting.find((c) => c.entry.local.assignedVerifier === req.client_id);
+      // This verifier's own copy only to its checked request; to any other ask, fresh copies alone (ADR-0047 §7).
+      const mine = checked ? fitting.find((c) => c.entry.local.assignedVerifier === req.client_id) : undefined;
       const fresh = fitting.find((c) => c.entry.local.assignedVerifier === null && !Object.values(chosen).includes(c.entry.slot));
       const pick = mine ?? fresh;
       if (pick !== undefined) chosen[need.id] = pick.entry.slot;
       needs.push({ id: need.id, answerable: pick !== undefined, missing: pick === undefined ? this.core.copy.askMissing : null });
     }
     const c = this.core.copy;
-    return {
+    const view: AskView = {
       request: req,
       reply,
       verifier: req.client_id,
@@ -481,6 +556,9 @@ export class Present {
       answerable: needs.every((n) => n.answerable),
       chosen,
     };
+    const said = saidOf(view);
+    if (said !== null) this.made.set(view, { said, checked });
+    return view;
   }
 
   private async candidates(): Promise<CandidateCopy[]> {

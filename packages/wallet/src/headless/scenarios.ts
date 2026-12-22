@@ -240,7 +240,12 @@ async function present(w: World, c: Checks): Promise<void> {
 
   const again = await answer(w, w.verifierA, "ask:practice-check-a2");
   await wallet.present.yes(again);
-  c.ok("the same verifier sees the same copy again, not a new one", w.verifierA.received[1]?.report.holder === w.verifierA.received[0]!.report.holder);
+  // The practice verifier asks unsigned: since TM-29w (ADR-0047 §7, the founder's ruling of 2026-12-22) an unsigned ask
+  // is answered with a fresh copy, and a copy kept as a verifier's goes only to that verifier's checked, signed request.
+  c.ok(
+    "the same verifier, asking unsigned again, gets a fresh copy: its earlier one goes only to a request it signed",
+    w.verifierA.received[1] !== undefined && w.verifierA.received[1].report.holder !== w.verifierA.received[0]!.report.holder,
+  );
 
   const log = await wallet.log.list();
   c.ok("the holder's log records each yes, and passes its own rules", log.length === 3 && validatePresentationLog(log).ok);

@@ -80,21 +80,25 @@ export class KeyRegistry {
     return this.signers === null ? { alg: "EdDSA", where: "sealed by the root" } : { alg: "ES256", where: this.signers.info().where };
   }
 
-  async create(purpose: Exclude<KeyPurpose, "restored">): Promise<KeyEntry> {
-    if (this.signers !== null && purpose !== "helper") return this.createInHardware(purpose);
+  /**
+   * Make a key. `slot`, when given, is where it is written: a slot an entry named before the key was made, so the key
+   * can be cleared later by that name alone, whatever stage its own writes reached (TM-29w, ADR-0047 §2).
+   */
+  async create(purpose: Exclude<KeyPurpose, "restored">, opts: { readonly slot?: string } = {}): Promise<KeyEntry> {
+    if (this.signers !== null && purpose !== "helper") return this.createInHardware(purpose, opts.slot);
     const seed = await this.random(32);
     try {
       const publicKey = await ed25519PublicKeyOf(seed);
-      return await this.store(deriveDid(publicKey), seed, publicKey, purpose);
+      return await this.store(deriveDid(publicKey), seed, publicKey, purpose, opts.slot);
     } finally {
       wipe(seed);
     }
   }
 
-  private async createInHardware(purpose: Exclude<KeyPurpose, "restored" | "helper">): Promise<KeyEntry> {
+  private async createInHardware(purpose: Exclude<KeyPurpose, "restored" | "helper">, chosen?: string): Promise<KeyEntry> {
     const made = await (this.signers as HardwareSigners).create();
     const publicKey = compressP256PublicKey(made.publicKey);
-    const slot = await this.vault.newSlot();
+    const slot = chosen ?? (await this.vault.newSlot());
     const entry: KeyEntry = {
       slot,
       keyId: deriveDidP256(publicKey),
@@ -123,8 +127,8 @@ export class KeyRegistry {
     return this.store(keyid, seed, publicKey, "restored");
   }
 
-  private async store(keyId: string, seed: Uint8Array, publicKey: Uint8Array, purpose: KeyPurpose): Promise<KeyEntry> {
-    const slot = await this.vault.newSlot();
+  private async store(keyId: string, seed: Uint8Array, publicKey: Uint8Array, purpose: KeyPurpose, chosen?: string): Promise<KeyEntry> {
+    const slot = chosen ?? (await this.vault.newSlot());
     const entry: KeyEntry = {
       slot,
       keyId,
@@ -157,6 +161,25 @@ export class KeyRegistry {
     }
     await this.vault.remove(PREFIX.seed + k.slot);
     await this.vault.remove(PREFIX.key + k.slot);
+  }
+
+  /** The key written in a slot, or null: none was made there yet, or it was cleared. */
+  async atSlot(slot: string): Promise<KeyEntry | null> {
+    return this.vault.get<KeyEntry>(PREFIX.key + slot);
+  }
+
+  /**
+   * Clear a slot an entry named before its key was made (TM-29w): whatever of the key was written there goes — the
+   * chip's key by its sealed handle, the handle, the seed, the key's entry — so a stop between any two of the key's own
+   * writes leaves nothing. The caller has checked no held copy is bound to it. Removing what was never written is
+   * nothing.
+   */
+  async removeSlot(slot: string): Promise<void> {
+    const handle = await this.vault.getBytes(PREFIX.handle + slot);
+    if (handle !== null && this.signers !== null) await this.signers.remove(utf8Decode(handle) ?? "");
+    await this.vault.remove(PREFIX.handle + slot);
+    await this.vault.remove(PREFIX.seed + slot);
+    await this.vault.remove(PREFIX.key + slot);
   }
 
   private async hardwareSign(k: KeyEntry): Promise<(message: Uint8Array) => Promise<Uint8Array>> {

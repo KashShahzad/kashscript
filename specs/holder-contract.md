@@ -66,6 +66,28 @@ Not in v1: deferred issuance, batch issuance, the notification endpoint.
 
 **2026-12-22 (TM-29r, ADR-0046): where a door's decision offer is redeemed.** Only from the origin of the `response_uri` the door signed. A door signs its request (an OpenID4VP request object under `decentralized_identifier:` with its `did:key`, [rule.md](rule.md) §6); on the yes the wallet reads that request object again, posts the answer only to the `response_uri` inside it, and refuses a view changed since it was opened. A request that names a door's full identifier without being signed by it is refused unread. An unsigned request naming the door's bare DID, which anyone can write, still sends its answer wherever it says (with nothing kept for a door in it), and an offer is redeemed from that address only when the decision inside is the door's own, signed under its rule; it is kept under the bare identifier and offered to no request after. The decision's copy from a signed request is kept under the door's full client identifier (OpenID4VP §14.8), and `doors` offers it only to a request that door signed. *(Narrowed by TM-29r's fresh read: the sentence before said such a request could neither send the answer elsewhere nor hand back an offer from elsewhere.)* A decision handed back to an unsigned request, which the engine's desk and Indusland's doors send until their own blocks, is still kept, under its bare identifier, and offered to no request after.
 
+**2026-12-22 (TM-29w, ADR-0047): a door's decision copy, from the yes to its end.**
+- **Its key proof names the key by `jwk`** (OpenID4VCI 1.0 F.1).
+  - The JOSE header is `{"typ": "openid4vci-proof+jwt", "alg", "jwk"}`, and `jwk` is the public key alone: `{"kty": "OKP", "crv": "Ed25519", "x"}` (RFC 8037 §2, `alg` `EdDSA`), or `{"kty": "EC", "crv": "P-256", "x", "y"}` from a chip (`alg` `ES256`).
+  - There is never a `kid` or an `x5c` beside it.
+  - The payload is `{"aud": <credential_issuer>, "iat", "nonce": <c_nonce>}`, with no `iss`, since access is anonymous and pre-authorized.
+  - The handoff above (step 2) still names the relationship key by its `did:kash` `kid`, because the engine's handoff reads only that.
+- **The wallet keeps one sealed entry per copy, version 2** (`specs/wallet.md` §6, *the waiting entry*).
+  - It is never exported and never put in a backup.
+  - It is written before the copy's key is made, and names the key's vault slot. It has four kinds: `asking`, `request`, `transaction` and `choice`.
+  - **It ends 30 days after the yes.** That is the founder's number of 2026-12-22, not a standard's. The end is found only when the wallet next reads the entry, and its key and access token go with it.
+  - Version 1 (wallet `0.1.0-alpha.12` and `.13`, a transaction naming its key) is read as a transaction that began when it is first read.
+- **A credential endpoint that answers 408, 429 or 5xx at the yes has bound nothing** (RFC 9110 §15.5.9, §15.6; RFC 6585 §4). The wallet keeps the access token and the key, and waits. It asks again no sooner than 60 s later, until 30 days from the yes: a fresh `c_nonce` from the nonce endpoint, then a fresh proof by the same key, under the same token (OpenID4VCI 1.0 §7.1, §8.3.1.2).
+  - A `202` makes a transaction, collected as before.
+  - Any other answer ends the wait.
+- **An issuer that hands back a door's decision must:**
+  - keep the access token usable for up to 30 days from the yes;
+  - answer 408, 429 or 5xx only when it bound nothing;
+  - answer a repeated request by a key it has already bound with that same copy (§8.3: a key binds one credential);
+  - answer `202` with both `transaction_id` and `interval`;
+  - list both `EdDSA` and `ES256` in the configuration's `proof_signing_alg_values_supported` (OpenID4VCI 1.0 §12.2.4: *"The Wallet uses one of them to sign the proof."*). The wallet does not read that list: it signs with `EdDSA` in software and `ES256` in a chip *(added by TM-29w's fresh read, 2026-12-23)*.
+- **An export counts as waiting** only a credential request or a transaction within its 30 days. It carries no entry's key unless a held copy is bound to that key.
+
 ## 2. The holding manifest and the export bundle
 
 ### The holding manifest
@@ -175,6 +197,7 @@ In `packages/attest/test/vectors/holder/` (see its README): a trust list, a 131,
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.4.4** | 2026-12-22 | TM-29w (ADR-0047), no export format change: §1's third dated note.<br>• A door's decision copy's key proof names its key by `jwk` (F.1), never `kid` or `x5c` beside it.<br>• The wallet's sealed waiting entry is version 2. It is written before the key is made, has four kinds, and ends 30 days after the yes (the founder's number).<br>• A credential endpoint that answers 408, 429 or 5xx at the yes is waited on and asked again with the same key.<br>• What an issuer that hands back a decision must keep and answer.<br>• An export counts only a credential request or a transaction within its 30 days.<br>`@kashscript/wallet` `0.1.0-alpha.14`, **not published.** |
 | **v1.4.3** | 2026-12-22 | TM-29r (ADR-0046), no format change: §1's second dated note. A door's decision offer is redeemed only from the origin of the `response_uri` the door signed, the wallet reading the request object again on the yes; its copy is kept under the door's full client identifier and offered only to a request that door signed; a decision handed back to an unsigned request is kept and offered to no request after. `@kashscript/wallet` `0.1.0-alpha.13`, **not published.** **Narrowed the same day by TM-29r's fresh read:** an unsigned request naming the door's bare DID still answers wherever it says, and its offer is redeemed from there when the decision inside is the door's own; `doors`, not `present`, holds a door's copy to its signed request. |
 | **v1.4.2** | 2026-12-22 | TM-29i, no format change: §1's dated note says what is built of *not in v1*. Batch issuance, one proof per copy key (d62(d)3). Deferred issuance for a door's decision copy only: an offer in the door's reply (`decision_offer`), one fresh key and one proof, a `202` kept sealed and collected from the deferred endpoint (OpenID4VCI 1.0 §8.3, §9), never exported. The notification endpoint is still not built. `@kashscript/wallet` `0.1.0-alpha.12`, **not published.** |
 | **v1.4.1** | 2026-11-23 | RW-16, no format change: §1's dated note — the wallet reads the authorization-code grant and starts from an issuer the person picks, and sends a pushed authorisation request with a per-request random `client_id` and no attestation; the steps after it are not built. `@kashscript/wallet`, **not published.** |

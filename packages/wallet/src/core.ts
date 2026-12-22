@@ -74,8 +74,9 @@ export class WalletCore {
     return out;
   }
 
-  async send(req: HttpRequest, allow: readonly string[]): Promise<JsonResponse> {
-    const res = await guardedSend(this.transport, req, await this.identifiers(), allow);
+  /** `onSending`: run once the guard has passed, just before the transport has the request (TM-29w, ADR-0047 §8). */
+  async send(req: HttpRequest, allow: readonly string[], onSending?: () => Promise<void>): Promise<JsonResponse> {
+    const res = await guardedSend(this.transport, req, await this.identifiers(), allow, onSending);
     let json: unknown = null;
     try {
       json = res.text.length > 0 ? JSON.parse(res.text) : null;
@@ -95,10 +96,17 @@ export class WalletCore {
     return this.send({ url, method: "GET", headers: { accept: "application/json" }, body: null }, allow);
   }
 
-  postForm(url: string, fields: Readonly<Record<string, string>>, allow: readonly string[] = [], headers: Readonly<Record<string, string>> = {}): Promise<JsonResponse> {
+  postForm(
+    url: string,
+    fields: Readonly<Record<string, string>>,
+    allow: readonly string[] = [],
+    headers: Readonly<Record<string, string>> = {},
+    onSending?: () => Promise<void>,
+  ): Promise<JsonResponse> {
     return this.send(
       { url, method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ ...fields }).toString() },
       allow,
+      onSending,
     );
   }
 

@@ -2,7 +2,19 @@
 
 The wallet component: records held on the holder's own device, with **keys first and no account**. It receives records, holds them sealed and deletes them at expiry for real, answers a request with one yes and never the data, keeps the holder's own log, checks anyone's receipt offline, and exports everything as one documented file. Apache-2.0: holding, presenting and checking are free, and a stranger can build a competing wallet from [the spec](../../specs/wallet.md) and [the holder contract](../../specs/holder-contract.md).
 
-> **On npm, `alpha` is `0.1.0-alpha.11` and `latest` is `0.1.0-alpha.6`** `[v 12-22, npm view]`. This tree is **`0.1.0-alpha.13`, not published**: a door's decision is kept (TM-29i, `0.1.0-alpha.12`), and a door's request is signed, so `doors` offers a door's copy only to a request that door signed and sends it only to the `response_uri` its signature covers (TM-29r, `0.1.0-alpha.13`; an unsigned request is answered with no copy kept as a door's). The ask path (`present`) does not hold this yet: an unsigned ask naming a door can be offered that door's copy (`specs/wallet.md` §9). `bun add @kashscript/wallet@alpha` installs the newest published prerelease. The native half (Swift, Kotlin) compiles in an app's development build, not here. Recovery with helpers is built (PL-2) and proven in the headless mode, not on a phone. Nothing has run with a person.
+> **On npm, `alpha` is `0.1.0-alpha.13` and `latest` is `0.1.0-alpha.6`; `0.1.0-alpha.12` is deprecated** `[v 12-22, npm view]`.
+>
+> - A door's decision is kept (TM-29i, `0.1.0-alpha.12`).
+> - A door's request is signed (TM-29r, `0.1.0-alpha.13`). So `doors` offers a door's copy only to a request that door signed, and sends it only to the `response_uri` its signature covers. An unsigned request is answered with no copy kept as a door's.
+>
+> This tree is **`0.1.0-alpha.14`, not published** (TM-29w):
+>
+> - **The ask path holds too.** A request object must be typed and name nothing in `crit`, and an ask under `decentralized_identifier:` is refused. A verifier's kept copies go only to a request whose signature was checked under its own identifier. Every other ask gets fresh copies. The yes sends only a view the wallet made, unchanged since (TM-29w's fresh read). One yes at a time: two at once can show one copy to two parties (§9).
+> - **A copy is the door's, or the verifier's, once the send has begun** (`SEND_UNCONFIRMED` if no 2xx comes back).
+> - **A door's decision is waited for 30 days from the yes**, the founder's number. A credential endpoint that is only busy at the yes is waited on.
+> - **A copy's key is named before it is made**, so a key for a copy that never came is cleared. Its proof names the key by `jwk`.
+>
+> What stays open is in `specs/wallet.md` §9. `bun add @kashscript/wallet@alpha` installs the newest published prerelease. The native half (Swift, Kotlin) compiles in an app's development build, not here. Recovery with helpers is built (PL-2) and proven in the headless mode, not on a phone. Nothing has run with a person.
 
 ```ts
 import { createExpoWallet } from "@kashscript/wallet/expo";     // a phone: the secure chip

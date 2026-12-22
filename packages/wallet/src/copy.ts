@@ -32,6 +32,18 @@ export interface Copy {
   readonly doorDecisionComesBack: string;
   /** At a door whose request is not signed, said first: nothing kept for a door is offered to it (TM-29r, ADR-0046 §5). */
   readonly doorNotSigned: string;
+  /**
+   * A door's decision that did not arrive within the days the wallet waits (`{days}`: 30, the founder's number), so the
+   * wallet stopped waiting (TM-29w, ADR-0047 §3). It says nothing of the door: the desk may have had it ready, and the
+   * app not been opened to collect it (narrowed by TM-29w's fresh read).
+   */
+  readonly doorDecisionNoAnswer: string;
+  /** A door's decision the desk can no longer send back: its wait ended there (TM-29w, ADR-0047). */
+  readonly doorDecisionEnded: string;
+  /** A door's decision being collected when the app closed: its answer went with the app (TM-29w, ADR-0047 §4). */
+  readonly doorDecisionNotArrived: string;
+  /** A keep choice that ended before the person made it: the app closed first, or 30 days passed (TM-29w, ADR-0047 §3, §4). */
+  readonly doorDecisionNotChosen: string;
   readonly unlistedKeepQuestion: string;
   readonly checkSignedByBoth: string;
   readonly checkOneSignature: string;
@@ -99,6 +111,10 @@ export const DEFAULT_COPY: Copy = {
   askMissing: "You don't hold what this request needs.",
   doorDecisionComesBack: "If they send their decision back, it is kept with your records, and shown only to them.",
   doorNotSigned: "This request isn't signed, so the wallet can't check who sent it. Nothing kept for someone or already shown to someone is offered here, except records that can't be made into a fresh copy, and the list says which of those link.",
+  doorDecisionNoAnswer: "The decision from {name} didn't arrive within {days} days, so the app stopped waiting for it. Nothing of it was kept.",
+  doorDecisionEnded: "{name} can no longer send its decision back. Nothing of it was kept.",
+  doorDecisionNotArrived: "The decision from {name} didn't arrive before the app closed. Nothing of it was kept.",
+  doorDecisionNotChosen: "The choice whether to keep the decision from {name} ended before you made it, so it wasn't kept.",
   unlistedKeepQuestion: "This came from {name}, who isn't on your list of known senders. Keep it anyway?",
   checkSignedByBoth: "Signed by both sides.",
   checkOneSignature: "One signature so far. It isn't proof until both sides sign.",

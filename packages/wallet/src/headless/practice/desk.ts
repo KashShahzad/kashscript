@@ -109,7 +109,8 @@ export class PracticeDesk {
     this.clientId = `${DID_CLIENT_PREFIX}${deriveDidKey({ type: "Ed25519", publicKey: key.publicKey })}`;
   }
 
-  static async create(opts: { origin: string; name: string; now: Clock }): Promise<PracticeDesk> {
+  /** `deferredLifetimeSec`: how long a decision waiting on a person can still be collected (the issuer's default: 30 days). */
+  static async create(opts: { origin: string; name: string; now: Clock; deferredLifetimeSec?: number }): Promise<PracticeDesk> {
     const key = await generateKeyPair();
     const seat = await generateKeyPair();
     const issuer = await PracticeIssuer.create({
@@ -117,6 +118,7 @@ export class PracticeDesk {
       name: opts.name,
       now: opts.now,
       key,
+      ...(opts.deferredLifetimeSec !== undefined ? { deferredLifetimeSec: opts.deferredLifetimeSec } : {}),
       extra: {
         decision: {
           vct: DECISION_VCT,

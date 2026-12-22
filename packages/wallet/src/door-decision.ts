@@ -9,9 +9,15 @@
  *   the metadata  one configuration, an SD-JWT decision (`DECISION_VCT`); every endpoint on that origin
  *   the token     pre-authorized and anonymous: no client id, and no transaction code (the offer came back inside the
  *                 reply to the wallet that answered, never as a code on a screen)
- *   the key       made only now, with a live token, so a refused answer or offer leaves none: one fresh copy key, in
- *                 the chip where there is one, never one the packet showed
- *   the proof     one key proof (`openid4vci-proof+jwt`: the issuer as audience, the desk's nonce), for one copy
+ *   the entry     written first, once the token is live: a sealed entry under `PREFIX.waiting` naming the slot the key
+ *                 will be made in, and when the wallet began (TM-29w, ADR-0047 §2). It carries the copy to its end —
+ *                 asking, then kept, or a keep choice, or a wait — and whatever stops the app, the key can be cleared
+ *                 later by that name alone. Never a sweep: only a key an entry names is ever cleared
+ *   the key       made only now, in that slot, so a refused answer or offer leaves none: one fresh copy key, in the
+ *                 chip where there is one, never one the packet showed
+ *   the proof     one key proof (`openid4vci-proof+jwt`: the issuer as audience, the desk's nonce), for one copy, its
+ *                 key named by its public `jwk` in the header (OpenID4VCI 1.0 F.1), never by a `did:kash` `kid` a
+ *                 stranger's issuer cannot resolve (TM-29w, ADR-0047 §6)
  *   the copy      exactly one credential, bound to that key, and read as a decision under the door's own rule (and
  *                 adoption) from the deciding organisation — or refused, and the key removed
  *   kept          that door's alone: assigned to it, and the holder's own log says the door knows this key and this
@@ -21,6 +27,13 @@
  *                 key, the time to ask again and the door's rule in the vault, and `resume` asks the deferred endpoint
  *                 (§9) on the app's schedule, never by push (d91), no sooner than the interval. The copy is kept only if
  *                 bound to the key first proved; a transaction that ends without one removes the key and the entry
+ *   or busy       the credential endpoint answered 408, 429 or 5xx: the desk is down, busy or slow, and bound nothing
+ *                 (RFC 9110 §15.5.9, §15.6; RFC 6585 §4). The entry becomes a credential request — the token, the
+ *                 endpoints and the key kept — and `resume` asks again, no sooner than `REQUEST_RETRY_SEC`, with a
+ *                 fresh nonce and a fresh proof by the same key (OpenID4VCI 1.0 §7.1, §8.3.1.2). A connection lost at
+ *                 the yes is still a refusal: it says nothing of what the desk did (TM-29w, ADR-0047 §5)
+ *   lost          an entry an earlier run of the app left (its answer, or its keep choice, went with the app's memory)
+ *                 is cleared, its key with it, at the next `resume`; one live in this run is left alone (ADR-0047 §4)
  *
  * The person's yes at the door covered keeping this one copy (Q3): the per-place switch is neither read nor set.
  * Nothing of the wallet's own rides beside the answer: the door's post is `vp_token` and `state` alone (Q1, Q2). The
@@ -30,8 +43,10 @@
 
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
 import { credentialCopySha256, type PresentationLogEntry } from "@kashscript/attest/exchange";
-import { decodeJws, didOfJwk, parseSdJwt, signJws } from "@kashscript/attest/sd-jwt";
+import { decodeJws, didOfJwk, jwkOf, parseSdJwt, signJws } from "@kashscript/attest/sd-jwt";
+import { signerKey } from "@kashscript/attest/signing";
 import { DECISION_VCT, readAdoption, readDecision, readRule, type ReadAdoption, type ReadRule } from "@kashscript/predicate";
+import { fill, type Copy } from "./copy";
 import { bytesToHex } from "./crypto/bytes";
 import type { JsonResponse, WalletCore } from "./core";
 import { WalletError, type WalletErrorCode } from "./errors";
@@ -58,14 +73,31 @@ export type DoorDecision =
    */
   | { readonly status: "refused"; readonly counterparty: string; readonly code: WalletErrorCode; readonly detail: string | null };
 
+/**
+ * Why a door's copy will not come (TM-29w, ADR-0047). `no-answer`: the desk did not send it within `WAIT_LIMIT_SEC` of
+ * the yes, and the wallet stopped waiting. `desk-ended`: the desk will not issue it (the transaction is unknown to it,
+ * or lapsed, or the request was refused). `not-arrived`: the app closed while it was being collected, and its answer
+ * went with the app's memory. `not-chosen`: the choice whether to keep a copy from a desk the person's list does not
+ * name ended before they made it (the app closed, or `WAIT_LIMIT_SEC` passed).
+ */
+export type EndReason = "no-answer" | "desk-ended" | "not-arrived" | "not-chosen";
+
+/**
+ * How long a door's copy is waited for, from the yes: 30 days. **The founder's number of 2026-12-22, not a standard's**
+ * (no desk has yet shown how long a person's decision takes): a change is this one edit. The end is found only when the
+ * wallet next reads the entry (`resume`, which an app calls when it opens), never by a schedule, a timer or a notice
+ * (ADR-0047 §3).
+ */
+export const WAIT_LIMIT_SEC = 30 * 86_400;
+
 /** What `receive.resume()` found for each waiting decision. */
 export type ResumeResult =
   | { readonly status: "stored"; readonly counterparty: string; readonly slots: readonly string[] }
   | { readonly status: "needs-keep-choice"; readonly counterparty: string; readonly pending: PendingRecords }
   /** Not yet: asked no sooner than `notBeforeUnix` (unchanged when it was not due, or the desk could not be reached). */
   | { readonly status: "waiting"; readonly counterparty: string; readonly notBeforeUnix: number }
-  /** The desk will not issue it (the transaction is unknown to it, or lapsed): its key and its entry are gone. */
-  | { readonly status: "ended"; readonly counterparty: string }
+  /** The copy will not come, for `reason`: its key and its entry are gone. `words` say so to the person. */
+  | { readonly status: "ended"; readonly counterparty: string; readonly reason: EndReason; readonly words: string }
   /** A copy came that is not this decision's on this key: refused, and its key and its entry are gone. */
   | { readonly status: "refused"; readonly counterparty: string; readonly code: WalletErrorCode; readonly detail: string | null };
 
@@ -82,35 +114,179 @@ export interface AskingDoor extends DecidingDoor {
   readonly responseUri: string;
 }
 
-/** A waiting decision, sealed in the vault under `PREFIX.waiting`. Never exported, never sent but to its own desk. */
-interface WaitingDecision {
+/**
+ * A door's copy being collected: the entry under `PREFIX.waiting`, version 2 (TM-29w, ADR-0047 §2). Sealed, never
+ * exported, never in a backup, never sent but to its own desk. A new entry's name is `PREFIX.waiting` and its key's slot.
+ */
+interface EntryBase {
+  readonly v: 2;
+  /** When the wallet began collecting the copy: the entry is written before the key is made. */
+  readonly begunAtUnix: number;
+  /** The vault slot the copy's key is made in, named before it is made. "" for a version-1 entry whose key is gone. */
+  readonly keySlot: string;
+  /** The door's origin: every endpoint the copy is collected from is on it. */
+  readonly counterparty: string;
+  /** The door's full client identifier: the copy's one verifier. */
+  readonly door: string;
+}
+
+/** The credential request is out, or about to be: written once the token is live, before the key is made. */
+interface Asking extends EntryBase {
+  readonly kind: "asking";
+}
+
+/** The copy came from a desk the person's list does not name: it waits, in the app's hands, for their keep choice. */
+interface Choosing extends EntryBase {
+  readonly kind: "choice";
+}
+
+/** What asks the desk again, and what the copy is read under when it comes, so it is bound as at the door. */
+interface Asked extends EntryBase {
+  readonly accessToken: string;
+  readonly intervalSec: number;
+  readonly notBeforeUnix: number;
+  readonly rule: DsseEnvelope;
+  readonly adoption: DsseEnvelope | null;
+}
+
+/**
+ * The credential endpoint was down, busy or slow at the yes (408, 429, 5xx): asked again with a fresh nonce and a fresh
+ * proof by the same key, under the same token (ADR-0047 §5). Every endpoint here was checked on the door's origin.
+ */
+interface Request extends Asked {
+  readonly kind: "request";
+  readonly issuer: string;
+  readonly credentialEndpoint: string;
+  readonly nonceEndpoint: string;
+  readonly configurationId: string;
+  /** Where a `202` to an ask again is collected; null when the desk's metadata named none. */
+  readonly deferredEndpoint: string | null;
+}
+
+/** A person has still to decide: the desk answered `202` (OpenID4VCI 1.0 §8.3), collected at its deferred endpoint (§9). */
+interface Transaction extends Asked {
+  readonly kind: "transaction";
+  readonly deferredEndpoint: string;
+  readonly transactionId: string;
+}
+
+type Entry = Asking | Choosing | Request | Transaction;
+
+/**
+ * How long a busy credential endpoint is left before it is asked again: this build's number, not the founder's and not
+ * a standard's. A `Retry-After` is not read, since the transport hands back a status and a body only (ADR-0047 §5).
+ */
+export const REQUEST_RETRY_SEC = 60;
+
+/** Down, busy or slow, and nothing bound: a request timeout (RFC 9110 §15.5.9), too many requests (RFC 6585 §4), 5xx (§15.6). */
+const busy = (status: number): boolean => status === 408 || status === 429 || (status >= 500 && status <= 599);
+
+/** Version 1 (wallet `0.1.0-alpha.12` and `.13`): a transaction naming its key, with no slot and no start. */
+interface EntryV1 {
   readonly counterparty: string;
   readonly deferredEndpoint: string;
   readonly accessToken: string;
   readonly transactionId: string;
-  /** The key proved for this copy, and the only one it may come bound to. */
   readonly keyId: string;
   readonly intervalSec: number;
   readonly notBeforeUnix: number;
   readonly door: string;
-  /** The rule and adoption as signed, read again when the copy comes, so it is bound as at the door. */
   readonly rule: DsseEnvelope;
   readonly adoption: DsseEnvelope | null;
 }
+
+/**
+ * An entry as stored, read as version 2; null for one this version does not read, which is left as it is. Version 1 is
+ * a transaction that began when it is first read (its start was never kept), its key's slot found by the key's name.
+ * A version-2 entry whose start is not a number, which no version of this code writes, is read the same way, so its
+ * wait still ends (TM-29w's fresh read): `resume` keeps the start it was given.
+ */
+async function readEntry(core: WalletCore, value: unknown): Promise<Entry | null> {
+  if (!isPlainObject(value)) return null;
+  if (value.v === 2) {
+    const begun = value.begunAtUnix;
+    return (typeof begun === "number" && Number.isFinite(begun) ? value : { ...value, begunAtUnix: core.now() }) as unknown as Entry;
+  }
+  if (value.v !== undefined || typeof value.keyId !== "string" || typeof value.transactionId !== "string") return null;
+  const v1 = value as unknown as EntryV1;
+  const key = await core.keys.find(v1.keyId);
+  return {
+    v: 2,
+    kind: "transaction",
+    begunAtUnix: core.now(),
+    keySlot: key?.slot ?? "",
+    counterparty: v1.counterparty,
+    door: v1.door,
+    accessToken: v1.accessToken,
+    intervalSec: v1.intervalSec,
+    notBeforeUnix: v1.notBeforeUnix,
+    rule: v1.rule,
+    adoption: v1.adoption,
+    deferredEndpoint: v1.deferredEndpoint,
+    transactionId: v1.transactionId,
+  };
+}
+
+/** The key an entry named, once made: null before it was made, or once it was cleared. */
+const keyOf = (core: WalletCore, e: Entry) => (e.keySlot === "" ? Promise.resolve(null) : core.keys.atSlot(e.keySlot));
+
+/**
+ * What is live in this run of the app, per wallet: the entries whose copy is still being collected by a `send`, and the
+ * keep choices handed to the app. A wallet opened again starts with none, which is how an entry an earlier run left is
+ * known (ADR-0047 §4).
+ */
+const live = new WeakMap<WalletCore, Set<string>>();
+function liveIn(core: WalletCore): Set<string> {
+  let names = live.get(core);
+  if (names === undefined) {
+    names = new Set();
+    live.set(core, names);
+  }
+  return names;
+}
+
+/** The words for an end, filled with the place's name and the number of days a copy is waited for. */
+const END_WORDS: Readonly<Record<EndReason, keyof Copy>> = {
+  "no-answer": "doorDecisionNoAnswer",
+  "desk-ended": "doorDecisionEnded",
+  "not-arrived": "doorDecisionNotArrived",
+  "not-chosen": "doorDecisionNotChosen",
+};
+function ended(core: WalletCore, counterparty: string, reason: EndReason): ResumeResult {
+  let name = counterparty;
+  try {
+    name = new URL(counterparty).host;
+  } catch {
+    /* an origin as stored: shown as it is */
+  }
+  return { status: "ended", counterparty, reason, words: fill(core.copy[END_WORDS[reason]], { name, days: String(WAIT_LIMIT_SEC / 86_400) }) };
+}
+
+/** Past its 30 days (`WAIT_LIMIT_SEC`) from the yes: whatever its kind, the entry ends when it is next read. */
+const lapsed = (core: WalletCore, e: Entry): boolean => core.now() - e.begunAtUnix >= WAIT_LIMIT_SEC;
 
 /** Redeem a door's reply for its decision copy. Never throws for the copy: the answer has already arrived. */
 export async function redeemDoorDecision(core: WalletCore, reply: unknown, at: AskingDoor): Promise<DoorDecision> {
   const input = isPlainObject(reply) ? reply[DECISION_OFFER] : undefined;
   if (input === undefined || input === null) return { status: "none" };
   const origin = new URL(at.responseUri).origin;
-  const made: string[] = [];
+  const named: Named = { name: null, slot: "" };
   try {
-    return await redeem(core, await doorOffer(core, input, origin), origin, at, made);
+    const decided = await redeem(core, await doorOffer(core, input, origin), origin, at, named);
+    // A keep choice stays live in this run, in the app's hands; any other end of a send no longer needs to be.
+    if (named.name !== null && decided.status !== "needs-keep-choice") liveIn(core).delete(named.name);
+    return decided;
   } catch (e) {
-    for (const k of made) await dropKey(core, k);
+    if (named.name !== null) await clear(core, named.name, named.slot);
     if (e instanceof WalletError) return { status: "refused", counterparty: origin, code: e.code, detail: e.detail };
     return { status: "refused", counterparty: origin, code: "RECORD_REFUSED", detail: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** The entry a redemption wrote, once it has: what a refusal clears. */
+interface Named {
+  name: string | null;
+  slot: string;
 }
 
 /** The offer, read — and only from the door's own origin. Sends nothing, unless it is a link on that origin. */
@@ -131,7 +307,7 @@ async function doorOffer(core: WalletCore, input: unknown, origin: string): Prom
   return offer;
 }
 
-async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, at: AskingDoor, made: string[]): Promise<DoorDecision> {
+async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, at: AskingDoor, named: Named): Promise<DoorDecision> {
   const grant = offer.grants[PRE_AUTH];
   if (!isPlainObject(grant) || typeof grant["pre-authorized_code"] !== "string") throw new WalletError("OFFER_INVALID", "a door's decision comes by a pre-authorized offer");
   if (grant.tx_code !== undefined) throw new WalletError("OFFER_INVALID", "a door's decision offer asks for no code: it came back to the wallet that answered");
@@ -164,17 +340,55 @@ async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, 
   const accessToken = isPlainObject(token.json) ? token.json.access_token : undefined;
   if (token.status !== 200 || typeof accessToken !== "string") throw new WalletError("ISSUER_REFUSED", `token endpoint answered ${token.status}`);
 
-  // Only now, with a live token, is the key made — so a refused answer or offer leaves nothing behind.
-  const key = await core.keys.create("copy");
-  made.push(key.keyId);
+  // Only now, with a live token: first the entry naming the slot the key will be made in, then the key, made in it —
+  // so a refused answer or offer leaves nothing behind, and whatever stops the app, the key can be cleared later by
+  // that name alone (TM-29w, ADR-0047 §4).
+  const slot = await core.vault.newSlot();
+  const name = PREFIX.waiting + slot;
+  named.name = name;
+  named.slot = slot;
+  const base = { v: 2, begunAtUnix: core.now(), keySlot: slot, counterparty: origin, door: at.door } as const;
+  await core.vault.put(name, { ...base, kind: "asking" } satisfies Asking);
+  liveIn(core).add(name);
+  const key = await core.keys.create("copy", { slot });
   const nonceRes = await core.send({ url: nonceEndpoint, method: "POST", headers: {}, body: null }, []);
   const cNonce = isPlainObject(nonceRes.json) ? nonceRes.json.c_nonce : undefined;
   if (nonceRes.status !== 200 || typeof cNonce !== "string") throw new WalletError("ISSUER_REFUSED", `nonce endpoint answered ${nonceRes.status}`);
-  const proof = await core.keys.withSigner(key.keyId, (s) => signJws({ typ: PROOF_TYP, kid: s.did }, { aud: issuer, iat: core.now(), nonce: cNonce }, s));
-  const res = await core.postJson(credentialEndpoint, { credential_configuration_id: configId, proofs: { jwt: [proof] } }, await core.allowed([key.keyId]), { authorization: `Bearer ${accessToken}` });
-  if (res.status === 202) return wait(core, res, { origin, deferred: meta.deferred_credential_endpoint, sameOrigin, accessToken, keyId: key.keyId, at });
+  const res = await askCopy(core, { issuer, credentialEndpoint, configurationId: configId, accessToken }, key.keyId, cNonce);
+  // An answer that comes after its wait ended (30 days out, ADR-0047 §3) finds its entry and its key gone: nothing of
+  // it is kept, and nothing is written again under that name.
+  if ((await core.vault.get(name)) === null) throw new WalletError("RECORD_REFUSED", "the wait ended before the desk's answer came, and its key is gone");
+  const asked = { ...base, accessToken, rule: at.rule.envelope, adoption: at.adoption?.envelope ?? null };
+  // Collected later, if at all, from the deferred endpoint: on the door's origin too.
+  const deferred = (): string | null => (meta.deferred_credential_endpoint === undefined ? null : sameOrigin(meta.deferred_credential_endpoint));
+  if (res.status === 202) return wait(core, res, name, asked, deferred());
+  if (busy(res.status)) {
+    // Down, busy or slow: nothing was bound, and the copy is asked for again later (ADR-0047 §5).
+    const entry: Request = {
+      ...asked,
+      kind: "request",
+      intervalSec: REQUEST_RETRY_SEC,
+      notBeforeUnix: core.now() + REQUEST_RETRY_SEC,
+      issuer,
+      credentialEndpoint,
+      nonceEndpoint,
+      configurationId: configId,
+      deferredEndpoint: deferred(),
+    };
+    await core.vault.put(name, entry);
+    return { status: "waiting", counterparty: origin, notBeforeUnix: entry.notBeforeUnix };
+  }
   if (res.status !== 200 || !isPlainObject(res.json)) throw new WalletError("ISSUER_REFUSED", `credential endpoint answered ${res.status}`);
-  return keepDecision(core, oneCopy(res.json, key.keyId), key.keyId, origin, at, retentionOf(res.json));
+  const kept = await keepDecision(core, oneCopy(res.json, key.keyId), key.keyId, origin, at, retentionOf(res.json));
+  if (kept.status === "stored") {
+    // Kept: its entry goes. If clearing it fails, the next resume finds the copy held on its key and clears it then.
+    await core.vault.remove(name).catch(() => undefined);
+    return kept;
+  }
+  // From a desk the person's list does not name: the keep choice is theirs, in the app's hands. The entry stays, as a
+  // choice, until `receive.keep` or `receive.discard` settles it — or the app closes first (ADR-0047 §4).
+  await core.vault.put(name, { ...base, kind: "choice" } satisfies Choosing);
+  return kept;
 }
 
 const retentionOf = (body: Readonly<Record<string, unknown>>): number | null => (typeof body.kash_retention_until === "number" ? body.kash_retention_until : null);
@@ -182,52 +396,105 @@ const retentionOf = (body: Readonly<Record<string, unknown>>): number | null => 
 /** A positive number of seconds, rounded up — or null. */
 const intervalOf = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.ceil(v) : null);
 
-/** A person has still to decide (OpenID4VCI 1.0 §8.3): seal what collects the copy later, and keep the key proved for it. */
+/**
+ * One credential request for the door's one copy: a key proof by `keyId` (`openid4vci-proof+jwt`, the issuer as
+ * audience, the desk's nonce, the key named by its public `jwk` — OpenID4VCI 1.0 F.1), under the access token, and
+ * nothing else. The key's own encodings are let through the guard for this request alone.
+ */
+async function askCopy(
+  core: WalletCore,
+  to: { readonly issuer: string; readonly credentialEndpoint: string; readonly configurationId: string; readonly accessToken: string },
+  keyId: string,
+  cNonce: string,
+): Promise<JsonResponse> {
+  const proof = await core.keys.withSigner(keyId, (s) => signJws({ typ: PROOF_TYP, jwk: jwkOf(signerKey(s)) }, { aud: to.issuer, iat: core.now(), nonce: cNonce }, s));
+  return core.postJson(to.credentialEndpoint, { credential_configuration_id: to.configurationId, proofs: { jwt: [proof] } }, await core.allowed([keyId]), { authorization: `Bearer ${to.accessToken}` });
+}
+
+/**
+ * A person has still to decide (OpenID4VCI 1.0 §8.3): the entry becomes a transaction — what collects the copy later,
+ * keeping when the wallet began — and the key proved for it stays.
+ */
 async function wait(
   core: WalletCore,
   res: JsonResponse,
-  w: { readonly origin: string; readonly deferred: unknown; readonly sameOrigin: (url: unknown) => string; readonly accessToken: string; readonly keyId: string; readonly at: AskingDoor },
-): Promise<DoorDecision> {
-  if (w.deferred === undefined) throw new WalletError("ISSUER_REFUSED", "the desk deferred its decision, and names no deferred endpoint to collect it from");
-  const deferredEndpoint = w.sameOrigin(w.deferred);
+  name: string,
+  asked: Omit<Asked, "intervalSec" | "notBeforeUnix">,
+  deferredEndpoint: string | null,
+): Promise<{ readonly status: "waiting"; readonly counterparty: string; readonly notBeforeUnix: number }> {
+  if (deferredEndpoint === null) throw new WalletError("ISSUER_REFUSED", "the desk deferred its decision, and names no deferred endpoint to collect it from");
   const transactionId = isPlainObject(res.json) ? res.json.transaction_id : undefined;
   const interval = intervalOf(isPlainObject(res.json) ? res.json.interval : undefined);
   if (typeof transactionId !== "string" || transactionId.length === 0 || interval === null) {
     throw new WalletError("ISSUER_REFUSED", "a deferred answer names its transaction and its interval (OpenID4VCI 1.0 §8.3)");
   }
-  const entry: WaitingDecision = {
-    counterparty: w.origin,
+  const entry: Transaction = {
+    v: 2,
+    kind: "transaction",
+    begunAtUnix: asked.begunAtUnix,
+    keySlot: asked.keySlot,
+    counterparty: asked.counterparty,
+    door: asked.door,
     deferredEndpoint,
-    accessToken: w.accessToken,
+    accessToken: asked.accessToken,
     transactionId,
-    keyId: w.keyId,
     intervalSec: interval,
     notBeforeUnix: core.now() + interval,
-    door: w.at.door,
-    rule: w.at.rule.envelope,
-    adoption: w.at.adoption?.envelope ?? null,
+    rule: asked.rule,
+    adoption: asked.adoption,
   };
-  await core.vault.put(PREFIX.waiting + (await core.vault.newSlot()), entry);
-  return { status: "waiting", counterparty: w.origin, notBeforeUnix: entry.notBeforeUnix };
+  await core.vault.put(name, entry);
+  return { status: "waiting", counterparty: asked.counterparty, notBeforeUnix: entry.notBeforeUnix };
+}
+
+/** Every entry as version 2, with the key it named (null before the key was made, or once it was cleared). */
+async function entries(core: WalletCore): Promise<readonly { readonly name: string; readonly stored: unknown; readonly entry: Entry; readonly keyId: string | null }[]> {
+  const out: { name: string; stored: unknown; entry: Entry; keyId: string | null }[] = [];
+  for (const { name, value } of await core.vault.all<unknown>(PREFIX.waiting)) {
+    const entry = await readEntry(core, value);
+    if (entry === null) continue;
+    out.push({ name, stored: value, entry, keyId: (await keyOf(core, entry))?.keyId ?? null });
+  }
+  return out;
 }
 
 /**
- * The decisions still waiting. An entry whose key a held copy is bound to is not one: its copy was kept, and the app
- * stopped before the wait was cleared (the next resume clears it, asking nothing).
+ * An entry still waiting on its desk: a transaction, or a credential request, within its 30 days, whose key no held
+ * copy is bound to (a kept copy's entry is not one; a lapsed one ends when it is next read).
  */
-async function stillWaiting(core: WalletCore): Promise<readonly WaitingDecision[]> {
-  const held = await heldCopies(core);
-  return (await core.vault.all<WaitingDecision>(PREFIX.waiting)).map((e) => e.value).filter((w) => !held.has(w.keyId));
-}
+const isWait = (core: WalletCore, e: Entry, keyId: string | null, held: ReadonlyMap<string, string>): boolean =>
+  (e.kind === "transaction" || e.kind === "request") && !lapsed(core, e) && !(keyId !== null && held.has(keyId));
 
 /** How many doors' decisions are waiting — counted by an export, which never carries them. */
 export async function waitingCount(core: WalletCore): Promise<number> {
-  return (await stillWaiting(core)).length;
+  const held = await heldCopies(core);
+  return (await entries(core)).filter((x) => isWait(core, x.entry, x.keyId, held)).length;
 }
 
-/** The keys proved for waiting decisions: bound to no record, and of use only with their transaction. */
+/**
+ * The keys every entry names and no held copy is bound to — a request out, a wait, an open keep choice: bound to no
+ * record, they are in no backup (ADR-0047 §2).
+ */
 export async function waitingKeys(core: WalletCore): Promise<ReadonlySet<string>> {
-  return new Set((await stillWaiting(core)).map((w) => w.keyId));
+  const held = await heldCopies(core);
+  return new Set((await entries(core)).flatMap((x) => (x.keyId !== null && !held.has(x.keyId) ? [x.keyId] : [])));
+}
+
+/**
+ * The person made the keep choice on these keys (`receive.keep` or `receive.discard`): its entry goes, and on a discard
+ * its key with it. Only an entry of kind `choice` whose key is one of these is touched.
+ */
+export async function settleChoice(core: WalletCore, copyKeys: readonly string[], kept: boolean): Promise<void> {
+  const keys = new Set(copyKeys);
+  for (const x of await entries(core)) {
+    if (x.entry.kind !== "choice" || x.keyId === null || !keys.has(x.keyId)) continue;
+    if (kept) {
+      await core.vault.remove(x.name);
+      liveIn(core).delete(x.name);
+    } else {
+      await clear(core, x.name, x.entry.keySlot);
+    }
+  }
 }
 
 /** Statuses below 500 that end no transaction: a request timeout, too early, too many requests. */
@@ -240,9 +507,22 @@ async function heldCopies(core: WalletCore): Promise<ReadonlyMap<string, string>
   return out;
 }
 
-/** Remove a key made for a copy that did not come — never one a held copy is bound to. */
-async function dropKey(core: WalletCore, keyId: string): Promise<void> {
-  if (!(await heldCopies(core)).has(keyId)) await core.keys.remove(keyId);
+/** Clear a key made for a copy that did not come, by the slot its entry named — never one a held copy is bound to. */
+async function dropSlot(core: WalletCore, slot: string): Promise<void> {
+  if (slot === "") return;
+  const key = await core.keys.atSlot(slot);
+  if (key !== null && (await heldCopies(core)).has(key.keyId)) return;
+  await core.keys.removeSlot(slot);
+}
+
+/**
+ * End an entry: its key first, then the entry, so a stop between the two leaves an entry that names nothing (the next
+ * resume clears it), never a key nothing names.
+ */
+async function clear(core: WalletCore, name: string, slot: string): Promise<void> {
+  await dropSlot(core, slot);
+  await core.vault.remove(name);
+  liveIn(core).delete(name);
 }
 
 /** A resume in progress, per wallet: a second call while one runs joins it, so no transaction is asked twice at once. */
@@ -260,17 +540,48 @@ export function resumeWaiting(core: WalletCore): Promise<readonly ResumeResult[]
 async function resumeOnce(core: WalletCore): Promise<readonly ResumeResult[]> {
   const out: ResumeResult[] = [];
   const held = await heldCopies(core);
-  for (const { name, value: w } of await core.vault.all<WaitingDecision>(PREFIX.waiting)) {
-    const keptBefore = held.get(w.keyId);
+  const liveNow = liveIn(core);
+  for (const { name, stored, entry: w, keyId } of await entries(core)) {
+    // A version-1 entry, or one whose start was not a number, is kept from now on as version 2 with a start, so the
+    // time it was first read stays its start.
+    if (!isPlainObject(stored) || stored.v !== 2 || stored.begunAtUnix !== w.begunAtUnix) await core.vault.put(name, w);
+    const keptBefore = keyId === null ? undefined : held.get(keyId);
     if (keptBefore !== undefined) {
       // Its copy was kept, and the app stopped before the wait was cleared: it is cleared now, and the desk is not asked again.
       await core.vault.remove(name);
+      liveNow.delete(name);
       out.push({ status: "stored", counterparty: w.counterparty, slots: [keptBefore] });
+      continue;
+    }
+    if ((w.kind === "asking" || w.kind === "choice") && !liveNow.has(name)) {
+      // Left by an earlier run: the answer, or the choice, went with the app's memory. The key goes with its entry.
+      await clear(core, name, w.keySlot);
+      out.push(ended(core, w.counterparty, w.kind === "asking" ? "not-arrived" : "not-chosen"));
+      continue;
+    }
+    if (lapsed(core, w)) {
+      // 30 days from the yes (the founder's number): it ends before anything is asked — an interval of years, a desk
+      // that answers 202 for ever, or a transaction the guard will not send all end here. The key and the sealed token
+      // go with the entry, and no one is told but the person (ADR-0047 §3).
+      await clear(core, name, w.keySlot);
+      out.push(ended(core, w.counterparty, w.kind === "choice" ? "not-chosen" : "no-answer"));
+      continue;
+    }
+    // Live in this run: the yes is still being sent, or the person is still choosing. Nothing is taken from them.
+    if (w.kind === "asking" || w.kind === "choice") continue;
+    if (keyId === null) {
+      // A wait whose key is gone can bind nothing that comes: it ends.
+      await clear(core, name, w.keySlot);
+      out.push(ended(core, w.counterparty, "not-arrived"));
       continue;
     }
     const now = core.now();
     if (now < w.notBeforeUnix) {
       out.push({ status: "waiting", counterparty: w.counterparty, notBeforeUnix: w.notBeforeUnix });
+      continue;
+    }
+    if (w.kind === "request") {
+      out.push(await askAgain(core, name, w, keyId));
       continue;
     }
     let res: JsonResponse;
@@ -285,7 +596,7 @@ async function resumeOnce(core: WalletCore): Promise<readonly ResumeResult[]> {
     }
     if (res.status === 202) {
       const interval = intervalOf(isPlainObject(res.json) ? res.json.interval : undefined) ?? w.intervalSec;
-      const next: WaitingDecision = { ...w, intervalSec: interval, notBeforeUnix: now + interval };
+      const next: Transaction = { ...w, intervalSec: interval, notBeforeUnix: now + interval };
       await core.vault.put(name, next);
       out.push({ status: "waiting", counterparty: w.counterparty, notBeforeUnix: next.notBeforeUnix });
       continue;
@@ -297,29 +608,89 @@ async function resumeOnce(core: WalletCore): Promise<readonly ResumeResult[]> {
     }
     if (res.status !== 200) {
       // The desk will not issue it: unknown to it, or lapsed (§9.3). The key served nothing else; it goes.
-      await dropKey(core, w.keyId);
-      await core.vault.remove(name);
-      out.push({ status: "ended", counterparty: w.counterparty });
+      await clear(core, name, w.keySlot);
+      out.push(ended(core, w.counterparty, "desk-ended"));
       continue;
     }
-    let kept: Awaited<ReturnType<typeof keepDecision>>;
-    try {
-      const rule = await readRule(w.rule);
-      const adoption = w.adoption === null ? null : await readAdoption(w.adoption, rule);
-      const body = isPlainObject(res.json) ? res.json : {};
-      kept = await keepDecision(core, oneCopy(body, w.keyId), w.keyId, w.counterparty, { door: w.door, rule, adoption }, retentionOf(body));
-    } catch (e) {
-      await dropKey(core, w.keyId);
-      await core.vault.remove(name);
-      out.push({ status: "refused", counterparty: w.counterparty, code: e instanceof WalletError ? e.code : "RECORD_REFUSED", detail: e instanceof WalletError ? e.detail : e instanceof Error ? e.message : String(e) });
-      continue;
-    }
-    // Kept. If clearing the wait fails, the next resume finds the copy held on its key and clears it then, asking nothing.
-    await core.vault.remove(name).catch(() => undefined);
-    if (kept.status === "stored") out.push({ status: "stored", counterparty: w.counterparty, slots: kept.slots });
-    else out.push({ status: "needs-keep-choice", counterparty: w.counterparty, pending: kept.pending });
+    out.push(await arrived(core, name, w, keyId, res));
   }
   return out;
+}
+
+/** A refusal as `resume` reports it. */
+const refusedBy = (counterparty: string, e: unknown): ResumeResult => ({
+  status: "refused",
+  counterparty,
+  code: e instanceof WalletError ? e.code : "RECORD_REFUSED",
+  detail: e instanceof WalletError ? e.detail : e instanceof Error ? e.message : String(e),
+});
+
+/**
+ * Ask the credential endpoint again for the copy it was too busy to hand over (ADR-0047 §5): a fresh nonce (§7.1: the
+ * nonce endpoint is not a protected resource), then a fresh proof by the same key under the same access token. The key
+ * was proved to this desk alone, and the statuses that made the wait say it bound nothing (§8.3).
+ */
+async function askAgain(core: WalletCore, name: string, w: Request, keyId: string): Promise<ResumeResult> {
+  const still: ResumeResult = { status: "waiting", counterparty: w.counterparty, notBeforeUnix: w.notBeforeUnix };
+  const later = async (): Promise<ResumeResult> => {
+    const next: Request = { ...w, notBeforeUnix: core.now() + REQUEST_RETRY_SEC };
+    await core.vault.put(name, next);
+    return { status: "waiting", counterparty: w.counterparty, notBeforeUnix: next.notBeforeUnix };
+  };
+  let res: JsonResponse;
+  try {
+    const nonceRes = await core.send({ url: w.nonceEndpoint, method: "POST", headers: {}, body: null }, []);
+    if (busy(nonceRes.status)) return later();
+    const cNonce = isPlainObject(nonceRes.json) ? nonceRes.json.c_nonce : undefined;
+    if (nonceRes.status !== 200 || typeof cNonce !== "string") {
+      await clear(core, name, w.keySlot);
+      return ended(core, w.counterparty, "desk-ended");
+    }
+    res = await askCopy(core, w, keyId, cNonce);
+  } catch (e) {
+    // Offline, or the desk could not be reached: it waits, unchanged, as a transaction does.
+    if (!(e instanceof WalletError)) throw e;
+    return still;
+  }
+  if (res.status === 202) {
+    // A person has still to decide after all: a transaction now, keeping when the wallet began.
+    try {
+      return await wait(core, res, name, w, w.deferredEndpoint);
+    } catch (e) {
+      await clear(core, name, w.keySlot);
+      return refusedBy(w.counterparty, e);
+    }
+  }
+  if (busy(res.status)) return later();
+  if (res.status !== 200) {
+    // Refused (credential_request_denied is unrecoverable, §8.3.1.2), or a token the desk no longer takes: it ends.
+    await clear(core, name, w.keySlot);
+    return ended(core, w.counterparty, "desk-ended");
+  }
+  return arrived(core, name, w, keyId, res);
+}
+
+/** A copy came for an entry asked again: kept as at the yes, or the person's keep choice, or refused with its key. */
+async function arrived(core: WalletCore, name: string, w: Request | Transaction, keyId: string, res: JsonResponse): Promise<ResumeResult> {
+  let kept: Awaited<ReturnType<typeof keepDecision>>;
+  try {
+    const rule = await readRule(w.rule);
+    const adoption = w.adoption === null ? null : await readAdoption(w.adoption, rule);
+    const body = isPlainObject(res.json) ? res.json : {};
+    kept = await keepDecision(core, oneCopy(body, keyId), keyId, w.counterparty, { door: w.door, rule, adoption }, retentionOf(body));
+  } catch (e) {
+    await clear(core, name, w.keySlot);
+    return refusedBy(w.counterparty, e);
+  }
+  if (kept.status === "stored") {
+    // Kept. If clearing the wait fails, the next resume finds the copy held on its key and clears it then, asking nothing.
+    await core.vault.remove(name).catch(() => undefined);
+    return { status: "stored", counterparty: w.counterparty, slots: kept.slots };
+  }
+  // From a desk the person's list does not name: the entry becomes their keep choice, live in this run.
+  await core.vault.put(name, { v: 2, kind: "choice", begunAtUnix: w.begunAtUnix, keySlot: w.keySlot, counterparty: w.counterparty, door: w.door } satisfies Choosing);
+  liveIn(core).add(name);
+  return { status: "needs-keep-choice", counterparty: w.counterparty, pending: kept.pending };
 }
 
 /** Exactly one credential, bound to the key proved for it: one key, one copy (OpenID4VCI 1.0 §8.3, and Q4). */

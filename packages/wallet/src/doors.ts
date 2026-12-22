@@ -55,9 +55,9 @@ import {
   type RuleRequest,
 } from "@kashscript/predicate";
 import { base64UrlToBytes } from "./crypto/bytes";
-import type { WalletCore } from "./core";
+import type { JsonResponse, WalletCore } from "./core";
 import { redeemDoorDecision, type DoorDecision } from "./door-decision";
-import { WalletError } from "./errors";
+import { isWalletError, WalletError } from "./errors";
 import type { HeldEntry } from "./records";
 
 export interface DoorView {
@@ -314,29 +314,41 @@ export class Doors {
       if (e instanceof PacketError) throw new WalletError("NOT_ANSWERABLE", e.message);
       throw e;
     }
-    const res = await this.core.postForm(
-      request.response_uri,
-      { vp_token: JSON.stringify(packet.vp_token), ...(request.state !== undefined ? { state: request.state } : {}) },
-      await this.core.allowed(keyIds),
-    );
-    if (res.status < 200 || res.status >= 300) throw new WalletError("SEND_FAILED", `the door answered ${res.status}`);
-    // Only after it arrived: these copies are now this viewer's, and the holder's own log says so —
-    // which is also what rebuilds the assignment after an export and an import.
-    const askRef = { key: rule.body.id, version: rule.body.version, sha256: rule.hash };
-    const log: PresentationLogEntry[] = [];
-    for (const ref of sent) {
-      const e = bySlot.get(ref);
-      const s = shown.get(ref);
-      if (e === undefined || s === undefined) continue;
-      if (e.artifact.kind === "sd-jwt") {
-        await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: door });
-        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256: await credentialCopySha256(e.artifact.value as string) }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
-      } else {
-        // A countersigned record cannot be re-keyed: showing it links, by the holder's choice.
-        log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
+    // Once the packet is leaving — every check passed, the transport about to have it — these copies are this
+    // viewer's, and the holder's own log says so, whatever the door answers or if it never does (TM-29w, ADR-0047
+    // §8). The log is also what rebuilds the assignment after an export and an import.
+    const leaving = async (): Promise<void> => {
+      const askRef = { key: rule.body.id, version: rule.body.version, sha256: rule.hash };
+      const log: PresentationLogEntry[] = [];
+      for (const ref of sent) {
+        const e = bySlot.get(ref);
+        const s = shown.get(ref);
+        if (e === undefined || s === undefined) continue;
+        if (e.artifact.kind === "sd-jwt") {
+          await this.core.records.updateLocal(e.slot, { ...e.local, assignedVerifier: door });
+          log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [{ vct: e.manifest.type.tag, copySha256: await credentialCopySha256(e.artifact.value as string) }], disclosed: s.read, attachedRecordIds: [], linkedByHolder: false });
+        } else {
+          // A countersigned record cannot be re-keyed: showing it links, by the holder's choice.
+          log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
+        }
       }
+      if (log.length > 0) await this.core.log.append(...log);
+    };
+    let res: JsonResponse;
+    try {
+      res = await this.core.postForm(
+        request.response_uri,
+        { vp_token: JSON.stringify(packet.vp_token), ...(request.state !== undefined ? { state: request.state } : {}) },
+        await this.core.allowed(keyIds),
+        {},
+        leaving,
+      );
+    } catch (e) {
+      // Lost on the way, after it left: it may have reached the door, so what it carried is the door's.
+      if (isWalletError(e, "SEND_FAILED")) throw new WalletError("SEND_UNCONFIRMED", e.detail);
+      throw e;
     }
-    if (log.length > 0) await this.core.log.append(...log);
+    if (res.status < 200 || res.status >= 300) throw new WalletError("SEND_UNCONFIRMED", `the door answered ${res.status}`);
     // The door's decision, if its reply hands one back: that door's one copy, kept on the person's yes at the door.
     const decision = await redeemDoorDecision(this.core, res.json, { door, responseUri: request.response_uri, rule, adoption });
     return { status: "sent", door, answer: res.json, decision };

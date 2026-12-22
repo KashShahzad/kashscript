@@ -6,7 +6,7 @@
  * identity to anyone.
  */
 
-import { generateKeyPair, deriveDid, signEvent, type KashKeyPair, parseDidKey, type KashPublicKey } from "@kashscript/identity-core";
+import { generateKeyPair, deriveDid, deriveDidForKey, signEvent, type KashKeyPair, parseDidKey, type KashPublicKey } from "@kashscript/identity-core";
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
 import { issuePredicateCredential, issueThankYou, PREDICATE_VCT, THANK_YOU_VCT } from "@kashscript/attest/exchange";
 import {
@@ -17,7 +17,7 @@ import {
   STATUS_LIST_FORMAT,
   type StatusListEntry,
 } from "@kashscript/attest/holder";
-import { decodeJws, verifyJws } from "@kashscript/attest/sd-jwt";
+import { decodeJws, keyOfJwk, verifyJws } from "@kashscript/attest/sd-jwt";
 import { bytesToHex, sha256Hex, utf8 } from "../../crypto/bytes";
 import type { Clock, HttpRequest, HttpResponse } from "../../platform";
 import { formOf, json, jsonOf } from "./network";
@@ -27,6 +27,26 @@ const DAY = 86_400;
 export const PRACTICE_RECORD_DST = "kash-record-v1\n";
 
 const rand = (n = 16): string => bytesToHex(crypto.getRandomValues(new Uint8Array(n)));
+
+/**
+ * The key a proof names, as OpenID4VCI 1.0 F.1 lets it: by `jwk`, the public key itself (the decision copy's proof,
+ * TM-29w), or by `kid`, its `did:kash` (a handoff's) — never both, since F.1 says each "MUST NOT be present" with the
+ * other. A `jwk` that carries a private member (`d`, RFC 8037 §2) is no public key, and is refused. The key's type,
+ * Ed25519 or P-256 from a phone's secure chip, comes from the jwk or the did:kash.
+ */
+function provedKey(header: Readonly<Record<string, unknown>>): KashPublicKey | null {
+  if (header.x5c !== undefined || (header.jwk !== undefined && header.kid !== undefined)) return null;
+  if (header.jwk !== undefined) {
+    const jwk = header.jwk;
+    if (typeof jwk !== "object" || jwk === null || "d" in jwk) return null;
+    return keyOfJwk(jwk);
+  }
+  try {
+    return typeof header.kid === "string" ? parseDidKey(header.kid) : null;
+  } catch {
+    return null;
+  }
+}
 const iso = (unix: number): string => new Date(unix * 1000).toISOString();
 
 export type PracticeConfig = "practice-visit" | "practice-yes" | "practice-thank-you";
@@ -207,20 +227,14 @@ export class PracticeIssuer {
     const holders: KashPublicKey[] = [];
     for (const p of proofs) {
       const jws = typeof p === "string" ? decodeJws(p) : null;
-      const kid = jws?.header.kid;
-      // The proof key's type — Ed25519 or P-256 from a phone's secure chip — comes from its did:kash.
-      let pub: KashPublicKey | null = null;
-      try {
-        pub = typeof kid === "string" ? parseDidKey(kid) : null;
-      } catch {
-        pub = null;
-      }
+      const pub = jws === null ? null : provedKey(jws.header);
       const nonce = jws?.payload.nonce;
       const fresh = typeof jws?.payload.iat === "number" && Math.abs(jws.payload.iat - this.now()) <= 300;
       if (jws === null || pub === null || jws.header.typ !== "openid4vci-proof+jwt" || jws.payload.aud !== this.origin || typeof nonce !== "string" || !this.nonces.has(nonce) || !fresh || !(await verifyJws(jws, pub))) {
         return json(400, { error: "invalid_proof" });
       }
-      this.seenKeys.push(kid as string);
+      // Named by its did:kash whichever way the proof named it, so a test can compare it with a copy's bound key.
+      this.seenKeys.push(deriveDidForKey(pub));
       holders.push(pub);
     }
     for (const p of proofs) this.nonces.delete(decodeJws(p as string)!.payload.nonce as string);

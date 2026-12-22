@@ -16,7 +16,7 @@ import type { KeyEntry } from "../src/keys";
 import { readings } from "../src/transport";
 import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, PracticePublisher, PRACTICE_T0, type Handler } from "../src/headless";
 import { json } from "../src/headless/practice/network";
-import type { Wallet } from "../src/index";
+import { DEFAULT_COPY, fill, type Wallet } from "../src/index";
 import { acceptAndHold, hostBooking } from "./helpers";
 
 const DAY = 86_400;
@@ -70,9 +70,12 @@ async function world(opts: { readonly hardwareSigning?: boolean; readonly batchS
   const booking = await hostBooking(PRACTICE_T0);
   const hosts = await verifyTrustList(await publisher.list([{ did: booking.host.did, label: "A practice host", dsts: [WORK_RECORD_TYPE] }]), { pinnedPublishers: [publisher.did], nowSec: now() });
 
-  /** A review desk at `origin`. With `person`, its rule sends every packet to a person (`automaticYes: false`). */
-  const desk = async (origin: string, name: string, person = false): Promise<{ readonly desk: PracticeDesk; readonly rule: ReadRule }> => {
-    const d = await PracticeDesk.create({ origin, name, now });
+  /**
+   * A review desk at `origin`. With `person`, its rule sends every packet to a person (`automaticYes: false`); with
+   * `deferredLifetimeSec`, a decision waiting on that person can be collected for that long (else the desk's 30 days).
+   */
+  const desk = async (origin: string, name: string, person = false, deferredLifetimeSec?: number): Promise<{ readonly desk: PracticeDesk; readonly rule: ReadRule }> => {
+    const d = await PracticeDesk.create({ origin, name, now, ...(deferredLifetimeSec !== undefined ? { deferredLifetimeSec } : {}) });
     d.trustLists = [hosts];
     const base = bookingReviewAboutRule({ author: d.did }, { dates: DATES });
     const rule = await d.publish(person ? { ...base, id: `${d.did}/rule/booking-review-listing-person`, outcome: { ...base.outcome, automaticYes: false } } : base);
@@ -411,14 +414,19 @@ describe("TM-29i · a person's decision comes later, from the deferred endpoint,
 
   test("(8) a waiting decision that ends without a copy removes its key", async () => {
     const w = await world();
-    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    // A desk whose waiting decisions lapse after a week: inside the wallet's own 30 days since TM-29w (ADR-0047 §3), so
+    // it is the desk that ends this one.
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true, 7 * DAY);
     await w.listDesks(desk);
     const before = (await keysOf(w.wallet)).map((k) => k.keyId);
     expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
     expect((await keysOf(w.wallet)).length).toBe(before.length + 1);
-    // No one decides, and the desk's transaction lapses: it can no longer issue the copy, and says so.
-    w.clock.t += 31 * DAY;
-    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin }]);
+    // No one decides, and the desk's transaction lapses: it can no longer issue the copy, and says so. Since TM-29w
+    // (ADR-0047 §3) an end carries why it ended and the words that say so.
+    w.clock.t += 8 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([
+      { status: "ended", counterparty: desk.origin, reason: "desk-ended", words: fill(DEFAULT_COPY.doorDecisionEnded, { name: new URL(desk.origin).host }) },
+    ]);
     expect((await keysOf(w.wallet)).map((k) => k.keyId)).toEqual(before);
     expect(await decisionsOf(w.wallet)).toEqual([]);
     expect(await w.wallet.receive.resume()).toEqual([]);

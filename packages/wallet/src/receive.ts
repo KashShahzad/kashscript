@@ -35,7 +35,7 @@ import { decodeJws, didOfJwk, parseSdJwt, signJws } from "@kashscript/attest/sd-
 import type { HeldArtifact, HeldRecord } from "@kashscript/attest/holder";
 import { buf, bytesToBase64Url, bytesToHex, utf8 } from "./crypto/bytes";
 import type { WalletCore } from "./core";
-import { resumeWaiting, type ResumeResult } from "./door-decision";
+import { resumeWaiting, settleChoice, type ResumeResult } from "./door-decision";
 import { WalletError } from "./errors";
 import { detectKind, type RecordLocal } from "./records";
 import { counterpartyOf, type ProofChoice } from "./relationships";
@@ -436,13 +436,23 @@ export class Receive {
     return resumeWaiting(this.core);
   }
 
-  /** The holder chose to keep records from a sender no pinned list names. They show as unlisted. */
+  /**
+   * The holder chose to keep records from a sender no pinned list names. They show as unlisted. A door's copy whose
+   * choice already ended — the app closed first, and its key was cleared (TM-29w) — is refused: nothing is ever kept on
+   * a key that is gone.
+   */
   async keep(pending: PendingRecords): Promise<ReceiveResult> {
-    return { status: "stored", slots: await this.keepAll(pending) };
+    for (const item of pending.items) {
+      if (item.local.boundKey !== null && (await this.core.keys.find(item.local.boundKey)) === null) throw new WalletError("CHOICE_ENDED", "the key this copy is bound to is gone");
+    }
+    const slots = await this.keepAll(pending);
+    await settleChoice(this.core, pending.copyKeys, true);
+    return { status: "stored", slots };
   }
 
-  /** The holder chose not to keep them. Nothing of them remains — not even the keys made for them. */
+  /** The holder chose not to keep them. Nothing of them remains — not even the keys made for them, nor a door's entry. */
   async discard(pending: PendingRecords): Promise<void> {
+    await settleChoice(this.core, pending.copyKeys, false);
     for (const k of pending.copyKeys) await this.core.keys.remove(k);
   }
 

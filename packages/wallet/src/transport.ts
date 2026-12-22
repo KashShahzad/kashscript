@@ -68,12 +68,18 @@ export interface Identifiers {
  * Send one request, allowed to carry only `allow`. Throws before sending if it
  * carries any other identifier the wallet holds, if it is not https, or if
  * there is no transport.
+ *
+ * `onSending` runs once every check has passed, just before the transport is
+ * given the request (TM-29w, ADR-0047 §8): what the request carries counts as
+ * gone from then, whatever comes back, or if nothing does. A request refused
+ * before sending never runs it, and one it fails is not sent.
  */
 export async function guardedSend(
   transport: Transport | null,
   req: HttpRequest,
   identifiers: Identifiers,
   allow: readonly string[],
+  onSending?: () => Promise<void>,
 ): Promise<HttpResponse> {
   if (!req.url.startsWith("https://")) throw new WalletError("NOT_HTTPS", req.url);
   const allowed = new Set(allow);
@@ -81,6 +87,7 @@ export async function guardedSend(
   const leaked = identifiers.all.find((id) => id.length >= 16 && !allowed.has(id) && text.includes(id));
   if (leaked !== undefined) throw new WalletError("IDENTIFIER_LEAK", `the request to ${new URL(req.url).origin} carried an identifier from another relationship`);
   if (transport === null) throw new WalletError("OFFLINE");
+  if (onSending !== undefined) await onSending();
   try {
     return await transport(req);
   } catch (e) {

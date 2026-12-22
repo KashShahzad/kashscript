@@ -19,8 +19,10 @@ import { isWalletError } from "../src/errors";
 import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, PracticePublisher, PRACTICE_T0 } from "../src/headless";
 import { json } from "../src/headless/practice/network";
 import type { HttpRequest } from "../src/platform";
-import type { DoorView } from "../src/index";
+import { guardedSend } from "../src/transport";
+import type { AskView, DoorView } from "../src/index";
 import { acceptAndHold, hostBooking } from "./helpers";
+import { makeTestVerifier } from "./x509-builder";
 
 const DAY = 86_400;
 const iso = (t: number): string => new Date(t * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -308,8 +310,8 @@ describe("TM-29r's fresh read · G and H, held", () => {
   });
 });
 
-describe("TM-29r's fresh read · K, the ask path (present.ts), which TM-29r did not change and this read does not fix", () => {
-  test("K, characterised: an unsigned ask naming the signed door's full identifier, or the bare DID the door's unsigned request was answered under, from another address, is offered the copy kept as that door's, and the yes sends it there", async () => {
+describe("TM-29r's fresh read · K, the ask path (present.ts), closed by TM-29w (ADR-0047 §7)", () => {
+  test("K, closed: an unsigned ask naming the signed door's full identifier is refused unread (OpenID4VP §5.9.3), and one naming the bare DID the door's unsigned request was answered under is offered a fresh copy, never one kept as the door's: nothing the door holds reaches the other address (TM-29w; characterised open until then)", async () => {
     const w = await yesDoor();
     expect((await w.wallet.doors.send(await w.wallet.doors.open(await w.desk.request()))).status).toBe("sent");
     expect((await w.wallet.doors.send(await w.wallet.doors.open(w.desk.unsignedRequest()))).status).toBe("sent");
@@ -318,33 +320,26 @@ describe("TM-29r's fresh read · K, the ask path (present.ts), which TM-29r did 
     const keptBare = yeses.find((e) => e.local.assignedVerifier === w.desk.did);
     expect({ signed: keptSigned !== undefined, bare: keptBare !== undefined }).toEqual({ signed: true, bare: true });
     const got = listen(w.net, ELSEWHERE);
-    let n = 0;
-    for (const [name, kept] of [[w.desk.clientId, keptSigned!], [w.desk.did, keptBare!]] as const) {
-      const view = await w.wallet.present.open(await askRequest(anAsk(name, w.now()), { nonce: `an-elsewhere-ask-nonce-${++n}-0123456789`, responseUri: `${ELSEWHERE}/response` }));
-      expect({ name, chosen: view.chosen.n1 }).toEqual({ name, chosen: kept.slot });
-      await w.wallet.present.yes(view);
-      // The very copy the door holds — its holder key with it — reached the other address.
-      expect({ name, there: got.at(-1)!.body!.includes(issuerJwtOf(kept.artifact.value)) }).toEqual({ name, there: true });
-    }
-    expect(got.length).toBe(2);
+    const underPrefix = await askRequest(anAsk(w.desk.clientId, w.now()), { nonce: "an-elsewhere-ask-nonce-1-0123456789", responseUri: `${ELSEWHERE}/response` });
+    expect((await w.wallet.present.read(underPrefix)).kind).toBe("untrusted");
+    const view = await w.wallet.present.open(await askRequest(anAsk(w.desk.did, w.now()), { nonce: "an-elsewhere-ask-nonce-2-0123456789", responseUri: `${ELSEWHERE}/response` }));
+    expect([keptSigned!.slot, keptBare!.slot]).not.toContain(view.chosen.n1);
+    await w.wallet.present.yes(view);
+    expect(got.length).toBe(1);
+    expect([keptSigned!, keptBare!].map((kept) => got[0]!.body!.includes(issuerJwtOf(kept.artifact.value)))).toEqual([false, false]);
   });
 
-  test("K, characterised: an unsigned ask naming the door's full identifier takes a fresh copy first, kept under that identifier, and the door's own signed request is then offered that copy: the door and the other address hold one holder key", async () => {
+  test("K, closed: an unsigned ask can no longer take a copy under the door's full identifier, so the door's own signed request is offered only copies no one else holds (TM-29w; characterised open until then)", async () => {
     const w = await yesDoor();
     const got = listen(w.net, ELSEWHERE);
-    const view = await w.wallet.present.open(await askRequest(anAsk(w.desk.clientId, w.now()), { nonce: "an-elsewhere-ask-nonce-0123456789", responseUri: `${ELSEWHERE}/response` }));
-    const taken = view.chosen.n1!;
-    await w.wallet.present.yes(view);
-    const copy = (await w.wallet.records.get(taken))!;
-    expect(copy.local.assignedVerifier).toBe(w.desk.clientId);
-    const door = await w.wallet.doors.open(await w.desk.request());
-    expect(offered(door)).toContain(taken);
-    expect((await w.wallet.doors.send(door)).status).toBe("sent");
-    const atDoor = w.person.inspect.traffic().find((r) => r.method === "POST" && r.url === `${w.desk.origin}/door`)!.body!;
-    expect({ there: got[0]!.body!.includes(issuerJwtOf(copy.artifact.value)), door: atDoor.includes(issuerJwtOf(copy.artifact.value)) }).toEqual({ there: true, door: true });
+    const r = await w.wallet.present.read(await askRequest(anAsk(w.desk.clientId, w.now()), { nonce: "an-elsewhere-ask-nonce-0123456789", responseUri: `${ELSEWHERE}/response` }));
+    expect(r.kind).toBe("untrusted");
+    expect((await w.yeses()).filter((e) => e.local.assignedVerifier !== null)).toEqual([]);
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await w.desk.request()))).status).toBe("sent");
+    expect(got.length).toBe(0);
   });
 
-  test.skip("NEXT: the ask path keeps a door's copies for that door alone - an unsigned request under decentralized_identifier: is refused unread (OpenID4VP 5.9.3: it MUST be signed), a request object is read only when typed oauth-authz-req+jwt (5), and an unsigned ask is offered no copy kept as anyone's, only fresh ones (ADR-0046 5, applied to present.ts)", async () => {
+  test("the ask path keeps a verifier's copies for that verifier's checked requests alone: an unsigned request under decentralized_identifier: is refused unread (OpenID4VP §5.9.3: it MUST be signed), a request object is read only when typed oauth-authz-req+jwt (§5), and an unsigned ask is offered no copy kept as anyone's, only fresh ones (TM-29w, ADR-0047 §7, as the founder ruled on 2026-12-22; skipped as NEXT until then)", async () => {
     const w = await yesDoor();
     expect((await w.wallet.doors.send(await w.wallet.doors.open(w.desk.unsignedRequest()))).status).toBe("sent");
     const keptBare = (await w.yeses()).find((e) => e.local.assignedVerifier === w.desk.did)!;
@@ -362,24 +357,170 @@ describe("TM-29r's fresh read · K, the ask path (present.ts), which TM-29r did 
   });
 });
 
-describe("TM-29r's fresh read · D, a send the door answered with an error (older than TM-29r)", () => {
-  test("D, characterised: a door that reads the packet and answers 500 leaves the copies it was sent unassigned and unlogged, so the next door is offered them and receives the same holder keys (d62(d)3 does not hold)", async () => {
-    const w = await twoDoors();
-    const err = await w.wallet.doors.send(await w.wallet.doors.open(await w.deskA.request()), WORD).catch((e) => e);
-    expect(isWalletError(err, "SEND_FAILED")).toBe(true);
-    expect(w.deskA.received.length).toBe(1);
-    expect((await w.wallet.records.list()).filter((e) => e.local.assignedVerifier !== null).length).toBe(0);
-    expect((await w.wallet.log.list()).filter((e) => e.kind === "presentation").length).toBe(0);
-    expect((await w.wallet.doors.send(await w.wallet.doors.open(await w.deskB.request()), WORD)).status).toBe("sent");
-    const a = new Set(w.deskA.received[0]!.holderKeys);
-    expect(w.deskB.received[0]!.holderKeys.some((k) => a.has(k))).toBe(true);
+const ASKER = "https://ask.practice.invalid";
+
+/** A verifier that signs its asks under `x509_hash:` (OpenID4VP §5.9.3), answered at its own address. */
+async function signingAsker(w: Awaited<ReturnType<typeof yesDoor>>) {
+  const v = await makeTestVerifier(["ask.practice.invalid"]);
+  const clientId = `x509_hash:${v.hash}`;
+  let n = 0;
+  const fields = async () => askRequest(anAsk(clientId, w.now()), { nonce: `a-signed-ask-nonce-${++n}-0123456789`, responseUri: `${ASKER}/response` });
+  return {
+    clientId,
+    got: listen(w.net, ASKER),
+    /** The ask as a request object signed under the verifier's certificate; `header` changes what the header says. */
+    ask: async (header: Record<string, unknown> = {}) => ({ client_id: clientId, request: await v.sign(header, await fields()) }),
+  };
+}
+
+describe("TM-29w · the ask path: a verifier's copies for that verifier's checked requests alone (ADR-0047 §7)", () => {
+  test("a signed x509_hash ask is still offered the copy kept as its verifier's, and the yes sends it to that verifier alone", async () => {
+    const w = await yesDoor();
+    const asker = await signingAsker(w);
+    const first = await w.wallet.present.open(await asker.ask());
+    await w.wallet.present.yes(first);
+    const taken = first.chosen.n1!;
+    expect((await w.wallet.records.get(taken))!.local.assignedVerifier).toBe(asker.clientId);
+    const again = await w.wallet.present.open(await asker.ask());
+    expect(again.chosen.n1).toBe(taken);
+    await w.wallet.present.yes(again);
+    expect(asker.got.length).toBe(2);
   });
 
-  test.skip("NEXT: a copy that has left the device is the door's it went to, whatever the door answers - after a send the door answered 500, or that never came back, the copies are kept and logged as that door's, and the next door is offered none of them (d62(d)3; doors.ts and present.ts assign only after a 2xx today)", async () => {
+  test("a signed x509_hash request object with no typ, another typ, or an extension named in crit is untrusted (OpenID4VP §5; RFC 7515 §4.1.11), and nothing is sent", async () => {
+    const w = await yesDoor();
+    const asker = await signingAsker(w);
+    const before = w.person.inspect.traffic().length;
+    for (const [how, header] of [["no typ", { typ: undefined }], ["another typ", { typ: "JWT" }], ["crit", { crit: ["kash_x"], kash_x: true }]] as const) {
+      expect({ how, kind: (await w.wallet.present.read(await asker.ask(header))).kind }).toEqual({ how, kind: "untrusted" });
+    }
+    expect({ sent: w.person.inspect.traffic().length - before, there: asker.got.length }).toEqual({ sent: 0, there: 0 });
+  });
+
+  test("a view the wallet did not make sends nothing (since TM-29w's fresh read: no copy at all, kept or fresh): a checked view copied and pointed elsewhere, and an unsigned ask's view handed a kept copy, are refused, and nothing is sent", async () => {
+    const w = await yesDoor();
+    const asker = await signingAsker(w);
+    const first = await w.wallet.present.open(await asker.ask());
+    await w.wallet.present.yes(first);
+    const taken = first.chosen.n1!;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(w.desk.unsignedRequest()))).status).toBe("sent");
+    const keptBare = (await w.yeses()).find((e) => e.local.assignedVerifier === w.desk.did)!;
+    const got = listen(w.net, ELSEWHERE);
+    const checked = await w.wallet.present.open(await asker.ask());
+    const unsigned = await w.wallet.present.open(await askRequest(anAsk(w.desk.did, w.now()), { nonce: "an-elsewhere-ask-nonce-0123456789", responseUri: `${ELSEWHERE}/response` }));
+    const made: readonly (readonly [string, AskView])[] = [
+      ["a checked view, copied and answered elsewhere", { ...checked, chosen: { n1: taken }, reply: { ...checked.reply, responseUri: `${ELSEWHERE}/response` } }],
+      ["an unsigned ask's view, handed the copy kept as its verifier's", { ...unsigned, chosen: { n1: keptBare.slot } }],
+    ];
+    for (const [how, view] of made) {
+      const err = await w.wallet.present.yes(view).catch((e) => e);
+      expect({ how, refused: isWalletError(err, "REQUEST_INVALID") }).toEqual({ how, refused: true });
+    }
+    expect({ elsewhere: got.length, asker: asker.got.length }).toEqual({ elsewhere: 0, asker: 1 });
+  });
+});
+
+describe("TM-29r's fresh read · D, a send the door answered with an error (older than TM-29r), closed by TM-29w (ADR-0047 §8)", () => {
+  test("D, closed: a door that reads the packet and answers 500 keeps the copies it was sent: the send says it may not have reached them (SEND_UNCONFIRMED), the copies are assigned and logged as that door's, and the next door receives other holder keys (TM-29w; characterised open until then)", async () => {
+    const w = await twoDoors();
+    const err = await w.wallet.doors.send(await w.wallet.doors.open(await w.deskA.request()), WORD).catch((e) => e);
+    expect(isWalletError(err, "SEND_UNCONFIRMED")).toBe(true);
+    expect(w.deskA.received.length).toBe(1);
+    const assigned = (await w.wallet.records.list()).filter((e) => e.local.assignedVerifier !== null);
+    const logged = (await w.wallet.log.list()).filter((e) => e.kind === "presentation");
+    expect({
+      assigned: assigned.length > 0 && assigned.every((e) => e.local.assignedVerifier === w.deskA.clientId),
+      logged: logged.length > 0 && logged.every((e) => e.kind === "presentation" && e.verifier === w.deskA.clientId),
+    }).toEqual({ assigned: true, logged: true });
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await w.deskB.request()), WORD)).status).toBe("sent");
+    const a = new Set(w.deskA.received[0]!.holderKeys);
+    expect(w.deskB.received[0]!.holderKeys.some((k) => a.has(k))).toBe(false);
+  });
+
+  test("a copy that has left the device is the door's it went to, whatever the door answers: after a send the door answered 500, or that never came back, the copies are kept and logged as that door's, and the next door is offered none of them (d62(d)3; TM-29w, ADR-0047 §8; skipped as NEXT until then)", async () => {
     const w = await twoDoors();
     await w.wallet.doors.send(await w.wallet.doors.open(await w.deskA.request()), WORD).catch(() => undefined);
     await w.wallet.doors.send(await w.wallet.doors.open(await w.deskB.request()), WORD);
     const a = new Set(w.deskA.received[0]!.holderKeys);
     expect(w.deskB.received[0]!.holderKeys.some((k) => a.has(k))).toBe(false);
+  });
+});
+
+/** A handler that hands each POST to `handler`, then never answers it: the connection hangs, or the app closes first. */
+const hangs = (handler: (req: HttpRequest) => Promise<unknown>, reached: () => void) => async (req: HttpRequest) => {
+  if (req.method !== "POST") return handler(req) as never;
+  await handler(req);
+  reached();
+  return new Promise<never>(() => undefined);
+};
+
+describe("TM-29w · a copy that has left the device is the door's it went to (ADR-0047 §8)", () => {
+  test("a door that never answers: its copies are its own from the moment they leave, kept so when the app is opened again, and the next door receives other holder keys", async () => {
+    const w = await twoDoors();
+    let reached!: () => void;
+    const out = new Promise<void>((r) => {
+      reached = r;
+    });
+    w.net.mount(w.deskA.origin, hangs(w.deskA.handler, reached));
+    void w.wallet.doors.open(await w.deskA.request()).then((view) => w.wallet.doors.send(view, WORD));
+    await out;
+    // The app is closed while the answer is out, and opened again.
+    const again = await w.person.reopen();
+    const assigned = (await again.records.list()).filter((e) => e.local.assignedVerifier !== null);
+    expect({ assigned: assigned.length > 0 && assigned.every((e) => e.local.assignedVerifier === w.deskA.clientId), logged: (await again.log.list()).filter((e) => e.kind === "presentation").length > 0 }).toEqual({ assigned: true, logged: true });
+    expect((await again.doors.send(await again.doors.open(await w.deskB.request()), WORD)).status).toBe("sent");
+    const a = new Set(w.deskA.received[0]!.holderKeys);
+    expect(w.deskB.received[0]!.holderKeys.some((k) => a.has(k))).toBe(false);
+  });
+
+  test("an ask the verifier answered 500, or never answered: the copy is that verifier's and logged as shown to it, and the yes says it may not have reached them", async () => {
+    for (const how of ["answered 500", "never answered"] as const) {
+      const w = await yesDoor();
+      let reached!: () => void;
+      const out = new Promise<void>((r) => {
+        reached = r;
+      });
+      const asker = await signingAsker(w);
+      w.net.mount(ASKER, how === "answered 500" ? async () => json(500, { error: "server_error" }) : hangs(async () => undefined, reached));
+      const view = await w.wallet.present.open(await asker.ask());
+      const taken = view.chosen.n1!;
+      if (how === "answered 500") {
+        const err = await w.wallet.present.yes(view).catch((e) => e);
+        expect({ how, unconfirmed: isWalletError(err, "SEND_UNCONFIRMED") }).toEqual({ how, unconfirmed: true });
+      } else {
+        void w.wallet.present.yes(view);
+        await out;
+      }
+      const logged = (await w.wallet.log.list()).filter((e) => e.kind === "presentation" && e.verifier === asker.clientId);
+      expect({ how, assigned: (await w.wallet.records.get(taken))!.local.assignedVerifier, logged: logged.length }).toEqual({ how, assigned: asker.clientId, logged: 1 });
+    }
+  });
+
+  test("the guard marks a send as gone only once every check has passed, just before the transport has it: a request refused before sending (no https, an identifier of another relationship, offline) marks nothing", async () => {
+    const id = "an-identifier-of-another-relationship-0123456789";
+    const req = (url: string, body: string | null = null): HttpRequest => ({ url, method: "POST", headers: {}, body });
+    const run = async (transport: ((r: HttpRequest) => Promise<{ status: number; text: string }>) | null, r: HttpRequest) => {
+      const order: string[] = [];
+      const t = transport === null ? null : async (x: HttpRequest) => (order.push("transport"), transport(x));
+      const outcome = await guardedSend(t, r, { all: [id] }, [], async () => void order.push("marked")).then(
+        (res) => `answered ${res.status}`,
+        (e) => (isWalletError(e) ? e.code : String(e)),
+      );
+      return { outcome, order };
+    };
+    const ok = async () => ({ status: 200, text: "" });
+    expect({
+      http: await run(ok, req("http://door.practice.invalid/door")),
+      leak: await run(ok, req("https://door.practice.invalid/door", id)),
+      offline: await run(null, req("https://door.practice.invalid/door")),
+      sent: await run(ok, req("https://door.practice.invalid/door")),
+      lost: await run(async () => Promise.reject(new Error("connection reset")), req("https://door.practice.invalid/door")),
+    }).toEqual({
+      http: { outcome: "NOT_HTTPS", order: [] },
+      leak: { outcome: "IDENTIFIER_LEAK", order: [] },
+      offline: { outcome: "OFFLINE", order: [] },
+      sent: { outcome: "answered 200", order: ["marked", "transport"] },
+      lost: { outcome: "SEND_FAILED", order: ["marked", "transport"] },
+    });
   });
 });

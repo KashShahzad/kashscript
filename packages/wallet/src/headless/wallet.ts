@@ -41,6 +41,13 @@ export interface HeadlessOptions {
 
 export interface HeadlessWallet {
   readonly wallet: Wallet;
+  /**
+   * The app closed and opened again: a second wallet over the same store, root and chip, with nothing of the first's
+   * memory — no request it was sending, no choice it was showing (TM-29w, ADR-0047 §4). It is unlocked, as `wallet`
+   * is, since an app unlocks on open (the practice root asks no prompt). Its random source is seeded apart from the
+   * first's, so the two never name a slot alike. Every request either sends shows in `traffic()`.
+   */
+  reopen(): Promise<Wallet>;
   readonly inspect: {
     /** Every stored name and byte, as one comparable string. A decline must not change it. */
     snapshot(): string;
@@ -68,32 +75,40 @@ export async function createHeadlessWallet(opts: HeadlessOptions): Promise<Headl
           return inner(req);
         };
   let root: HardwareRoot | null = null;
-  const chip: PracticeHardware | null =
-    opts.hardwareSigning === true ? practiceHardwareSigners(seededRandom(`${typeof opts.seed === "string" ? opts.seed : Array.from(opts.seed).join(",")}/chip`), copy.rootPractice) : null;
-  const wallet = await openWallet(
-    {
-      roots: {
-        open: async () => root,
-        create: async () => {
-          root = await softwareRoot(await newAgreementKeyPair(), { strength: "practice", where: "memory", unlock: "none", weaker: true, text: copy.rootPractice });
-          return root;
+  const seedText = typeof opts.seed === "string" ? opts.seed : Array.from(opts.seed).join(",");
+  const chip: PracticeHardware | null = opts.hardwareSigning === true ? practiceHardwareSigners(seededRandom(`${seedText}/chip`), copy.rootPractice) : null;
+  const open = (random: ReturnType<typeof seededRandom>) =>
+    openWallet(
+      {
+        roots: {
+          open: async () => root,
+          create: async () => {
+            root = await softwareRoot(await newAgreementKeyPair(), { strength: "practice", where: "memory", unlock: "none", weaker: true, text: copy.rootPractice });
+            return root;
+          },
         },
+        store,
+        random,
+        now: opts.now ?? (() => Math.floor(Date.now() / 1000)),
+        transport,
+        signers: chip,
       },
-      store,
-      random: seededRandom(opts.seed),
-      now: opts.now ?? (() => Math.floor(Date.now() / 1000)),
-      transport,
-      signers: chip,
-    },
-    {
-      ...(opts.pinnedPublishers !== undefined ? { pinnedPublishers: opts.pinnedPublishers } : {}),
-      ...(opts.batchSize !== undefined ? { batchSize: opts.batchSize } : {}),
-      ...(opts.copy !== undefined ? { copy: opts.copy } : {}),
-      ...(opts.authorizationRedirectUri !== undefined ? { authorizationRedirectUri: opts.authorizationRedirectUri } : {}),
-    },
-  );
+      {
+        ...(opts.pinnedPublishers !== undefined ? { pinnedPublishers: opts.pinnedPublishers } : {}),
+        ...(opts.batchSize !== undefined ? { batchSize: opts.batchSize } : {}),
+        ...(opts.copy !== undefined ? { copy: opts.copy } : {}),
+        ...(opts.authorizationRedirectUri !== undefined ? { authorizationRedirectUri: opts.authorizationRedirectUri } : {}),
+      },
+    );
+  const wallet = await open(seededRandom(opts.seed));
+  let reopened = 0;
   return {
     wallet,
+    reopen: async () => {
+      const again = await open(seededRandom(`${seedText}/reopened/${++reopened}`));
+      await again.unlock();
+      return again;
+    },
     inspect: {
       snapshot: () =>
         [...store.snapshot().entries()]

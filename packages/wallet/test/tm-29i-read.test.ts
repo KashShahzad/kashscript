@@ -9,18 +9,18 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { verifyTrustList, type EncryptedKeyBackup } from "@kashscript/attest/holder";
-import { decodeJws } from "@kashscript/attest/sd-jwt";
-import { parseDidKey, type KashKeyPair } from "@kashscript/identity-core";
+import { decodeJws, didOfJwk, jwkOf, keyOfJwk, signJws } from "@kashscript/attest/sd-jwt";
+import { deriveDid, generateKeyPair, parseDidKey, type KashKeyPair } from "@kashscript/identity-core";
 import { DECISION_VCT, issueDecision, readDecision, ruleRequest, type DecisionBody, type PacketCheck, type ReadRule } from "@kashscript/predicate";
 import { bookingReviewAboutRule, bookingReviewRule, registerPracticeTypes, WORK_RECORD_TYPE } from "@kashscript/predicate/fixtures";
 import { decryptKeyBackup } from "../src/crypto/jwe";
-import { WalletError } from "../src/errors";
+import { isWalletError, WalletError } from "../src/errors";
 import type { KeyEntry } from "../src/keys";
-import { createHeadlessWallet, PracticeDesk, PracticeNetwork, PracticePublisher, PracticeVerifier, PRACTICE_T0, type Handler } from "../src/headless";
+import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, PracticePublisher, PracticeVerifier, PRACTICE_T0, type Handler } from "../src/headless";
 import { json } from "../src/headless/practice/network";
 import type { HttpRequest, HttpResponse } from "../src/platform";
 import { fetchTransport } from "../src/transport";
-import type { Wallet } from "../src/index";
+import { DEFAULT_COPY, fill, type Wallet } from "../src/index";
 import { acceptAndHold, hostBooking } from "./helpers";
 
 const DAY = 86_400;
@@ -350,9 +350,7 @@ describe("TM-29i, the read · every refusal leaves nothing behind: no key, no wa
     { name: "the authorization server would need a client id", method: "GET", path: "/.well-known/oauth-authorization-server", answer: (res) => json(200, { ...bodyOf(res), "pre-authorized_grant_anonymous_access_supported": false }) },
     { name: "the token endpoint refuses the code", method: "POST", path: "/token", answer: () => json(400, { error: "invalid_grant" }) },
     { name: "the nonce endpoint is down", method: "POST", path: "/nonce", answer: () => json(500, {}) },
-    { name: "the credential endpoint is down (503)", method: "POST", path: "/credential", answer: () => json(503, {}) },
-    { name: "the credential endpoint is busy (429)", method: "POST", path: "/credential", answer: () => json(429, {}) },
-    { name: "the credential endpoint times out (408)", method: "POST", path: "/credential", answer: () => json(408, {}) },
+    // A credential endpoint that answers 408, 429 or 5xx is a wait since TM-29w (ADR-0047 §5): its own block below.
     { name: "the connection drops at the credential endpoint", method: "POST", path: "/credential", answer: () => Promise.reject(new Error("connection reset")) },
     { name: "the credential endpoint refuses the proof", method: "POST", path: "/credential", answer: () => json(400, { error: "invalid_proof" }) },
     { name: "the credential endpoint hands over no credential", method: "POST", path: "/credential", answer: () => json(200, { credentials: [] }) },
@@ -427,8 +425,10 @@ describe("TM-29i, the read · what leaves the wallet", () => {
     expect(traffic[4]!.body).toBeNull();
     const proof = decodeJws((JSON.parse(traffic[5]!.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!)!;
     // No client id, no key of the wallet's own beside the copy's, no attestation, no certificate, no device.
-    expect(Object.keys(proof.header).sort()).toEqual(["alg", "kid", "typ"]);
-    expect(proof.header.kid).toBe(copy.local.boundKey);
+    // TM-29w: the copy's key is named by its public jwk (OpenID4VCI 1.0 F.1), never by a did:kash kid.
+    expect(Object.keys(proof.header).sort()).toEqual(["alg", "jwk", "typ"]);
+    expect(Object.keys(proof.header.jwk as object).sort()).toEqual(["crv", "kty", "x"]);
+    expect(didOfJwk(proof.header.jwk)).toBe(copy.local.boundKey);
     expect(proof.header.typ).toBe("openid4vci-proof+jwt");
     expect(Object.keys(proof.payload).sort()).toEqual(["aud", "iat", "nonce"]);
     expect(proof.payload.aud).toBe(desk.origin);
@@ -497,7 +497,9 @@ describe("TM-29i, the read · what the wallet keeps", () => {
     // At A, the credential endpoint hands back B's decision, signed by B, bound to the key the wallet has just proved to A.
     w.net.mount(a.desk.origin, onPath(a.desk.handler, "POST", "/credential", async (_res, req) => {
       const proof = (JSON.parse(req.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!;
-      const holder = parseDidKey(decodeJws(proof)!.header.kid as string);
+      // The key the proof names: by its jwk since TM-29w, by its did:kash kid before.
+      const header = decodeJws(proof)!.header;
+      const holder = header.jwk !== undefined ? keyOfJwk(header.jwk)! : parseDidKey(header.kid as string);
       const credential = await issueDecision({
         body: ticket.body,
         rule: ticket.rule,
@@ -627,7 +629,7 @@ describe("TM-29i, the read · the package", () => {
  * was seen failing unskipped on the tree it was written against.
  */
 describe("TM-29i, the read · the founder's", () => {
-  test.skip("FOUNDER'S: a waiting decision has no end of the wallet's own: a desk that answers 202 for ever, names an interval of years, or names as its transaction the very key proved to it keeps a sealed access token and a proved key in the wallet for good. Ending a wait needs a number (how long one may last) and a stored field (when it began)", async () => {
+  test("a waiting decision ends 30 days after it began, the founder's number of 2026-12-22, whatever the desk does: one that answers 202 for ever, names an interval of years, or names as its transaction the very key proved to it no longer keeps a sealed access token and a proved key in the wallet for good (TM-29w, ADR-0047 §3; skipped as FOUNDER'S until then)", async () => {
     for (const how of ["a 202 for ever", "an interval of years", "a transaction named as the proved key"] as const) {
       const w = await world();
       const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
@@ -639,9 +641,10 @@ describe("TM-29i, the read · the founder's", () => {
         if (req.method !== "POST" || path !== "/credential" || res.status !== 202) return res;
         if (how === "an interval of years") return json(202, { ...bodyOf(res), interval: 1e12 });
         if (how === "a transaction named as the proved key") {
-          // The guard refuses to send any of the wallet's own names, so this transaction is never asked for again.
-          const kid = decodeJws((JSON.parse(req.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!)!.header.kid as string;
-          return json(202, { ...bodyOf(res), transaction_id: kid });
+          // The guard refuses to send any of the wallet's own names, so this transaction is never asked for again. The
+          // proof names its key by jwk since TM-29w (ADR-0047 §6): the desk names it as the wallet does, by its did.
+          const named = didOfJwk(decodeJws((JSON.parse(req.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!)!.header.jwk);
+          return json(202, { ...bodyOf(res), transaction_id: named });
         }
         return res;
       });
@@ -656,7 +659,7 @@ describe("TM-29i, the read · the founder's", () => {
     }
   });
 
-  test.skip("FOUNDER'S: a key made for a copy that never came stays in the wallet for good, bound to nothing and waiting for nothing, when the app stops while the credential request is out, or when an unlisted desk's copy is neither kept nor discarded. Clearing it needs an entry stored before the key is made, or a sweep of unbound copy keys (which would also take the person's own-word keys)", async () => {
+  test("a key made for a copy that never came is cleared when the app is next opened and resumes, whether it stopped while the credential request was out or before an unlisted desk's copy was kept or discarded: an entry naming the key's slot is stored before the key is made, and only a key an entry names is ever cleared, never by a sweep (TM-29w, ADR-0047 §4; skipped as FOUNDER'S until then)", async () => {
     for (const how of ["stopped while the credential request is out", "an unlisted desk's copy, never kept or discarded"] as const) {
       const w = await world();
       const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
@@ -674,18 +677,22 @@ describe("TM-29i, the read · the founder's", () => {
         const before = await keyIdsOf(w.wallet);
         void desk.request().then((r) => w.wallet.doors.open(r)).then((view) => w.wallet.doors.send(view));
         await out;
-        // Opened again a day later, and resumed: nothing the wallet holds names that key, and nothing removes it.
+        // Opened again a day later (TM-29w: a reopen, as the words say), and resumed.
+        const again = await w.guest.reopen();
         w.net.mount(desk.origin, desk.handler);
         w.clock.t += DAY;
-        await w.wallet.receive.resume();
-        expect({ how, left: (await keyIdsOf(w.wallet)).filter((k) => !before.includes(k)).length }).toEqual({ how, left: 0 });
+        const results = await again.receive.resume();
+        expect({ how, left: (await keyIdsOf(again)).filter((k) => !before.includes(k)).length, waiting: w.waiting().length }).toEqual({ how, left: 0, waiting: 0 });
+        expect(results).toMatchObject([{ status: "ended", reason: "not-arrived", counterparty: desk.origin }]);
       } else {
         const before = await keyIdsOf(w.wallet);
         expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("needs-keep-choice");
-        // The choice lives only in the app's memory; the app is closed before it is made.
+        // The choice lives only in the app's memory; the app is closed before it is made (TM-29w: a reopen).
+        const again = await w.guest.reopen();
         w.clock.t += DAY;
-        await w.wallet.receive.resume();
-        expect({ how, left: (await keyIdsOf(w.wallet)).filter((k) => !before.includes(k)).length }).toEqual({ how, left: 0 });
+        const results = await again.receive.resume();
+        expect({ how, left: (await keyIdsOf(again)).filter((k) => !before.includes(k)).length, waiting: w.waiting().length }).toEqual({ how, left: 0, waiting: 0 });
+        expect(results).toMatchObject([{ status: "ended", reason: "not-chosen", counterparty: desk.origin }]);
       }
     }
   });
@@ -716,7 +723,7 @@ describe("TM-29i, the read · the founder's", () => {
     expect({ offered, reached: got.length, copyThere: got.some((r) => (r.body ?? "").includes(issuerJwt)) }).toEqual({ offered: false, reached: 0, copyThere: false });
   });
 
-  test.skip("FOUNDER'S: a credential endpoint that is only down, busy or slow at the moment of the yes loses the person's copy for good: the code is spent and the key removed, where a deferred copy would wait (the refusal table above pins today's reading). Waiting here needs a stored shape of its own, a credential request rather than a transaction", async () => {
+  test("a credential endpoint that is only down, busy or slow at the moment of the yes (408, 429, 5xx) is a wait of its own, a credential request rather than a transaction: the token and the key are kept, and the copy is asked for again a minute later (TM-29w, ADR-0047 §5; skipped as FOUNDER'S until then)", async () => {
     for (const status of [503, 429, 408]) {
       const w = await world();
       const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
@@ -735,7 +742,7 @@ describe("TM-29i, the read · the founder's", () => {
     }
   });
 
-  test.skip("FOUNDER'S: the copy's key proof names its key by a did:kash kid, which a stranger's issuer cannot resolve; OpenID4VCI 1.0 F.1 allows a jwk, or a kid that is a DID URL (ADR-0044's Found on the way, pinned here). Sending jwk is a wire-format choice", async () => {
+  test("the copy's key proof names its key by jwk, which OpenID4VCI 1.0 F.1 allows and a stranger's issuer reads without a lookup, never by a did:kash kid it cannot resolve: the header is typ, alg and the public key alone, and the copy is bound to that key (TM-29w, ADR-0047 §6; skipped as FOUNDER'S until then)", async () => {
     const w = await world();
     const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
     await w.listDesks(desk);
@@ -743,5 +750,428 @@ describe("TM-29i, the read · the founder's", () => {
     const credential = w.sentTo(desk.origin).find((r) => new URL(r.url).pathname === "/credential")!;
     const header = decodeJws((JSON.parse(credential.body!) as { proofs: { jwt: string[] } }).proofs.jwt[0]!)!.header;
     expect(header.jwk !== undefined || /^did:(key|jwk):/.test(String(header.kid))).toBe(true);
+    // F.1: kid MUST NOT be present if jwk is. The jwk is the public key alone (RFC 7515 4.1.3; RFC 8037 2: no "d").
+    expect({ kid: header.kid, keys: Object.keys(header).sort(), jwk: Object.keys(header.jwk as object).sort() }).toEqual({ kid: undefined, keys: ["alg", "jwk", "typ"], jwk: ["crv", "kty", "x"] });
+    expect(didOfJwk(header.jwk)).toBe((await decisionsOf(w.wallet))[0]!.local.boundKey);
+  });
+});
+
+/** The names the vault is asked to write, in order: to see what is stored before what. */
+const writesOf = (wallet: Wallet): string[] => {
+  const vault = (wallet as unknown as { core: { vault: { put(name: string, v: unknown): Promise<void>; putBytes(name: string, b: Uint8Array): Promise<void> } } }).core.vault;
+  const names: string[] = [];
+  const put = vault.put.bind(vault);
+  const putBytes = vault.putBytes.bind(vault);
+  vault.put = async (name, v) => {
+    names.push(name);
+    return put(name, v);
+  };
+  vault.putBytes = async (name, b) => {
+    names.push(name);
+    return putBytes(name, b);
+  };
+  return names;
+};
+
+describe("TM-29w · a copy's key is named before it is made (ADR-0047 §4)", () => {
+  test("the entry naming the key's slot is written before anything of the key, and only once the token is live: none while the code is on its way", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    let atToken = -1;
+    w.net.mount(desk.origin, async (req) => {
+      if (req.method === "POST" && new URL(req.url).pathname === "/token") atToken = w.waiting().length;
+      return desk.handler(req);
+    });
+    const names = writesOf(w.wallet);
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("stored");
+    const slot = names.find((n) => n.startsWith("w.wd."))!.slice("w.wd.".length);
+    const first = (prefix: string) => names.indexOf(`${prefix}${slot}`);
+    expect({ atToken, entryFirst: first("w.wd.") < first("w.ks.") && first("w.wd.") < first("w.k."), keyThere: first("w.k.") >= 0 }).toEqual({ atToken: 0, entryFirst: true, keyThere: true });
+    // Kept: the entry is gone, and the key it named binds the copy.
+    expect(w.waiting()).toEqual([]);
+    expect((await keysOf(w.wallet)).find((k) => k.slot === slot)?.keyId).toBe((await decisionsOf(w.wallet))[0]!.local.boundKey!);
+  });
+
+  test("within one run, a resume while the credential request is out leaves its entry and its key alone, and the copy that then arrives is kept on that key", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    let reached!: () => void;
+    const out = new Promise<void>((r) => {
+      reached = r;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    w.net.mount(desk.origin, onPath(desk.handler, "POST", "/credential", async (res) => {
+      reached();
+      await gate;
+      return res;
+    }));
+    const sending = desk.request().then((r) => w.wallet.doors.open(r)).then((view) => w.wallet.doors.send(view));
+    await out;
+    // The app's timer fires while the yes is still being sent: nothing is taken from it.
+    w.clock.t += DAY;
+    expect(await w.wallet.receive.resume()).toEqual([]);
+    expect(w.waiting()).toHaveLength(1);
+    release();
+    expect((await sending).decision.status).toBe("stored");
+    expect(w.waiting()).toEqual([]);
+    const copy = (await decisionsOf(w.wallet))[0]!;
+    expect(await keyIdsOf(w.wallet)).toContain(copy.local.boundKey!);
+  });
+
+  test("within one run, a resume leaves an unlisted desk's open keep choice alone; keeping it then keeps the copy on its key and clears its entry", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    // The person is still looking at the choice when the app resumes.
+    w.clock.t += DAY;
+    expect(await w.wallet.receive.resume()).toEqual([]);
+    expect(w.waiting()).toHaveLength(1);
+    expect((await w.wallet.receive.keep(sent.decision.pending)).status).toBe("stored");
+    expect(w.waiting()).toEqual([]);
+    const copy = (await decisionsOf(w.wallet))[0]!;
+    expect(await keyIdsOf(w.wallet)).toContain(copy.local.boundKey!);
+  });
+
+  test("discarding an open keep choice clears its entry with its key", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    const before = await keyIdsOf(w.wallet);
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    await w.wallet.receive.discard(sent.decision.pending);
+    expect({ waiting: w.waiting(), keys: await keyIdsOf(w.wallet), decisions: (await decisionsOf(w.wallet)).length }).toEqual({ waiting: [], keys: before, decisions: 0 });
+  });
+
+  test("a keep choice the app lost when it closed cannot be kept afterwards: nothing is kept on a key that is gone", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    const again = await w.guest.reopen();
+    expect((await again.receive.resume()).map((r) => r.status)).toEqual(["ended"]);
+    const records = (await again.records.list()).length;
+    // An app that kept the choice somewhere and offers it again after the reopen.
+    const err = await again.receive.keep(sent.decision.pending).catch((e) => e);
+    expect(isWalletError(err, "CHOICE_ENDED")).toBe(true);
+    expect({ records: (await again.records.list()).length, decisions: (await decisionsOf(again)).length }).toEqual({ records, decisions: 0 });
+  });
+
+  test("only a key an entry names is ever cleared: every key the wallet held before the yes, its own-word and relationship keys among them, is still held after a reopen and a resume clear a lost request", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    // A key bound to nothing kept, made by the person's own word at another door (doors.ts makes one per viewer).
+    const own = await (w.wallet as unknown as { core: { keys: { create(p: "copy"): Promise<KeyEntry> } } }).core.keys.create("copy");
+    let reached!: () => void;
+    const out = new Promise<void>((r) => {
+      reached = r;
+    });
+    w.net.mount(desk.origin, onPath(desk.handler, "POST", "/credential", () => {
+      reached();
+      return new Promise<HttpResponse>(() => undefined);
+    }));
+    const before = await keyIdsOf(w.wallet);
+    void desk.request().then((r) => w.wallet.doors.open(r)).then((view) => w.wallet.doors.send(view));
+    await out;
+    const again = await w.guest.reopen();
+    await again.receive.resume();
+    expect(await keyIdsOf(again)).toEqual(before);
+    expect(before).toContain(own.keyId);
+  });
+});
+
+describe("TM-29w · the practice desk reads a key proof as the engine's desk must (ADR-0047 §6)", () => {
+  test("a proof whose key is named by jwk alone, or by a did:kash kid alone, is read, and either way the proved key is named by its did:kash; one that names its key twice (kid and jwk), or whose jwk carries a private member, is refused (OpenID4VCI 1.0 F.1; RFC 8037 §2)", async () => {
+    const now = () => PRACTICE_T0;
+    const issuer = await PracticeIssuer.create({ origin: "https://issuer.practice.invalid", name: "A practice issuer", now });
+    const key = await generateKeyPair();
+    const did = deriveDid(key.publicKey);
+    const status = async (header: Record<string, unknown>): Promise<number> => {
+      const offer = JSON.parse(new URL(issuer.offer(["practice-yes"])).searchParams.get("credential_offer")!) as { grants: Record<string, { "pre-authorized_code": string }> };
+      const code = Object.values(offer.grants)[0]!["pre-authorized_code"];
+      const form = new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:pre-authorized_code", "pre-authorized_code": code }).toString();
+      const token = JSON.parse((await issuer.handler({ url: `${issuer.origin}/token`, method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form })).text) as { access_token: string };
+      const nonce = JSON.parse((await issuer.handler({ url: `${issuer.origin}/nonce`, method: "POST", headers: {}, body: null })).text) as { c_nonce: string };
+      const proof = await signJws({ typ: "openid4vci-proof+jwt", ...header }, { aud: issuer.origin, iat: now(), nonce: nonce.c_nonce }, key);
+      const body = JSON.stringify({ credential_configuration_id: "practice-yes", proofs: { jwt: [proof] } });
+      return (await issuer.handler({ url: `${issuer.origin}/credential`, method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token.access_token}` }, body })).status;
+    };
+    expect({
+      jwk: await status({ jwk: jwkOf(key.publicKey) }),
+      kid: await status({ kid: did }),
+      both: await status({ kid: did, jwk: jwkOf(key.publicKey) }),
+      // A placeholder for a private member: the desk refuses any "d", whatever it holds.
+      privateMember: await status({ jwk: { ...jwkOf(key.publicKey), d: "AAAA" } }),
+    }).toEqual({ jwk: 200, kid: 200, both: 400, privateMember: 400 });
+    expect(issuer.seenKeys).toEqual([did, did]);
+  });
+});
+
+/** The desk, its credential endpoint answering the next of `answers` (without reading the request) until they run out. */
+const busyAt = (desk: PracticeDesk, answers: number[]): Handler => async (req) => {
+  if (req.method === "POST" && new URL(req.url).pathname === "/credential" && answers.length > 0) return json(answers.shift()!, {});
+  return desk.handler(req);
+};
+const credentialRequests = (w: Awaited<ReturnType<typeof world>>, origin: string) =>
+  w.sentTo(origin)
+    .filter((r) => r.method === "POST" && new URL(r.url).pathname === "/credential")
+    .map((r) => {
+      const body = JSON.parse(r.body!) as { proofs: { jwt: string[] } };
+      return { token: r.headers.authorization, fields: Object.keys(body).sort(), proof: decodeJws(body.proofs.jwt[0]!)! };
+    });
+
+describe("TM-29w · a credential endpoint only down, busy or slow at the yes is a wait of its own (ADR-0047 §5)", () => {
+  test("asked again no sooner than a minute apart, each time with a fresh nonce and a fresh proof by the same key, under the same access token and with nothing else; kept on that key once the desk answers", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    w.net.mount(desk.origin, busyAt(desk, [503, 500]));
+    const t0 = w.clock.t;
+    const from = w.guest.inspect.traffic().length;
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    expect(sent.decision).toEqual({ status: "waiting", counterparty: desk.origin, notBeforeUnix: t0 + 60 });
+    // Too soon: nothing is asked.
+    w.clock.t += 59;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "waiting", counterparty: desk.origin, notBeforeUnix: t0 + 60 }]);
+    expect(credentialRequests(w, desk.origin)).toHaveLength(1);
+    // A minute on, asked again; still down, so a minute more.
+    w.clock.t += 1;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "waiting", counterparty: desk.origin, notBeforeUnix: t0 + 120 }]);
+    w.clock.t += 60;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["stored"]);
+    const asked = credentialRequests(w, desk.origin);
+    expect({
+      requests: asked.length,
+      keys: new Set(asked.map((a) => didOfJwk(a.proof.header.jwk))).size,
+      tokens: new Set(asked.map((a) => a.token)).size,
+      nonces: new Set(asked.map((a) => a.proof.payload.nonce)).size,
+      fields: [...new Set(asked.map((a) => a.fields.join(",")))],
+    }).toEqual({ requests: 3, keys: 1, tokens: 1, nonces: 3, fields: ["credential_configuration_id,proofs"] });
+    // Each ask again is a nonce and then the credential request, on the door's origin, and nothing else.
+    expect(pathsOf(w.sentTo(desk.origin)).slice(-4)).toEqual(["POST /nonce", "POST /credential", "POST /nonce", "POST /credential"]);
+    expect(w.guest.inspect.traffic().slice(from).filter((r) => originOf(r) !== desk.origin)).toEqual([]);
+    expect((await decisionsOf(w.wallet))[0]!.local.boundKey).toBe(didOfJwk(asked[0]!.proof.header.jwk));
+    expect(w.waiting()).toEqual([]);
+  });
+
+  test("an ask again the desk refuses ends the wait at once: the key, the token and the entry go, the person is told in words, and nothing is asked again", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    const before = await keyIdsOf(w.wallet);
+    w.net.mount(desk.origin, busyAt(desk, [503, 400]));
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    expect(await keyIdsOf(w.wallet)).toHaveLength(before.length + 1);
+    w.clock.t += 60;
+    expect(await w.wallet.receive.resume()).toEqual([
+      { status: "ended", counterparty: desk.origin, reason: "desk-ended", words: fill(DEFAULT_COPY.doorDecisionEnded, { name: new URL(desk.origin).host }) },
+    ]);
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting(), decisions: (await decisionsOf(w.wallet)).length }).toEqual({ keys: before, waiting: [], decisions: 0 });
+    const asked = w.sentTo(desk.origin).length;
+    w.clock.t += DAY;
+    expect(await w.wallet.receive.resume()).toEqual([]);
+    expect(w.sentTo(desk.origin)).toHaveLength(asked);
+  });
+
+  test("an ask again answered 202 becomes a transaction, collected at the deferred endpoint once a person decides, on the same key", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    await w.listDesks(desk);
+    w.net.mount(desk.origin, busyAt(desk, [503]));
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    w.clock.t += 60;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    await desk.decide(0, "yes");
+    w.clock.t += DAY;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["stored"]);
+    expect(pathsOf(w.sentTo(desk.origin)).filter((p) => p === "POST /deferred")).toHaveLength(1);
+    expect((await decisionsOf(w.wallet))[0]!.local.boundKey).toBe(didOfJwk(credentialRequests(w, desk.origin)[0]!.proof.header.jwk));
+  });
+
+  test("the desk unreachable at an ask again: it waits on, unchanged, and is asked once it can be", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    const busy = busyAt(desk, [503]);
+    let drop = false;
+    w.net.mount(desk.origin, async (req) => (drop && req.method === "POST" ? Promise.reject(new Error("connection reset")) : busy(req)));
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    drop = true;
+    w.clock.t += 60;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "waiting", counterparty: desk.origin, notBeforeUnix: t0 + 60 }]);
+    drop = false;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["stored"]);
+  });
+
+  test("a credential request waiting is counted by an export, and neither its access token nor its key leaves in it", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    w.net.mount(desk.origin, busyAt(desk, [503]));
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    const [asked] = credentialRequests(w, desk.origin);
+    const passphrase = "a practice passphrase";
+    const out = await w.wallet.exportAll({ passphrase });
+    expect(out.waitingDecisions).toBe(1);
+    expect(out.text.includes(asked!.token!.replace(/^Bearer /, ""))).toBe(false);
+    const backup = await decryptKeyBackup((JSON.parse(out.text) as { encryptedKeyBackup: EncryptedKeyBackup }).encryptedKeyBackup, passphrase);
+    expect(backup.keys.map((k) => k.keyid)).not.toContain(didOfJwk(asked!.proof.header.jwk));
+  });
+});
+
+/** The sealed store of a wallet, reached as its own code reaches it: to write an entry as an older version stored it. */
+const storeOf = (wallet: Wallet) => (wallet as unknown as { core: { vault: { get(name: string): Promise<unknown>; put(name: string, v: unknown): Promise<void> } } }).core.vault;
+/** The words for a wait the wallet ended itself: the place's name and the number of days, whatever an app's copy says. */
+const noAnswer = (origin: string) => expect.stringMatching(new RegExp(`${new URL(origin).host.replace(/\./g, "\\.")}.*\\b30 days\\b`));
+
+describe("TM-29w · a wait ends 30 days after it began, the founder's number (ADR-0047 §3)", () => {
+  test("a transaction is asked up to its 30th day; at 30 days it ends before anything is asked, its key and its token go, the words say the door did not answer within 30 days, and a decision made after is never collected", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    await w.listDesks(desk);
+    const before = await keyIdsOf(w.wallet);
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    w.clock.t = t0 + 30 * DAY - 1;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    const asked = w.sentTo(desk.origin).length;
+    w.clock.t = t0 + 30 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "no-answer", words: noAnswer(desk.origin) }]);
+    expect(w.sentTo(desk.origin)).toHaveLength(asked);
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting() }).toEqual({ keys: before, waiting: [] });
+    await desk.decide(0, "yes");
+    w.clock.t += DAY;
+    expect(await w.wallet.receive.resume()).toEqual([]);
+    expect(w.sentTo(desk.origin)).toHaveLength(asked);
+  });
+
+  test("a credential request that stays busy is asked again up to its 30th day, and at 30 days it ends before anything is asked", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    const before = await keyIdsOf(w.wallet);
+    w.net.mount(desk.origin, busyAt(desk, Array.from({ length: 10 }, () => 503)));
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    w.clock.t = t0 + 30 * DAY - 1;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    expect(credentialRequests(w, desk.origin)).toHaveLength(2);
+    const asked = w.sentTo(desk.origin).length;
+    w.clock.t = t0 + 30 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "no-answer", words: noAnswer(desk.origin) }]);
+    expect(w.sentTo(desk.origin)).toHaveLength(asked);
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting() }).toEqual({ keys: before, waiting: [] });
+  });
+
+  test("a credential request that became a transaction still ends 30 days after the yes, not 30 days after the 202", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    await w.listDesks(desk);
+    w.net.mount(desk.origin, busyAt(desk, [503]));
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    w.clock.t = t0 + 60;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    expect(pathsOf(w.sentTo(desk.origin)).filter((p) => p === "POST /credential")).toHaveLength(2);
+    w.clock.t = t0 + 30 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "no-answer", words: noAnswer(desk.origin) }]);
+    expect(w.waiting()).toEqual([]);
+  });
+
+  test("a credential request still out after 30 days, in the same run, ends too, and a copy that comes after it ended is not kept: nothing is bound to a key that is gone", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    await w.listDesks(desk);
+    const before = await keyIdsOf(w.wallet);
+    let reached!: () => void;
+    const out = new Promise<void>((r) => {
+      reached = r;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    w.net.mount(desk.origin, onPath(desk.handler, "POST", "/credential", async (res) => {
+      reached();
+      await gate;
+      return res;
+    }));
+    const t0 = w.clock.t;
+    const sending = desk.request().then((r) => w.wallet.doors.open(r)).then((view) => w.wallet.doors.send(view));
+    await out;
+    w.clock.t = t0 + 30 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "no-answer", words: noAnswer(desk.origin) }]);
+    release();
+    expect((await sending).decision).toMatchObject({ status: "refused" });
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting(), decisions: (await decisionsOf(w.wallet)).length }).toEqual({ keys: before, waiting: [], decisions: 0 });
+  });
+
+  test("a keep choice left open for 30 days, in the same run, ends too: its key goes, and it can no longer be kept", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk");
+    const before = await keyIdsOf(w.wallet);
+    const t0 = w.clock.t;
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    w.clock.t = t0 + 30 * DAY - 1;
+    expect(await w.wallet.receive.resume()).toEqual([]);
+    w.clock.t = t0 + 30 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "not-chosen", words: expect.any(String) }]);
+    const err = await w.wallet.receive.keep(sent.decision.pending).catch((e) => e);
+    expect(isWalletError(err, "CHOICE_ENDED")).toBe(true);
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting(), decisions: (await decisionsOf(w.wallet)).length }).toEqual({ keys: before, waiting: [], decisions: 0 });
+  });
+
+  test("a version-1 entry, as wallet 0.1.0-alpha.12 and .13 stored it, is read as a transaction begun when it is first read, kept from then as version 2, and ends 30 days after that read", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    await w.listDesks(desk);
+    // The desk never decides, and never ends the transaction itself.
+    w.net.mount(desk.origin, async (req) => (req.method === "POST" && new URL(req.url).pathname === "/deferred" ? json(202, { interval: 60 }) : desk.handler(req)));
+    const before = await keyIdsOf(w.wallet);
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    // Written back as alpha.13 wrote it: no version, no kind, no start and no slot, the key by its name.
+    const store = storeOf(w.wallet);
+    const [name] = w.waiting();
+    const { v: _v, kind: _kind, begunAtUnix: _begun, keySlot, ...rest } = (await store.get(name!)) as Record<string, unknown>;
+    const keyId = (await keysOf(w.wallet)).find((k) => k.slot === keySlot)!.keyId;
+    await store.put(name!, { ...rest, keyId });
+    w.clock.t = t0 + 10 * DAY;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    expect(await store.get(name!)).toMatchObject({ v: 2, kind: "transaction", begunAtUnix: t0 + 10 * DAY, keySlot });
+    w.clock.t = t0 + 40 * DAY - 1;
+    expect((await w.wallet.receive.resume()).map((r) => r.status)).toEqual(["waiting"]);
+    w.clock.t = t0 + 40 * DAY;
+    expect(await w.wallet.receive.resume()).toEqual([{ status: "ended", counterparty: desk.origin, reason: "no-answer", words: noAnswer(desk.origin) }]);
+    expect({ keys: await keyIdsOf(w.wallet), waiting: w.waiting() }).toEqual({ keys: before, waiting: [] });
+  });
+
+  test("an export counts only a credential request or a transaction within its 30 days as waiting, never an open keep choice, and carries no entry's key", async () => {
+    const w = await world();
+    const { desk } = await w.desk(REVIEWS, "A practice reviews desk", true);
+    await w.listDesks(desk);
+    const other = await w.desk("https://other.practice.invalid", "Another practice desk");
+    const t0 = w.clock.t;
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()))).decision.status).toBe("waiting");
+    expect((await w.wallet.doors.send(await w.wallet.doors.open(await other.desk.request()))).decision.status).toBe("needs-keep-choice");
+    const passphrase = "a practice passphrase";
+    const within = await w.wallet.exportAll({ passphrase });
+    w.clock.t = t0 + 30 * DAY;
+    const lapsed = await w.wallet.exportAll({ passphrase });
+    const entryKeys = [desk.provedKeys[0]!, other.desk.provedKeys[0]!];
+    const backedUp = async (text: string) => (await decryptKeyBackup((JSON.parse(text) as { encryptedKeyBackup: EncryptedKeyBackup }).encryptedKeyBackup, passphrase)).keys.map((k) => k.keyid);
+    expect({
+      within: within.waitingDecisions,
+      lapsed: lapsed.waitingDecisions,
+      keysInBackups: [...(await backedUp(within.text)), ...(await backedUp(lapsed.text))].filter((k) => entryKeys.includes(k)),
+    }).toEqual({ within: 1, lapsed: 0, keysInBackups: [] });
   });
 });

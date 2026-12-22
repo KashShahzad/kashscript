@@ -16,6 +16,7 @@ export type WalletErrorCode =
   | "OFFER_ORIGIN"
   | "ISSUER_REFUSED"
   | "RECORD_REFUSED"
+  | "CHOICE_ENDED"
   | "REQUEST_INVALID"
   | "ASK_REFUSED"
   | "DOOR_REFUSED"
@@ -28,6 +29,7 @@ export type WalletErrorCode =
   | "NOT_HTTPS"
   | "OFFLINE"
   | "SEND_FAILED"
+  | "SEND_UNCONFIRMED"
   | "BACKUP_INVALID"
   | "BACKUP_PASSPHRASE"
   | "WEAK_PASSPHRASE"
@@ -55,6 +57,7 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   OFFER_ORIGIN: "This link points somewhere other than the place that made it, so it wasn't opened.",
   ISSUER_REFUSED: "The place didn't hand over the record. The code may be used up or out of date.",
   RECORD_REFUSED: "What arrived didn't check out, so it wasn't kept.",
+  CHOICE_ENDED: "This can't be kept any more: the choice ended, and nothing of it is left.",
   REQUEST_INVALID: "This request can't be read.",
   ASK_REFUSED: "This request breaks the rules for asking, so it can't be answered.",
   DOOR_REFUSED: "This request or its rule doesn't check out, or isn't in force, so nothing was shown or sent.",
@@ -67,6 +70,7 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   NOT_HTTPS: "Stopped before sending: the address isn't secure.",
   OFFLINE: "You're offline. Nothing was sent.",
   SEND_FAILED: "It couldn't be sent. Nothing was changed.",
+  SEND_UNCONFIRMED: "It may not have reached them. What it carried counts as shown to them now, so nothing in it is offered to anyone else, except records that can't be made into a fresh copy.",
   BACKUP_INVALID: "This backup can't be read.",
   BACKUP_PASSPHRASE: "That passphrase doesn't open this backup.",
   WEAK_PASSPHRASE: "Choose a longer passphrase, at least 8 characters.",
