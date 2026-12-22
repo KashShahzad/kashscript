@@ -14,8 +14,10 @@
  *   has, never another viewer's (d62(d)3); the person's own word under a fresh
  *   key made for this viewer alone; a countersigned record only where this
  *   wallet holds the key the record names — and the view says such a record
- *   links (it cannot be re-keyed). Posted to the door; the copies then become
- *   this viewer's.
+ *   links (it cannot be re-keyed). Posted to the door as `vp_token` and `state`,
+ *   and nothing else; the copies then become this viewer's. If the door's reply
+ *   hands its decision back, that one copy is kept, for this door alone, under a
+ *   key made for it (TM-29i, `door-decision.ts`) — the view says so first.
  * - **no** — nothing at all. No message, no record, no request (d49).
  */
 
@@ -46,6 +48,7 @@ import {
 } from "@kashscript/predicate";
 import { base64UrlToBytes } from "./crypto/bytes";
 import type { WalletCore } from "./core";
+import { redeemDoorDecision, type DoorDecision } from "./door-decision";
 import { WalletError } from "./errors";
 import type { HeldEntry } from "./records";
 
@@ -72,9 +75,17 @@ export interface DoorView {
   readonly links: readonly string[];
   /** Saying no costs only what a yes grants. */
   readonly declineCosts: string;
+  /** Said before sending: a yes also keeps the door's decision, if it hands one back — one copy, for this door alone (TM-29i, Q3). */
+  readonly decisionComesBack: string;
 }
 
-export type DoorSendResult = { readonly status: "sent"; readonly door: string; readonly answer: unknown };
+export type DoorSendResult = {
+  readonly status: "sent";
+  readonly door: string;
+  readonly answer: unknown;
+  /** The door's decision, when its reply handed one back: that door's one copy, kept on the yes. `none` when it handed none. */
+  readonly decision: DoorDecision;
+};
 
 /** A signer that opens the wallet's key only for the one signature it makes, so keys never leave the wallet. */
 async function deferredSigner(core: WalletCore, keyId: string): Promise<RawSigner & { readonly keyid: string }> {
@@ -192,6 +203,7 @@ export class Doors {
       ownWord: body.criteria.flatMap((c) => (c.answer.by === "own-word" ? [{ criterion: c.id, statement: c.answer.statement, fields: { ...c.answer.fields } }] : [])),
       links,
       declineCosts: `Saying no costs only this: ${body.outcome.grants}`,
+      decisionComesBack: this.core.copy.doorDecisionComesBack,
     };
   }
 
@@ -274,7 +286,9 @@ export class Doors {
       }
     }
     if (log.length > 0) await this.core.log.append(...log);
-    return { status: "sent", door: view.door, answer: res.json };
+    // The door's decision, if its reply hands one back: that door's one copy, kept on the person's yes at the door.
+    const decision = await redeemDoorDecision(this.core, res.json, { door: view.door, responseUri: request.response_uri, rule, adoption: view.adoption });
+    return { status: "sent", door: view.door, answer: res.json, decision };
   }
 
   /**

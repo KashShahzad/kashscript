@@ -30,18 +30,19 @@
  * and the credential request after it are not built in this version.
  */
 
-import { THANK_YOU_VCT, verifyThankYou } from "@kashscript/attest/exchange";
+import { THANK_YOU_VCT, verifyThankYou, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { decodeJws, didOfJwk, parseSdJwt, signJws } from "@kashscript/attest/sd-jwt";
 import type { HeldArtifact, HeldRecord } from "@kashscript/attest/holder";
 import { buf, bytesToBase64Url, bytesToHex, utf8 } from "./crypto/bytes";
 import type { WalletCore } from "./core";
+import { resumeWaiting, type ResumeResult } from "./door-decision";
 import { WalletError } from "./errors";
 import { detectKind, type RecordLocal } from "./records";
 import { counterpartyOf, type ProofChoice } from "./relationships";
 
-const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
+export const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
 const AUTH_CODE = "authorization_code";
-const PROOF_TYP = "openid4vci-proof+jwt";
+export const PROOF_TYP = "openid4vci-proof+jwt";
 
 export type OfferGrant = "pre-authorized_code" | "authorization_code";
 
@@ -76,19 +77,29 @@ export interface PendingRecords {
   readonly unlistedIssuers: readonly string[];
   readonly items: readonly { readonly record: HeldRecord; readonly local: RecordLocal; readonly needsKeep: boolean }[];
   readonly copyKeys: readonly string[];
+  /**
+   * The holder's own log lines that keeping writes, and discarding never does: a door's decision copy is that door's,
+   * whose key was proved to it (TM-29i), and the log is what keeps it so after an export and an import.
+   */
+  readonly log?: readonly PresentationLogEntry[];
 }
 
 export type ReceiveResult =
   | { readonly status: "stored"; readonly slots: readonly string[] }
   | { readonly status: "needs-choice"; readonly counterparty: string }
   | { readonly status: "off" }
-  | { readonly status: "needs-keep-choice"; readonly pending: PendingRecords };
+  | { readonly status: "needs-keep-choice"; readonly pending: PendingRecords }
+  /**
+   * TM-29i: a door's decision a person has still to make. Its copy is collected by `resume`, no sooner than
+   * `notBeforeUnix`. Only a door's decision waits: `accept` refuses a deferred answer, as before.
+   */
+  | { readonly status: "waiting"; readonly counterparty: string; readonly notBeforeUnix: number };
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function httpsOrigin(url: unknown): string | null {
+export function httpsOrigin(url: unknown): string | null {
   if (typeof url !== "string") return null;
   try {
     const u = new URL(url);
@@ -108,7 +119,7 @@ function grantOf(offer: CredentialOffer): OfferGrant | null {
   return null;
 }
 
-function asOffer(v: unknown): CredentialOffer {
+export function asOffer(v: unknown): CredentialOffer {
   if (
     !isPlainObject(v) ||
     httpsOrigin(v.credential_issuer) === null ||
@@ -124,7 +135,7 @@ function asOffer(v: unknown): CredentialOffer {
 }
 
 /** RFC 8414 §3.1 path insertion, which OpenID4VCI ≥ draft 16 uses for both documents (KS-C1 W1). */
-function wellKnown(identifier: string, doc: "openid-credential-issuer" | "oauth-authorization-server"): string {
+export function wellKnown(identifier: string, doc: "openid-credential-issuer" | "oauth-authorization-server"): string {
   const u = new URL(identifier);
   const path = doc === "openid-credential-issuer" ? u.pathname.replace(/^\/$/, "") : u.pathname.replace(/\/$/, "");
   return new URL(`/.well-known/${doc}${path}`, identifier).href;
@@ -132,7 +143,7 @@ function wellKnown(identifier: string, doc: "openid-credential-issuer" | "oauth-
 
 const random64 = async (core: WalletCore, n: number): Promise<string> => bytesToBase64Url(await core.random(n));
 
-function parseInput(input: string | Readonly<Record<string, unknown>>): { offer: CredentialOffer | null; offerUri: string | null } {
+export function parseInput(input: string | Readonly<Record<string, unknown>>): { offer: CredentialOffer | null; offerUri: string | null } {
   if (typeof input !== "string") return { offer: asOffer(input), offerUri: null };
   const text = input.trim();
   if (text.startsWith("{")) {
@@ -416,6 +427,15 @@ export class Receive {
     throw new WalletError("ISSUER_REFUSED", `pushed authorisation request answered ${res.status}${typeof body.error === "string" ? ` ${body.error}` : ""}`);
   }
 
+  /**
+   * Collect the doors' decisions a person was still making (TM-29i), on the app's schedule — never by push (d91).
+   * Each is asked at its desk's deferred endpoint no sooner than its interval; one not yet due sends nothing. A copy
+   * is kept only if it is bound to the key first proved for it; a transaction that ends without one removes that key.
+   */
+  resume(): Promise<readonly ResumeResult[]> {
+    return resumeWaiting(this.core);
+  }
+
   /** The holder chose to keep records from a sender no pinned list names. They show as unlisted. */
   async keep(pending: PendingRecords): Promise<ReceiveResult> {
     return { status: "stored", slots: await this.keepAll(pending) };
@@ -426,21 +446,27 @@ export class Receive {
     for (const k of pending.copyKeys) await this.core.keys.remove(k);
   }
 
-  private async keepAll(pending: PendingRecords): Promise<readonly string[]> {
-    const slots: string[] = [];
-    for (const item of pending.items) {
-      let record = item.record;
-      if (item.needsKeep) {
-        const rebuilt = await this.core.records.build(record.artifact, {
-          relationship: record.manifest.relationship,
-          declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
-          keepUnlisted: true,
-        });
-        if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
-        record = rebuilt.record;
-      }
-      slots.push(await this.core.records.hold(record, item.local));
-    }
-    return slots;
+  private keepAll(pending: PendingRecords): Promise<readonly string[]> {
+    return holdPending(this.core, pending);
   }
+}
+
+/** Keep what a handoff, or a door's decision, built — and write the holder's log lines that come with it. */
+export async function holdPending(core: WalletCore, pending: PendingRecords): Promise<readonly string[]> {
+  const slots: string[] = [];
+  for (const item of pending.items) {
+    let record = item.record;
+    if (item.needsKeep) {
+      const rebuilt = await core.records.build(record.artifact, {
+        relationship: record.manifest.relationship,
+        declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
+        keepUnlisted: true,
+      });
+      if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
+      record = rebuilt.record;
+    }
+    slots.push(await core.records.hold(record, item.local));
+  }
+  if (pending.log !== undefined && pending.log.length > 0) await core.log.append(...pending.log);
+  return slots;
 }

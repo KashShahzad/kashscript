@@ -28,6 +28,8 @@ export interface Copy {
   readonly askInLibrary: string;
   readonly askNotInLibrary: string;
   readonly askMissing: string;
+  /** At a door, before sending: what happens to its decision if it hands one back (TM-29i). */
+  readonly doorDecisionComesBack: string;
   readonly unlistedKeepQuestion: string;
   readonly checkSignedByBoth: string;
   readonly checkOneSignature: string;
@@ -93,6 +95,7 @@ export const DEFAULT_COPY: Copy = {
   askInLibrary: "This request matches the public list of requests.",
   askNotInLibrary: "This request isn't in your copy of the public list of requests.",
   askMissing: "You don't hold what this request needs.",
+  doorDecisionComesBack: "If they send their decision back, it is kept with your records, and shown only to them.",
   unlistedKeepQuestion: "This came from {name}, who isn't on your list of known senders. Keep it anyway?",
   checkSignedByBoth: "Signed by both sides.",
   checkOneSignature: "One signature so far. It isn't proof until both sides sign.",

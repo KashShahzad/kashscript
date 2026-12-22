@@ -49,6 +49,8 @@ export const PREFIX = {
   ask: "w.a.",
   heldKey: "w.h.",
   revocation: "w.v.",
+  /** TM-29i: a door's decision a person has still to make — its deferred transaction, sealed, never exported. */
+  waiting: "w.wd.",
 } as const;
 export const LOG = "w.log";
 /** PL-2: the holder's own helpers, need and per-place helper sets. */

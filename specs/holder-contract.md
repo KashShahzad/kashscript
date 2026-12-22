@@ -59,6 +59,11 @@ Built on **OpenID for Verifiable Credential Issuance 1.0 (OID4VCI)**, pre-author
 
 Not in v1: deferred issuance, batch issuance, the notification endpoint.
 
+**2026-12-22 (TM-29i): what is built of those since.**
+- **Batch issuance** is built, and has been since d62(d)3. For an SD-JWT that a door may read, the wallet sends one key proof per copy in OID4VCI 1.0's `proofs.jwt`, up to the issuer's `batch_credential_issuance.batch_size`, and each copy is bound to its own fresh key. A thank-you stays one copy, on the relationship key.
+- **Deferred issuance** is built for one thing only: a door's decision. A desk that decides may put an offer for the decision's copy in its reply to the answer, under `decision_offer`. The wallet redeems it at once, and only from the origin the answer went to. It makes one fresh key, sends one proof, and keeps exactly one copy, bound to that key and read as the door's decision. If a person has still to decide, the desk answers `202` with a `transaction_id` and an `interval`, both required. The wallet keeps them, with the access token, sealed on the device. On the app's own schedule, never by push and never sooner than the interval, it asks the issuer's `deferred_credential_endpoint` (§9). A transaction that ends without a copy removes its key. Any other offer answered `202` is refused. A waiting decision is in no export, and its key is in no backup; the export counts it.
+- **The notification endpoint** is not built.
+
 ## 2. The holding manifest and the export bundle
 
 ### The holding manifest
@@ -168,6 +173,7 @@ In `packages/attest/test/vectors/holder/` (see its README): a trust list, a 131,
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.4.2** | 2026-12-22 | TM-29i, no format change: §1's dated note says what is built of *not in v1*. Batch issuance, one proof per copy key (d62(d)3). Deferred issuance for a door's decision copy only: an offer in the door's reply (`decision_offer`), one fresh key and one proof, a `202` kept sealed and collected from the deferred endpoint (OpenID4VCI 1.0 §8.3, §9), never exported. The notification endpoint is still not built. `@kashscript/wallet` `0.1.0-alpha.12`, **not published.** |
 | **v1.4.1** | 2026-11-23 | RW-16, no format change: §1's dated note — the wallet reads the authorization-code grant and starts from an issuer the person picks, and sends a pushed authorisation request with a per-request random `client_id` and no attestation; the steps after it are not built. `@kashscript/wallet`, **not published.** |
 | **v1.4** | 2026-11-18 | KS-Q4: the trust list's three assertions read (only `listed` lists; a suspension or removal is a refusal with its reason; class, grade, scope and floor reported); status lists with `supersession` and `withdrawal`, verdicts with `expired`, `superseded` and `withdrawn`, a stated cache time and `stale`; the withdrawal window as a verifier option. attest `0.3.0-alpha.0`, **not published.** |
 | **v1.3** | 2026-10-01 | Additive (PL-2): held and trust-list keys may be `ES256` (33-byte compressed P-256, hex); `keySuccession[]` holds prior-key and helper-quorum claims, verified together (`KEY_SUCCESSION_CONFLICT`); an optional `recoveryHelpers[]` of `{counterparty, helperSet}` (`HELPER_SET_INVALID`); keys held in a secure chip are never in the backup. A runtime without Ed25519 reports `RUNTIME_CANNOT_CHECK`, never an invalid file. Every earlier file and vector verifies unchanged. |

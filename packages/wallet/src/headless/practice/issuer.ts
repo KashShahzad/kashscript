@@ -38,12 +38,32 @@ export type PracticeConfig = "practice-visit" | "practice-yes" | "practice-thank
  */
 export interface PracticeSdJwtConfig {
   readonly vct: string;
+  /**
+   * At most this many copies for one request, to the first keys proved; the rest get none (OpenID4VCI 1.0 §8.3: an
+   * issuer may issue fewer credentials than keys, and each key binds at most one). Default: one per key. A door's
+   * decision is one copy, for the door that asked (TM-29i).
+   */
+  readonly copies?: number;
+  /**
+   * The copy for this key, or `null` while it cannot be issued yet — a person has still to decide. Then the issuer
+   * answers `202` with a transaction, collected later at its deferred endpoint (OpenID4VCI 1.0 §8.3, §9), to the
+   * same key.
+   */
   readonly issue: (args: {
     readonly holder: KashPublicKey;
     readonly now: number;
     readonly context: unknown;
     readonly signer: { readonly keyid: string; readonly did: string; readonly privateKey: Uint8Array; readonly publicKey: Uint8Array };
-  }) => Promise<string>;
+  }) => Promise<string | null>;
+}
+
+/** A deferred issuance: what was asked, for which keys, under which access token, and until when it can be collected. */
+interface Deferred {
+  readonly token: string;
+  readonly config: string;
+  readonly context: unknown;
+  readonly holders: readonly KashPublicKey[];
+  readonly until: number;
 }
 
 export class PracticeIssuer {
@@ -56,6 +76,7 @@ export class PracticeIssuer {
   private readonly codes = new Map<string, { configs: string[]; used: boolean; context: unknown }>();
   private readonly tokens = new Map<string, { configs: string[]; context: unknown }>();
   private readonly nonces = new Set<string>();
+  private readonly deferred = new Map<string, Deferred>();
 
   private constructor(
     readonly origin: string,
@@ -66,6 +87,10 @@ export class PracticeIssuer {
     /** Declared at the handoff as `kash_retention_until`, when set. */
     readonly retentionSec: number | null,
     private readonly extra: Readonly<Record<string, PracticeSdJwtConfig>>,
+    /** How long a wallet waits between asks for a deferred copy (`interval`, OpenID4VCI 1.0 §8.3). */
+    readonly deferredIntervalSec: number,
+    /** How long a deferred copy can be collected before the issuer can no longer issue it. */
+    readonly deferredLifetimeSec: number,
   ) {
     this.did = deriveDid(key.publicKey);
     this.statusUrl = `${origin}/status/1`;
@@ -80,8 +105,22 @@ export class PracticeIssuer {
     /** Issue as this key — a desk issues its decisions as the organisation whose rule it applies. */
     key?: KashKeyPair;
     extra?: Readonly<Record<string, PracticeSdJwtConfig>>;
+    /** Default 60 seconds. */
+    deferredIntervalSec?: number;
+    /** Default 30 days. */
+    deferredLifetimeSec?: number;
   }): Promise<PracticeIssuer> {
-    return new PracticeIssuer(opts.origin, opts.name, opts.key ?? (await generateKeyPair()), opts.now, opts.batchSize ?? 5, opts.retentionSec ?? null, opts.extra ?? {});
+    return new PracticeIssuer(
+      opts.origin,
+      opts.name,
+      opts.key ?? (await generateKeyPair()),
+      opts.now,
+      opts.batchSize ?? 5,
+      opts.retentionSec ?? null,
+      opts.extra ?? {},
+      opts.deferredIntervalSec ?? 60,
+      opts.deferredLifetimeSec ?? 30 * DAY,
+    );
   }
 
   private signer() {
@@ -123,6 +162,7 @@ export class PracticeIssuer {
         credential_issuer: this.origin,
         credential_endpoint: `${this.origin}/credential`,
         nonce_endpoint: `${this.origin}/nonce`,
+        deferred_credential_endpoint: `${this.origin}/deferred`,
         batch_credential_issuance: { batch_size: this.batchSize },
         credential_configurations_supported: {
           "practice-visit": { format: "kash-artifact", dst: PRACTICE_RECORD_DST },
@@ -150,6 +190,7 @@ export class PracticeIssuer {
       return json(200, { c_nonce: nonce });
     }
     if (req.method === "POST" && path === "/credential") return this.credential(req);
+    if (req.method === "POST" && path === "/deferred") return this.collect(req);
     if (req.method === "GET" && path === "/status/1") return json(200, await this.statusList());
     return json(404, { error: "not_found" });
   };
@@ -185,12 +226,58 @@ export class PracticeIssuer {
     for (const p of proofs) this.nonces.delete(decodeJws(p as string)!.payload.nonce as string);
 
     const now = this.now();
-    const credentials: { credential: unknown }[] = [];
     const extra = this.extra[config];
-    for (const holder of holders) {
-      credentials.push({ credential: extra !== undefined ? await extra.issue({ holder, now, context: grant.context, signer: this.signer() }) : await this.issue(config as PracticeConfig, holder, now) });
+    if (extra !== undefined) {
+      const kept = holders.slice(0, extra.copies ?? holders.length);
+      const issued = await this.issueExtra(extra, kept, grant.context);
+      if (issued === null) {
+        // Not yet: a transaction, collected later by the same access token, for the same keys (OpenID4VCI 1.0 §8.3).
+        const transaction = rand();
+        const token = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+        this.deferred.set(transaction, { token, config, context: grant.context, holders: kept, until: now + this.deferredLifetimeSec });
+        return json(202, { transaction_id: transaction, interval: this.deferredIntervalSec });
+      }
+      return json(200, { credentials: issued, ...this.retention(now) });
     }
-    return json(200, { credentials, ...(this.retentionSec !== null ? { kash_retention_until: now + this.retentionSec } : {}) });
+    const credentials: { credential: unknown }[] = [];
+    for (const holder of holders) credentials.push({ credential: await this.issue(config as PracticeConfig, holder, now) });
+    return json(200, { credentials, ...this.retention(now) });
+  }
+
+  private retention(now: number): Record<string, number> {
+    return this.retentionSec !== null ? { kash_retention_until: now + this.retentionSec } : {};
+  }
+
+  /** Every copy, or null while any cannot be issued yet. */
+  private async issueExtra(extra: PracticeSdJwtConfig, holders: readonly KashPublicKey[], context: unknown): Promise<{ credential: string }[] | null> {
+    const out: { credential: string }[] = [];
+    for (const holder of holders) {
+      const credential = await extra.issue({ holder, now: this.now(), context, signer: this.signer() });
+      if (credential === null) return null;
+      out.push({ credential });
+    }
+    return out;
+  }
+
+  /**
+   * The deferred credential endpoint (OpenID4VCI 1.0 §9): the transaction, under the access token it was given to.
+   * Still pending: `202` with the transaction and its interval. Ready: `200` with the copies, once — the transaction
+   * then ends. Unknown, or under another token: `invalid_transaction_id`. Past its lifetime: `credential_request_denied`.
+   */
+  private async collect(req: HttpRequest): Promise<HttpResponse> {
+    const body = jsonOf(req);
+    const id = typeof body?.transaction_id === "string" ? body.transaction_id : "";
+    const t = this.deferred.get(id);
+    if (t === undefined || t.token !== (req.headers.authorization ?? "").replace(/^Bearer /, "")) return json(400, { error: "invalid_transaction_id" });
+    const now = this.now();
+    if (now > t.until) {
+      this.deferred.delete(id);
+      return json(400, { error: "credential_request_denied" });
+    }
+    const issued = await this.issueExtra(this.extra[t.config]!, t.holders, t.context);
+    if (issued === null) return json(202, { transaction_id: id, interval: this.deferredIntervalSec });
+    this.deferred.delete(id);
+    return json(200, { credentials: issued, ...this.retention(now) });
   }
 
   private async issue(config: PracticeConfig, holder: KashPublicKey, now: number): Promise<unknown> {

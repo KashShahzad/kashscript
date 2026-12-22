@@ -2,10 +2,14 @@
  * A practice desk — a door, in a practice run. It publishes a rule signed with
  * its own key, sends the rule's request with a fresh nonce, checks what comes
  * back with `@kashscript/predicate` (offline, against its own pinned lists),
- * routes it, and hands an automatic decision back as a receipt over the
- * practice handoff. A route to a person gets no automatic receipt: a person
- * decides. **Practice only.** It records only what a real desk would see: a
- * packet arrives; a no never does.
+ * routes it, and hands its decision back as a receipt by OpenID4VCI: every
+ * answered packet gets one single-use offer in the reply (`decision_offer`),
+ * for the asking door's one copy, issued beside the packet's derivation to the
+ * key the wallet proves at its credential endpoint (TM-29i). An automatic
+ * decision is issued at once. A route to a person is answered `202` until a
+ * person decides (`decide`), and the copy is then collected at the deferred
+ * endpoint, to the same key. **Practice only.** It records only what a real
+ * desk would see: a packet arrives; a no never does.
  *
  * A desk either publishes its own rule, or **adopts** another author's with its
  * own values within the rule's bounds (d85(b) rule 8): then it is the anchor —
@@ -20,6 +24,7 @@ import {
   checkPacket,
   criterionQueries,
   KASH_ARTIFACT_FORMAT,
+  decidePerson,
   decisionFromRoute,
   DECISION_VCT,
   issueDecision,
@@ -54,6 +59,18 @@ export interface DeskReceived {
   readonly holderKeys: readonly string[];
 }
 
+/**
+ * What the desk keeps of one answered packet for its offer: the check its copy is issued beside, the route, and the
+ * decision — made at once when it is automatic, and by a person (`decide`) when the route goes to one.
+ */
+interface Ticket {
+  readonly check: PacketCheck;
+  readonly routed: RouteResult;
+  readonly rule: ReadRule;
+  readonly adoption: ReadAdoption | null;
+  body: DecisionBody | null;
+}
+
 export class PracticeDesk {
   readonly did: string;
   readonly received: DeskReceived[] = [];
@@ -62,6 +79,8 @@ export class PracticeDesk {
   private rule: ReadRule | null = null;
   private adoption: ReadAdoption | null = null;
   private readonly pending = new Map<string, RuleRequest>();
+  /** One per answered packet, in the order of `received`. */
+  private readonly tickets: Ticket[] = [];
 
   private constructor(
     readonly origin: string,
@@ -69,12 +88,15 @@ export class PracticeDesk {
     private readonly key: KashKeyPair,
     private readonly now: Clock,
     private readonly issuer: PracticeIssuer,
+    /** The deciding seat's own key: a person's decision names the seat's role, never the person. */
+    private readonly seat: KashKeyPair,
   ) {
     this.did = deriveDid(key.publicKey);
   }
 
   static async create(opts: { origin: string; name: string; now: Clock }): Promise<PracticeDesk> {
     const key = await generateKeyPair();
+    const seat = await generateKeyPair();
     const issuer = await PracticeIssuer.create({
       origin: opts.origin,
       name: opts.name,
@@ -83,18 +105,39 @@ export class PracticeDesk {
       extra: {
         decision: {
           vct: DECISION_VCT,
+          // One copy per answered packet: the asking door's (ADR-0044, Q3 and Q4).
+          copies: 1,
           issue: async ({ holder, now, context, signer }) => {
-            const c = context as { body: DecisionBody; rule: ReadRule; adoption: ReadAdoption | null };
-            return issueDecision({ body: c.body, rule: c.rule, ...(c.adoption !== null ? { adoption: c.adoption } : {}), issuer: signer, holderPublicKey: holder, iatUnix: now, expUnix: now + 365 * DAY });
+            const t = context as Ticket;
+            // A person has still to decide: the copy waits, and is collected at the deferred endpoint to the same key.
+            if (t.body === null) return null;
+            // Beside the packet's own derivation (TM-29f (1)), to the key the wallet proved here, which issueDecision
+            // refuses if the packet showed it (TM-29h (5)); the asking door's copy, the one that names the record (TM-29h (6)).
+            return issueDecision({
+              body: t.body,
+              rule: t.rule,
+              ...(t.adoption !== null ? { adoption: t.adoption } : {}),
+              issuer: signer,
+              holderPublicKey: holder,
+              iatUnix: now,
+              expUnix: now + 365 * DAY,
+              packetAbout: t.check.about,
+              forAskingDoor: true,
+            });
           },
         },
       },
     });
-    return new PracticeDesk(opts.origin, opts.name, key, opts.now, issuer);
+    return new PracticeDesk(opts.origin, opts.name, key, opts.now, issuer, seat);
   }
 
   private get signer() {
     return { keyid: this.did, privateKey: this.key.privateKey, publicKey: this.key.publicKey };
+  }
+
+  /** Every key a wallet proved it held at this desk's credential endpoint — for the assertion that each was made for its copy. */
+  get provedKeys(): readonly string[] {
+    return [...this.issuer.seenKeys];
   }
 
   /** Publish the door's rule — its author is this desk. */
@@ -182,10 +225,41 @@ export class PracticeDesk {
     const holderKeys = this.holderKeysOf(check, vp);
     this.received.push({ route: routed, check, holderKeys });
     const out: Record<string, unknown> = { route: routed.route, missing: routed.missing.map((m) => m.criterion), told: routed.told };
-    if (routed.route !== "to-a-person") {
-      const body = decisionFromRoute(routed, this.rule, { decidedAt: new Date(now * 1000).toISOString() });
-      out.decision_offer = this.issuer.offer(["decision"], { body, rule: this.rule, adoption: this.adoption });
-    }
+    // Every answered packet gets one single-use offer for its decision's one copy — at once when automatic, later when a person decides.
+    const body = routed.route === "to-a-person" ? null : decisionFromRoute(routed, this.rule, { decidedAt: new Date(now * 1000).toISOString() });
+    const ticket: Ticket = { check, routed, rule: this.rule, adoption: this.adoption, body };
+    this.tickets.push(ticket);
+    out.decision_offer = this.issuer.offer(["decision"], ticket);
     return json(200, out);
+  }
+
+  /**
+   * A person at the desk decides the packet `received[index]` went to them with: a yes, or a no naming the criteria it
+   * found unmet (by default, those the route found missing, else the first). Signed by the desk's seat and validated
+   * like any other; its copy is then collected at the deferred endpoint, to the key the wallet proved when it answered.
+   */
+  async decide(index: number, outcome: "yes" | "no", opts: { readonly unmet?: readonly string[] } = {}): Promise<DecisionBody> {
+    const t = this.tickets[index];
+    if (t === undefined) throw new Error(`no packet ${index} at this desk`);
+    if (t.body !== null) throw new Error("this packet is decided");
+    const reason = t.rule.body.reasons.find((r) => r.outcome === outcome);
+    if (reason === undefined) throw new Error(`this rule gives no reason for ${outcome}`);
+    const missing = t.routed.missing.map((m) => m.criterion);
+    const unmet = opts.unmet ?? (missing.length > 0 ? missing : [t.rule.body.criteria[0]!.id]);
+    const seatDid = deriveDid(this.seat.publicKey);
+    t.body = await decidePerson({
+      rule: t.rule,
+      ...(t.adoption !== null ? { adoption: t.adoption } : {}),
+      outcome,
+      reasons: [reason.code],
+      fired: t.routed.fired,
+      missing: outcome === "yes" ? [] : missing,
+      reliedOn: t.routed.reliedOn,
+      packetAbout: t.check.about,
+      ...(outcome === "no" ? { refusal: { unmet, receiptsRead: true as const } } : {}),
+      seat: { role: t.rule.body.decider.role, did: seatDid, signer: { privateKey: this.seat.privateKey, publicKey: this.seat.publicKey } },
+      decidedAt: isoOf(this.now()),
+    });
+    return t.body;
   }
 }

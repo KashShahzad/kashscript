@@ -5,14 +5,8 @@ import { DECISION_VCT } from "@kashscript/predicate";
 import { cpdRule, PRACTICE_VCT, registerPracticeTypes } from "@kashscript/predicate/fixtures";
 import { createHeadlessWallet, PracticeDesk, PracticeIssuer, PracticeNetwork, PracticePublisher, PRACTICE_T0 } from "../src/headless";
 import { isWalletError } from "../src/errors";
-import { sha256Hex } from "@kashscript/attest/chain";
-import { COUNTERSIGN_BUNDLE_FORMAT, countersignRequestDigest, DST_COUNTERSIGN_ACCEPTANCE, DST_COUNTERSIGN_REQUEST, type CountersignBundle } from "@kashscript/attest/countersign";
-import { pae, signEnvelope } from "@kashscript/attest/dsse";
-import { base64ToBytes, bytesToBase64 } from "@kashscript/attest/ed25519";
-import type { HeldArtifact, HeldRecord } from "@kashscript/attest/holder";
-import { signBytes } from "@kashscript/attest/signing";
-import { deriveDid, generateKeyPair, signEvent, signEventWith } from "@kashscript/identity-core";
-import { bookingReviewRule, WORK_RECORD_TYPE } from "@kashscript/predicate/fixtures";
+import { bookingReviewRule } from "@kashscript/predicate/fixtures";
+import { acceptAndHold, hold, hostBooking } from "./helpers";
 
 const DAY = 86_400;
 const iso = (t: number): string => new Date(t * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -90,17 +84,17 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     expect(view.declineCosts).toContain("Saying no costs only this");
 
     const sent = await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } });
-    const answer = sent.answer as { route: string; decision_offer?: string };
+    const answer = sent.answer as { route: string };
     expect(answer.route).toBe("automatic-yes");
     expect(w.deskA.received[0]!.check.problems).toEqual([]);
 
-    // The decision comes back as a receipt the person keeps — in copies, for the next door.
-    await w.wallet.proof.set(w.deskA.origin, "on", w.deskA.name);
-    const got = await w.wallet.receive.accept(await w.wallet.receive.open(answer.decision_offer!));
-    expect(got.status).toBe("stored");
+    // The decision comes back as a receipt the person keeps: the asking door's one copy, kept on the yes at the door
+    // (TM-29i; ADR-0044, Q3 and Q4) — the per-place switch not asked.
+    expect(sent.decision.status).toBe("stored");
     const decisions = (await w.wallet.records.list()).filter((e) => e.manifest.type.tag === DECISION_VCT);
-    expect(decisions.length).toBeGreaterThan(1);
-    expect(decisions.every((d) => d.manifest.issuer === w.deskA.did)).toBe(true);
+    expect(decisions.length).toBe(1);
+    expect(decisions.every((d) => d.manifest.issuer === w.deskA.did && d.local.assignedVerifier === w.deskA.did)).toBe(true);
+    expect(await w.wallet.proof.get(w.deskA.origin)).toBe("unset");
   });
 
   test("an anchor's door: another body adopts the rule at 150 hours — the checklist reads its value, and the decision is the anchor's (d85(b) rule 8, (d))", async () => {
@@ -122,17 +116,16 @@ describe("the wallet's door — a rule checked on the person's side first", () =
     const view = await w.wallet.doors.open(w.deskB.request());
     expect(view.checklist.rows.find((r) => r.criterion === "cycle-hours")!.state).toBe("answered");
     const sent = await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } });
-    const answer = sent.answer as { route: string; decision_offer?: string };
+    const answer = sent.answer as { route: string };
     expect(answer.route).toBe("automatic-yes");
     expect(w.deskB.received[0]!.route.adoption).toEqual({ id: adoption.body.id, anchor: w.deskB.did, hash: adoption.hash });
     expect(w.deskB.received[0]!.holderKeys.length).toBeGreaterThan(0);
 
-    await w.wallet.proof.set(w.deskB.origin, "on", w.deskB.name);
-    const got = await w.wallet.receive.accept(await w.wallet.receive.open(answer.decision_offer!));
-    expect(got.status).toBe("stored");
+    // The anchor's one copy, read under the rule and its adoption (TM-29i).
+    expect(sent.decision.status).toBe("stored");
     const decisions = (await w.wallet.records.list()).filter((e) => e.manifest.type.tag === DECISION_VCT);
-    expect(decisions.length).toBeGreaterThan(0);
-    expect(decisions.every((d) => d.manifest.issuer === w.deskB.did)).toBe(true);
+    expect(decisions.length).toBe(1);
+    expect(decisions.every((d) => d.manifest.issuer === w.deskB.did && d.local.assignedVerifier === w.deskB.did)).toBe(true);
   });
 
   test("an adoption carried by anyone but its anchor is refused unopened", async () => {
@@ -212,92 +205,7 @@ describe("the wallet's door — a rule checked on the person's side first", () =
   });
 });
 
-/* ── KS-Q11: the guest presents the booking receipt they countersigned ── */
-
-/** A host's book, signing as itself: `booking.delivered/1` (OA-V1's shape, written here) and the acceptance request. */
-async function hostBooking(t: number) {
-  const kp = await generateKeyPair();
-  const did = deriveDid(kp.publicKey);
-  const host = { ...kp, did, keyid: did };
-  const payload = {
-    spec: "oreoasis.work-record/1",
-    receiptId: "01JCPRACT1CE0B00K1NGWA11ET",
-    org: "practice-host",
-    actor: { class: "organisation", id: host.did },
-    shape: "accepted",
-    action: { type: "booking.delivered", summary: "Delivered a booking under the agreement this record names." },
-    inputs: [],
-    outputs: [],
-    status: "completed",
-    timestamp: iso(t - 4 * DAY),
-    meta: { profile: "booking.delivered/1", reference: `kash-trade:0x${"cd".repeat(32)}`, door: "sabaat", listing: `${host.did}/listing/practice-room`, window: { start: iso(t - 5 * DAY), end: iso(t - 2 * DAY) } },
-  };
-  const subject = await signEnvelope(payload, WORK_RECORD_TYPE, host, { canonical: true });
-  const body = {
-    requestId: "csr_ks_q11_practice_0000000000001",
-    requesterDid: host.did,
-    subjectPayloadType: subject.payloadType,
-    subjectDigestSha256: await sha256Hex(base64ToBytes(subject.payload)),
-    statement: "Accept this receipt.",
-    disclosures: [],
-    nonceB64: bytesToBase64(crypto.getRandomValues(new Uint8Array(32))),
-    issuedAtUnix: t - 4 * DAY,
-    expiresAtUnix: t + 3 * DAY,
-    relationshipContext: "practice",
-    withdrawalFeed: null,
-  };
-  const header = { typ: "countersign-request", v: 1 };
-  const request = { header, body, signature: await signEvent(header, body, host.privateKey, { dst: DST_COUNTERSIGN_REQUEST }) };
-  return { host, subject, request };
-}
-
-/** The members of the wallet's core the ceremony touches — as Indusland's `internalsOf` reads them. */
-interface CoreLike {
-  readonly relationships: { ensure(c: string): Promise<unknown>; ensureKey(r: unknown): Promise<{ keyId: string }> };
-  readonly keys: {
-    withSigner<T>(k: string, use: (s: never) => Promise<T>): Promise<T>;
-    withEventSigner<T>(k: string, use: (s: never) => Promise<T>): Promise<T>;
-  };
-  readonly records: {
-    build(a: HeldArtifact, o: { relationship: string | null; declaredRetention: number | null; keepUnlisted: boolean }): Promise<{ status: string; record?: HeldRecord; reasons?: string[] }>;
-    hold(r: HeldRecord, l: { counterparty: string | null; boundKey: string | null; copyGroup: string | null; assignedVerifier: string | null }): Promise<string>;
-  };
-}
-const coreOf = (w: unknown): CoreLike => (w as { core: CoreLike }).core;
-
-async function hold(wallet: unknown, bundle: CountersignBundle, hostDid: string, keyId: string | null): Promise<void> {
-  const core = coreOf(wallet);
-  const built = await core.records.build({ kind: "countersign-bundle", value: bundle }, { relationship: keyId, declaredRetention: null, keepUnlisted: true });
-  if (built.status === "refused" || built.record === undefined) throw new Error(`hold: ${built.reasons?.join(", ")}`);
-  await core.records.hold(built.record, { counterparty: hostDid, boundKey: keyId, copyGroup: null, assignedVerifier: null });
-}
-
-/** The guest accepts with the wallet's own key for this host (as Indusland's IL-V4 does), and keeps the bundle. */
-async function acceptAndHold(wallet: unknown, b: Awaited<ReturnType<typeof hostBooking>>, signedAt: number): Promise<{ bundle: CountersignBundle; keyId: string }> {
-  const core = coreOf(wallet);
-  const { keyId } = await core.relationships.ensureKey(await core.relationships.ensure(b.host.did));
-  const accBody = {
-    act: "countersign" as const,
-    requestId: b.request.body.requestId,
-    requestDigestSha256: await countersignRequestDigest(b.request),
-    subjectPayloadType: b.subject.payloadType,
-    subjectDigestSha256: b.request.body.subjectDigestSha256,
-    countersignerDid: keyId,
-    keyCustody: "subject-generated" as const,
-    signedAtUnix: signedAt,
-  };
-  const header = { typ: "countersign", v: 1 };
-  const signature = await core.keys.withEventSigner(keyId, (s: never) => signEventWith(header, accBody, s, { dst: DST_COUNTERSIGN_ACCEPTANCE }));
-  const sig = await core.keys.withSigner(keyId, (s: never) => signBytes(s, pae(b.subject.payloadType, base64ToBytes(b.subject.payload)), "der"));
-  const bundle = {
-    formatVersion: COUNTERSIGN_BUNDLE_FORMAT,
-    subject: { ...b.subject, signatures: [...b.subject.signatures, { keyid: keyId, sig: bytesToBase64(sig as Uint8Array) }] },
-    request: b.request,
-    acceptances: [{ header, body: accBody, signature }],
-  } as unknown as CountersignBundle;
-  await hold(wallet, bundle, b.host.did, keyId);
-  return { bundle, keyId };
-}
+/* ── KS-Q11: the guest presents the booking receipt they countersigned (its helpers are in ./helpers since TM-29i) ── */
 
 async function reviewWorld() {
   const clock = { t: PRACTICE_T0 };

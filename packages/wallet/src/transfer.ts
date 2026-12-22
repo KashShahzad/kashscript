@@ -7,7 +7,8 @@
  * record with its manifest, the lists the wallet carries, and the holder's own
  * presentation log. Keys go in only as the encrypted backup, and only when the
  * holder gives a passphrase. The switch is in no export: on a new device the
- * holder is asked again.
+ * holder is asked again. A door's decision still waiting for a person is in no
+ * export, nor is its key: the export counts it (TM-29i).
  *
  * Import: attest verifies the file offline first; records past their
  * retention are dropped (an export never resurrects a deleted record); each
@@ -27,6 +28,7 @@ import {
 import { credentialCopySha256, validatePresentationLog, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { decryptKeyBackup, encryptKeyBackup } from "./crypto/jwe";
 import type { WalletCore } from "./core";
+import { waitingCount, waitingKeys } from "./door-decision";
 import { WalletError } from "./errors";
 import { probeArtifact } from "./records";
 import { exportedHelperSets, keepClaims, storedClaims } from "./recovery";
@@ -39,6 +41,11 @@ export interface ExportResult {
   readonly keysIncluded: boolean;
   /** Keys that live in the secure chip and so are in no file, ever — after a loss, helpers bring them back (PL-2). */
   readonly keysInChip: number;
+  /**
+   * Doors' decisions still waiting for a person (TM-29i): counted, never carried. A waiting decision is collected only
+   * from this device, with its transaction and the key proved for it; neither is in the file, nor in the key backup.
+   */
+  readonly waitingDecisions: number;
 }
 
 export interface ImportResult {
@@ -74,6 +81,9 @@ export class Transfer {
     }
     const log = await this.core.log.list();
     const helperSets = await exportedHelperSets(this.core);
+    // A waiting decision's key stays with its transaction, on this device: bound to nothing, it would bind nothing elsewhere.
+    const waiting = await waitingKeys(this.core);
+    const backupKeys = async () => (await this.core.keys.backupEntries()).filter((k) => !waiting.has(k.keyid));
     const file: HolderExport = {
       formatVersion: HOLDER_EXPORT_FORMAT,
       exportedAtUnix: now,
@@ -83,8 +93,7 @@ export class Transfer {
       statusLists: [...(await this.core.trust.statusEnvelopes())],
       revocations: [...(await this.core.trust.revocations())],
       heldKeys: [...(await this.core.trust.heldKeys())],
-      encryptedKeyBackup:
-        opts.passphrase === undefined ? null : await encryptKeyBackup({ keys: await this.core.keys.backupEntries() }, opts.passphrase, this.core.random),
+      encryptedKeyBackup: opts.passphrase === undefined ? null : await encryptKeyBackup({ keys: await backupKeys() }, opts.passphrase, this.core.random),
       ...(log.length > 0 ? { presentationLog: log } : {}),
       // v1.3: each current key's helper set, with where it is used — what a new phone recovers from.
       ...(helperSets.length > 0 ? { recoveryHelpers: helperSets } : {}),
@@ -92,7 +101,14 @@ export class Transfer {
     const text = serializeHolderExport(file);
     const report = await verifyHolderExport(JSON.parse(text), { pinnedPublishers: this.core.pinnedPublishers, nowSec: now, rawText: text });
     if (!report.ok || report.canonical !== true) throw new WalletError("EXPORT_INVALID", report.reasons.join(", "));
-    return { text, report, records: records.length, keysIncluded: file.encryptedKeyBackup !== null, keysInChip: await this.core.keys.hardwareKeyCount() };
+    return {
+      text,
+      report,
+      records: records.length,
+      keysIncluded: file.encryptedKeyBackup !== null,
+      keysInChip: await this.core.keys.hardwareKeyCount(),
+      waitingDecisions: await waitingCount(this.core),
+    };
   }
 
   async importAll(text: string, opts: { readonly passphrase?: string } = {}): Promise<ImportResult> {
