@@ -109,12 +109,13 @@ export interface WalletPlatform {
   /**
    * Hold the store for this run (TM-29x step 2, ADR-0048's dated note of 2026-12-23). `openWallet` asks it once, first,
    * before anything is read. It answers a way to give the store up when this run now holds it, for as long as the run
-   * lasts (`openWallet` gives it up only when it fails to open), or `null` when another run holds it, and then the
-   * wallet does not open (`OPEN_ELSEWHERE`). Absent: nothing is held, and every wallet made over the store is a run of
-   * its own, so the app makes its wallet once per process (Expo asks none: TM-29x's fresh read). The web adapter holds
-   * its store by a Web Lock for the life of the tab.
+   * lasts (`openWallet` gives it up when it fails to open, and `wallet.close()` when the run is closed, waiting for a
+   * promise it returns), or `null` when another run holds it, and then the wallet does not open (`OPEN_ELSEWHERE`). It
+   * may refuse in its own words instead, as `OPEN_ALREADY` for a store this page or this app holds already. Absent:
+   * nothing is held, and every wallet made over the store is a run of its own. The web adapter holds its store by a Web
+   * Lock for the life of the tab, and the Expo adapter for the life of the app's process (TM-29y, ADR-0049 §3).
    */
-  readonly holdStore?: () => Promise<(() => void) | null>;
+  readonly holdStore?: () => Promise<(() => void | Promise<void>) | null>;
 }
 
 /** The platform's random source over `crypto.getRandomValues`. */

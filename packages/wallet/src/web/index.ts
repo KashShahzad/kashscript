@@ -30,8 +30,10 @@ export interface WebBackend {
   putRoot(pair: CryptoKeyPair): Promise<void>;
   readonly store: BlobStore;
   /**
-   * The name of the Web Lock this store is held by, one name per store (TM-29x step 2). Default: one name for the
-   * whole origin, which excludes every other backend that names none, and not one that names its own. So every backend
+   * The name of the Web Lock this store is held by, one name per store (TM-29x step 2), taken exclusive, with the
+   * origin's one name (`STORE_LOCK`) taken shared beside it (TM-29y), so it never opens beside a backend that names
+   * none. Default, none: the origin's one name, taken exclusive, which excludes every other web wallet of the origin.
+   * Two backends over one store that name two different locks still exclude nothing of each other, so every backend
    * over one store names the same lock, and a wrapper of a backend copies its `lockName` (TM-29x's fresh read).
    */
   readonly lockName?: string;
@@ -66,8 +68,10 @@ export interface WebWalletOptions extends WalletConfig {
  * the life of the page, and a second tab over the same store never opens (`OPEN_ELSEWHERE`, whose words say the
  * wallet is open in another tab). A tab opens its wallet once: a second call over the same store, in the same tab, is a
  * second run and is refused too, in its own words (`OPEN_ALREADY`, TM-29x's fresh read): no other tab need be open.
- * Where the browser has no Web Locks API, or refuses the request, the wallet does not open (`RUNTIME_UNSUPPORTED`): it
- * never guesses that it is alone.
+ * Every web wallet also takes the origin's one name (TM-29y): shared when its backend names its own lock, exclusive
+ * when it names none. `wallet.close()` gives the tab's locks back, so the same page, or another tab, can then open the
+ * wallet again with no reload. Where the browser has no Web Locks API, or refuses the request, the wallet does not open
+ * (`RUNTIME_UNSUPPORTED`): it never guesses that it is alone.
  */
 export async function createWebWallet(opts: WebWalletOptions): Promise<Wallet> {
   if (opts.acknowledgeWeaker !== true) throw new WalletError("WEAKER_NOT_ACKNOWLEDGED");
@@ -95,11 +99,12 @@ export async function createWebWallet(opts: WebWalletOptions): Promise<Wallet> {
       random: systemRandom,
       now: systemClock,
       transport: opts.transport === undefined ? fetchTransport() : opts.transport,
-      holdStore: holdForTheTab(locks, backend.lockName ?? STORE_LOCK),
+      // The origin's one name, and the backend's own (TM-29y, ADR-0049 §4).
+      holdStore: holdForTheTab(locks, backend.lockName),
     },
     opts,
   );
 }
 
 export { indexedDbBackend } from "./idb";
-export { STORE_LOCK, type WebLocks } from "../adapters/store-hold";
+export { STORE_LOCK, type LockMode, type WebLocks } from "../adapters/store-hold";

@@ -245,10 +245,11 @@ export class Records {
     return v === null ? null : { slot, ...v };
   }
 
+  /** The record's local part written again, under the key it has (`Vault.rewriteRecord`); nothing if it is gone. */
   async updateLocal(slot: string, local: RecordLocal): Promise<void> {
     const e = await this.get(slot);
     if (e === null) return;
-    await this.vault.putRecord(slot, { manifest: e.manifest, artifact: e.artifact, local });
+    await this.vault.rewriteRecord(slot, { manifest: e.manifest, artifact: e.artifact, local });
   }
 
   /** The holder's own deletion, and expiry's: the record's key first, then its bytes. */

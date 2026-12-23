@@ -69,7 +69,8 @@ describe("the Expo adapter, over a stand-in native module", () => {
     expect(wallet.root().info).toMatchObject({ strength: "hardware", where: "strongbox", unlock: "biometrics-or-pin", weaker: false });
     expect(fake.calls.agree).toBe(0);
     await wallet.proof.set("https://somewhere.practice.invalid", "on");
-    wallet.lock();
+    // One run in a process (TM-29y): the store is held until the first wallet is closed, which also locks it.
+    await wallet.close();
     const again = await createExpoWallet({ native: fake.native, transport: null });
     expect(again.unlocked).toBe(false);
     await again.unlock();

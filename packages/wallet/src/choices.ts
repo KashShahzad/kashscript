@@ -19,7 +19,10 @@ import type { PendingRecords } from "./receive";
 interface Handed {
   /** The pending as the wallet made it, as text: what is kept or discarded, never the app's copy. */
   readonly said: string;
-  /** A door's decision: the `choice` entry naming its key. Null for a handoff, which has none. */
+  /**
+   * A door's decision: the `choice` entry naming its key. A handoff with copy keys: its entry under `PREFIX.handoff`,
+   * naming their slots (TM-29y). Null for a handoff with none, whose records are bound to the place's own key.
+   */
   readonly entry: string | null;
 }
 

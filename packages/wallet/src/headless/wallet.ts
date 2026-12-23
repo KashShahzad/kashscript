@@ -14,8 +14,8 @@
  *   the ciphertext it stores and the requests it sends. Never a key.
  * - One process to its store, its runs following one another, as on a phone (TM-29x step 2). So that a practice run
  *   can show what a second tab of the web wallet does, it holds its store by the web adapter's own code over a
- *   practice stand-in of the Web Locks API: `reopen` closes the run before it, as a closed tab gives its lock up, and
- *   `anotherTab` opens one beside it, which is refused.
+ *   practice stand-in of the Web Locks API: `reopen` closes the run before it (its wallet, by `wallet.close()`, since
+ *   TM-29y), as a closed tab gives its lock up, and `anotherTab` opens one beside it, which is refused.
  */
 
 import { openWallet, type Wallet } from "../index";
@@ -51,7 +51,9 @@ export interface HeadlessWallet {
    * The app closed and opened again: a second wallet over the same store, root and chip, with nothing of the first's
    * memory — no request it was sending, no choice it was showing (TM-29w, ADR-0047 §4). It is unlocked, as `wallet`
    * is, since an app unlocks on open (the practice root asks no prompt). Its random source is seeded apart from the
-   * first's, so the two never name a slot alike. Every request either sends shows in `traffic()`.
+   * first's, so the two never name a slot alike. Every request either sends shows in `traffic()`. The run before is
+   * closed first (TM-29y, ADR-0049 §3): the wallet it replaces refuses every call from then on (`CLOSED`), as an app's
+   * closed run would, and a send it had in flight is refused at its next touch of the store.
    */
   reopen(): Promise<Wallet>;
   /**
@@ -117,16 +119,21 @@ export async function createHeadlessWallet(opts: HeadlessOptions): Promise<Headl
       },
     );
   const wallet = await open(seededRandom(opts.seed), current);
+  // The run open now, which `reopen` ends: the first wallet, then each one `reopen` made.
+  let live: Wallet = wallet;
   let reopened = 0;
   let tabs = 0;
   return {
     wallet,
     reopen: async () => {
-      // The app closed: its tab's lock goes with it (Web Locks API §2.6), and the app opens again in a new one.
+      // The app closed: the run before ends (TM-29y, ADR-0049 §3), so the wallet it held refuses every call from now
+      // on, and its tab's lock goes with it (Web Locks API §2.6). The app opens again in a new tab.
+      await live.close();
       current.close();
       current = browser.tab();
       const again = await open(seededRandom(`${seedText}/reopened/${++reopened}`), current);
       await again.unlock();
+      live = again;
       return again;
     },
     anotherTab: async () => {

@@ -14,13 +14,21 @@ async function importAesKey(key: Uint8Array, usage: "encrypt" | "decrypt"): Prom
   return crypto.subtle.importKey("raw", buf(key), { name: "AES-GCM" }, false, [usage]);
 }
 
+/**
+ * The key is read before anything is awaited (TM-29y, found on the way). `importKey` copies the key's bytes when it
+ * is called, before it returns (Web Cryptography API Level 2, §14.3.9: *"Let keyData be the result of getting a copy
+ * of the bytes held by the keyData parameter passed to the importKey() method"*, then *"Return promise and perform
+ * the remaining steps in parallel"*). So a `lock()` that wipes the vault key while this waits on the random source
+ * cannot change the key this value is sealed under. Before, the key was read after that wait, and a value sealed in
+ * it was sealed under 32 zero bytes.
+ */
 export async function sealAead(key: Uint8Array, plaintext: Uint8Array, aad: string, random: Random): Promise<Uint8Array> {
+  const aesKey = importAesKey(key, "encrypt");
+  // An import refused while the source is awaited is thrown by the `await` below; this keeps the runtime from reporting
+  // it as unhandled meanwhile.
+  aesKey.catch(() => undefined);
   const iv = await random(12);
-  const ct = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: buf(iv), additionalData: buf(utf8(aad)), tagLength: 128 },
-    await importAesKey(key, "encrypt"),
-    buf(plaintext),
-  );
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: buf(iv), additionalData: buf(utf8(aad)), tagLength: 128 }, await aesKey, buf(plaintext));
   return concat(iv, new Uint8Array(ct));
 }
 

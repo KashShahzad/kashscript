@@ -353,7 +353,9 @@ describe("TM-29i, the read · every refusal leaves nothing behind: no key, no wa
     { name: "the authorization server's metadata answers 404", method: "GET", path: "/.well-known/oauth-authorization-server", answer: () => json(404, {}) },
     { name: "the authorization server would need a client id", method: "GET", path: "/.well-known/oauth-authorization-server", answer: (res) => json(200, { ...bodyOf(res), "pre-authorized_grant_anonymous_access_supported": false }) },
     { name: "the token endpoint refuses the code", method: "POST", path: "/token", answer: () => json(400, { error: "invalid_grant" }) },
-    { name: "the nonce endpoint is down", method: "POST", path: "/nonce", answer: () => json(500, {}) },
+    // A nonce endpoint that answers 408, 429 or 5xx is a wait since TM-29y (ADR-0049 §6), as the credential endpoint's
+    // is: its tests are in tm-29y.test.ts. Any other answer from it is still a refusal.
+    { name: "the nonce endpoint refuses the request", method: "POST", path: "/nonce", answer: () => json(400, { error: "invalid_request" }) },
     // A credential endpoint that answers 408, 429 or 5xx is a wait since TM-29w (ADR-0047 §5): its own block below.
     { name: "the connection drops at the credential endpoint", method: "POST", path: "/credential", answer: () => Promise.reject(new Error("connection reset")) },
     { name: "the credential endpoint refuses the proof", method: "POST", path: "/credential", answer: () => json(400, { error: "invalid_proof" }) },

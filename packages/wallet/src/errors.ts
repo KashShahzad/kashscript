@@ -43,6 +43,7 @@ export type WalletErrorCode =
   | "RUNTIME_UNSUPPORTED"
   | "OPEN_ELSEWHERE"
   | "OPEN_ALREADY"
+  | "CLOSED"
   | "PRACTICE_ONLY"
   | "WEAKER_NOT_ACKNOWLEDGED"
   | "NOT_BUILT";
@@ -85,7 +86,8 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   RECOVERY_NOT_STARTED: "Start getting your keys back first.",
   RUNTIME_UNSUPPORTED: "This app is missing something it needs to keep your keys safe.",
   OPEN_ELSEWHERE: "Your wallet is open in another tab: use it there, or close that tab and reload this one.",
-  OPEN_ALREADY: "Your wallet is already open on this page. Reload the page to open it again.",
+  OPEN_ALREADY: "Your wallet is already open here. Close the app and open it again, or reload the page.",
+  CLOSED: "Your wallet was closed. Close the app and open it again, or reload the page.",
   PRACTICE_ONLY: "This is for practice runs only, never for real records.",
   WEAKER_NOT_ACKNOWLEDGED: "A browser keeps keys less safely than a phone. Say you understand before using it.",
   NOT_BUILT: "This app can't do the next step with this place yet. Nothing was kept.",

@@ -268,6 +268,49 @@ export class Doors {
 
     const ctx = await this.core.trust.context();
     const views = await readReceipts(held, { ...ctx, nowSec: now });
+    /**
+     * The own-word keys this send makes (TM-29y, ADR-0049 §5 A). A send refused before it leaves removes them: until
+     * its copies are claimed, nothing has the request, and nothing else names them. Once claimed, the request is the
+     * transport's and may reach the door, so they stay, as its copies are the door's (ADR-0047 §8).
+     */
+    const madeHere: string[] = [];
+    let left = false;
+    try {
+      return await this.answer({ rule, request, adoption, door, signed, now, bySlot, list, views, ctx, ownWord: opts.ownWord }, madeHere, () => {
+        left = true;
+      });
+    } catch (e) {
+      if (!left) {
+        // Only this send's own keys, never one another send or a record names. A removal that fails leaves the key,
+        // never sent and named by nothing, and the send's own refusal is what is thrown.
+        for (const id of madeHere) await this.core.keys.remove(id).catch(() => undefined);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * The packet, built and sent, once `send`'s checks have passed. Each own-word key it makes goes into `madeHere` as it
+   * is made, and `onLeft` is called once the copies are claimed, just before the transport has the request.
+   */
+  private async answer(
+    s: {
+      readonly rule: ReadRule;
+      readonly request: RuleRequest;
+      readonly adoption: ReadAdoption | null;
+      readonly door: string;
+      readonly signed: boolean;
+      readonly now: number;
+      readonly bySlot: ReadonlyMap<string, HeldEntry>;
+      readonly list: Checklist;
+      readonly views: Awaited<ReturnType<typeof readReceipts>>;
+      readonly ctx: Awaited<ReturnType<WalletCore["trust"]["context"]>>;
+      readonly ownWord: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
+    },
+    madeHere: string[],
+    onLeft: () => void,
+  ): Promise<DoorSendResult> {
+    const { rule, request, adoption, door, signed, now, bySlot, list, views, ctx } = s;
     const entries: PacketEntry[] = [];
     const keyIds: string[] = [];
     const sent = new Set<string>();
@@ -278,9 +321,10 @@ export class Doors {
       if (c.answer.by === "own-word") {
         // A fresh key for this viewer alone: the statement links to nothing else the person holds.
         const k = await this.core.keys.create("copy");
+        madeHere.push(k.keyId);
         keyIds.push(k.keyId);
         const signer = await deferredSigner(this.core, k.keyId);
-        entries.push({ kind: "own-word", queryId: `${c.id}_word`, fields: opts.ownWord?.[c.id] ?? {}, signer, keyType: k.alg === "ES256" ? "P-256" : "Ed25519" });
+        entries.push({ kind: "own-word", queryId: `${c.id}_word`, fields: s.ownWord?.[c.id] ?? {}, signer, keyType: k.alg === "ES256" ? "P-256" : "Ed25519" });
         continue;
       }
       const matched = matchCriterion(rule.body, rule.hash, c, views, { trustLists: ctx.trustLists, nowSec: now });
@@ -335,7 +379,11 @@ export class Doors {
         log.push({ kind: "presentation", atUnix: now, verifier: door, relationship: s.key, ask: askRef, credentials: [], disclosed: s.read, attachedRecordIds: [e.manifest.recordId], linkedByHolder: true });
       }
     }
-    const leaving = (): Promise<void> => this.core.claimCopies(door, carried, log, signed);
+    const leaving = async (): Promise<void> => {
+      await this.core.claimCopies(door, carried, log, signed);
+      // Claimed: from here the request is the transport's, and its own-word keys stay (TM-29y).
+      onLeft();
+    };
     let res: JsonResponse;
     try {
       res = await this.core.postForm(

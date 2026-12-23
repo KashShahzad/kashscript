@@ -84,6 +84,8 @@ describe("the sealed store", () => {
     await vault.putRecord(slot, { x: 1 });
     await store.delete(PREFIX.recordKey + slot);
     expect(await vault.recordSlots()).toEqual([]);
+    // Removed when the wallet opens (TM-29y's fresh read): a listing during a run never removes a record being written.
+    await vault.removeOrphans();
     expect(await store.get(PREFIX.record + slot)).toBeNull();
   });
 });

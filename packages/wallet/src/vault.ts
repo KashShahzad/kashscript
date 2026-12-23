@@ -51,6 +51,8 @@ export const PREFIX = {
   revocation: "w.v.",
   /** TM-29i: a door's decision a person has still to make — its deferred transaction, sealed, never exported. */
   waiting: "w.wd.",
+  /** TM-29y: a handoff's copy keys, named before they are made (`handoff.ts`) — sealed, never exported. */
+  handoff: "w.ho.",
 } as const;
 export const LOG = "w.log";
 /** PL-2: the holder's own helpers, need and per-place helper sets. */
@@ -72,6 +74,8 @@ function isMeta(v: unknown): v is Meta {
 
 export class Vault {
   private key: Uint8Array | null;
+  /** The run is over (`wallet.close()`, TM-29y): the key is wiped, and the vault never opens again in this run. */
+  private closed = false;
 
   private constructor(
     private readonly store: BlobStore,
@@ -107,6 +111,7 @@ export class Vault {
 
   /** Asks the root — and so the person — once. A cancelled prompt throws and leaves it locked. */
   async unlock(): Promise<void> {
+    if (this.closed) throw new WalletError("CLOSED", "this wallet was closed; a new one is made to go on");
     if (this.key !== null) return;
     const raw = await this.store.get(META);
     let meta: unknown = null;
@@ -124,6 +129,11 @@ export class Vault {
       (enc) => this.root.agree(enc, this.prompt),
     );
     if (key === null || key.length !== 32) throw new WalletError("ROOT_LOST", "the root on this device does not open this vault");
+    // Closed while the person was being asked: the key is not kept.
+    if (this.closed) {
+      wipe(key);
+      throw new WalletError("CLOSED", "this wallet was closed; a new one is made to go on");
+    }
     this.key = key;
   }
 
@@ -132,7 +142,18 @@ export class Vault {
     this.key = null;
   }
 
+  /**
+   * The run is over (TM-29y, ADR-0049 §3): the key is wiped, and nothing opens again. `wallet.close()` calls it only
+   * once the store refuses this run and its writes already begun have landed, so a seal still holding the key writes
+   * nothing.
+   */
+  close(): void {
+    this.closed = true;
+    this.lock();
+  }
+
   private need(): Uint8Array {
+    if (this.closed) throw new WalletError("CLOSED", "this wallet was closed; a new one is made to go on");
     if (this.key === null) throw new WalletError("LOCKED");
     return this.key;
   }
@@ -148,10 +169,13 @@ export class Vault {
   }
 
   async getBytes(name: string): Promise<Uint8Array | null> {
-    const key = this.need();
+    this.need();
     const sealed = await this.store.get(name);
     if (sealed === null) return null;
-    const plain = await openAead(key, sealed, name);
+    // The key as it is now, once the store has answered: a `lock()` or a `close()` that landed meanwhile refuses the
+    // read in its own words (LOCKED, CLOSED), never as a value that does not open (TM-29y's fresh read). `openAead`
+    // imports the key before it awaits anything, so a wipe after this line changes nothing it opens.
+    const plain = await openAead(this.need(), sealed, name);
     if (plain === null) throw new WalletError("VAULT_CORRUPT", `${name} does not open`);
     return plain;
   }
@@ -187,13 +211,32 @@ export class Vault {
 
   /* ── records: each under its own key ─────────────────────────────────── */
 
+  /** A new record, under a key of its own. */
   async putRecord(slot: string, value: unknown): Promise<void> {
     const recordKey = await this.random(32);
     try {
       const contentName = PREFIX.record + slot;
-      // Content first, then its key: a crash between leaves an orphan the sweep removes.
+      // Content first, then its key: a crash between leaves an orphan, never listed, which the next open removes.
       await this.store.put(contentName, await sealAead(recordKey, utf8(JSON.stringify(value)), contentName, this.random));
       await this.putBytes(PREFIX.recordKey + slot, recordKey);
+    } finally {
+      wipe(recordKey);
+    }
+  }
+
+  /**
+   * A held record written again (its local part, such as a copy's mark): sealed under the key it already has, in one
+   * write, so a stop at any point leaves content that key opens, the earlier or the later — never content sealed under
+   * a key that is gone, which no list could open again (TM-29y's fresh read). A record whose key is gone (the person
+   * deleted it meanwhile) is not written again: false.
+   */
+  async rewriteRecord(slot: string, value: unknown): Promise<boolean> {
+    const recordKey = await this.getBytes(PREFIX.recordKey + slot);
+    if (recordKey === null) return false;
+    try {
+      const contentName = PREFIX.record + slot;
+      await this.store.put(contentName, await sealAead(recordKey, utf8(JSON.stringify(value)), contentName, this.random));
+      return true;
     } finally {
       wipe(recordKey);
     }
@@ -222,13 +265,26 @@ export class Vault {
     await this.store.delete(PREFIX.record + slot);
   }
 
+  /**
+   * The records held: each slot with both its blobs. One with only one of them is never trusted, and never removed
+   * here: during a run it may be a record still being written, whose key has not landed yet, so a listing that removed
+   * it would lose a record just kept (TM-29y's fresh read). `removeOrphans` removes them when the wallet opens.
+   */
   async recordSlots(): Promise<readonly string[]> {
     const keys = new Set((await this.names(PREFIX.recordKey)).map((n) => n.slice(PREFIX.recordKey.length)));
     const contents = (await this.names(PREFIX.record)).map((n) => n.slice(PREFIX.record.length));
-    // An orphan on either side (an interrupted write) is removed rather than trusted.
+    return contents.filter((s) => keys.has(s)).sort();
+  }
+
+  /**
+   * An orphan on either side (a write an earlier run left unfinished) is removed rather than trusted. Run when the
+   * wallet opens, before anything of this run writes, so nothing it removes can be a write still landing.
+   */
+  async removeOrphans(): Promise<void> {
+    const keys = new Set((await this.names(PREFIX.recordKey)).map((n) => n.slice(PREFIX.recordKey.length)));
+    const contents = (await this.names(PREFIX.record)).map((n) => n.slice(PREFIX.record.length));
     for (const slot of contents) if (!keys.has(slot)) await this.store.delete(PREFIX.record + slot);
     const withContent = new Set(contents);
     for (const slot of keys) if (!withContent.has(slot)) await this.store.delete(PREFIX.recordKey + slot);
-    return contents.filter((s) => keys.has(s)).sort();
   }
 }

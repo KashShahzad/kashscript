@@ -571,13 +571,14 @@ describe("TM-29x · one run at a store (step 2, ADR-0048's dated note, at the fo
     expect({ code: (err as { code?: string }).code, givenBack }).toEqual({ code: "ROOT_LOST", givenBack: 1 });
   });
 
-  test("on the web, a second tab over one store is refused before it touches the store, the first tab works on, and once the first tab closes a new one opens: one Web Lock per store, asked once with ifAvailable and held for the life of the tab", async () => {
+  test("on the web, a second tab over one store is refused before it touches the store, the first tab works on, and once the first tab closes a new one opens: one Web Lock per store, with the origin's one name shared beside it since TM-29y, each asked once with ifAvailable and held for the life of the tab", async () => {
     const browser = new PracticeLocks();
     const { backend, calls } = countedBackend();
     const first = browser.tab();
     const wallet = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: first });
     await wallet.proof.set("https://portal.practice.invalid", "on");
-    expect(browser.heldNames()).toEqual([backend.lockName!]);
+    // Since TM-29y (ADR-0049 §4) the tab holds the origin's one name too, shared, beside the store's own.
+    expect(browser.heldNames()).toEqual([STORE_LOCK, backend.lockName!].sort());
     const touched = calls.length;
     const err = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: browser.tab() }).catch((e: unknown) => e);
     expect({ code: (err as { code?: string }).code, words: (err as Error).message, touched: calls.length }).toEqual({ code: "OPEN_ELSEWHERE", words: DEFAULT_COPY.openInAnotherTab, touched });
@@ -590,7 +591,7 @@ describe("TM-29x · one run at a store (step 2, ADR-0048's dated note, at the fo
     expect(browser.heldNames()).toEqual([]);
     const again = await createWebWallet({ acknowledgeWeaker: true, backend, transport: null, locks: browser.tab() });
     await again.unlock();
-    expect({ choice: await again.proof.get("https://portal.practice.invalid"), held: browser.heldNames() }).toEqual({ choice: "on", held: [backend.lockName!] });
+    expect({ choice: await again.proof.get("https://portal.practice.invalid"), held: browser.heldNames() }).toEqual({ choice: "on", held: [STORE_LOCK, backend.lockName!].sort() });
   });
 
   test("on the web, a tab whose wallet fails to open holds nothing: the lock is given back, so the next tab is told what is wrong, not that the wallet is open elsewhere", async () => {
@@ -620,20 +621,26 @@ describe("TM-29x · one run at a store (step 2, ADR-0048's dated note, at the fo
     expect({ missing: (missing as WalletError).detail?.includes("Web Locks"), rejected: (rejected as WalletError).detail?.includes("InvalidStateError") }).toEqual({ missing: true, rejected: true });
   });
 
-  test("on the web, two stores under two names are both open, each in its own tab; a backend that names no lock is held under one name for the whole origin", async () => {
+  test("on the web, two stores under two names are both open, each in its own tab; a backend that names no lock is held under one name for the whole origin, so (since TM-29y, ADR-0049 §4) it is refused while they are open, and opens once their tabs close", async () => {
     const browser = new PracticeLocks();
     const a = memoryWebBackend();
     const b = memoryWebBackend();
-    await createWebWallet({ acknowledgeWeaker: true, backend: a, transport: null, locks: browser.tab() });
-    await createWebWallet({ acknowledgeWeaker: true, backend: b, transport: null, locks: browser.tab() });
+    const ta = browser.tab();
+    const tb = browser.tab();
+    await createWebWallet({ acknowledgeWeaker: true, backend: a, transport: null, locks: ta });
+    await createWebWallet({ acknowledgeWeaker: true, backend: b, transport: null, locks: tb });
     expect(indexedDbBackend("one").lockName).not.toBe(indexedDbBackend("two").lockName);
     const unnamed = (): WebBackend => {
       const m = memoryWebBackend();
       return { getRoot: m.getRoot, putRoot: m.putRoot, store: m.store };
     };
+    const beside = await createWebWallet({ acknowledgeWeaker: true, backend: unnamed(), transport: null, locks: browser.tab() }).catch((e: unknown) => e);
+    expect({ code: (beside as { code?: string }).code, held: browser.heldNames() }).toEqual({ code: "OPEN_ELSEWHERE", held: [a.lockName!, b.lockName!, STORE_LOCK].sort() });
+    ta.close();
+    tb.close();
     await createWebWallet({ acknowledgeWeaker: true, backend: unnamed(), transport: null, locks: browser.tab() });
     const err = await createWebWallet({ acknowledgeWeaker: true, backend: unnamed(), transport: null, locks: browser.tab() }).catch((e: unknown) => e);
-    expect({ code: (err as { code?: string }).code, held: browser.heldNames() }).toEqual({ code: "OPEN_ELSEWHERE", held: [a.lockName!, b.lockName!, STORE_LOCK].sort() });
+    expect({ code: (err as { code?: string }).code, held: browser.heldNames() }).toEqual({ code: "OPEN_ELSEWHERE", held: [STORE_LOCK] });
   });
 });
 
@@ -841,18 +848,37 @@ describe("TM-29x · a keep choice is the wallet's own (step 3, ADR-0048 §4)", (
     expect((await t.wallet.receive.keep(t.pending)).status).toBe("stored");
   });
 
-  test("a keep that held its copy and then failed (here the holder's log refused its line) leaves the choice open, and a discard after it never removes the key the held copy is bound to", async () => {
+  test("a keep that held its copy and then failed (here the store refused to clear the choice's entry; since TM-29y a line the log refuses holds nothing, ADR-0049 §2) leaves the choice open, and a discard after it never removes the key the held copy is bound to", async () => {
     const w = await guestWorld();
     const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
     const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
     if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
     const key = sent.decision.pending.copyKeys[0]!;
-    // The log already names the copy's key under another party, so the keep's own line is refused after its copy is held.
-    await logOf(w.wallet).append({ kind: "presentation", atUnix: w.now(), verifier: "did:web:someone-else.practice.invalid", relationship: key, ask: null, credentials: [], disclosed: [], attachedRecordIds: [], linkedByHolder: false });
-    expect(isWalletError(await w.wallet.receive.keep(sent.decision.pending).catch((e) => e), "VAULT_CORRUPT")).toBe(true);
+    // The keep logs and holds its copy, and then the store refuses, once, to clear the choice's entry.
+    const vault = (w.wallet as unknown as { core: { vault: { remove(name: string): Promise<void> } } }).core.vault;
+    const remove = vault.remove.bind(vault);
+    vault.remove = async (name: string) => {
+      if (!name.startsWith("w.wd.")) return remove(name);
+      vault.remove = remove;
+      throw new Error("the store refused the write");
+    };
+    expect(await w.wallet.receive.keep(sent.decision.pending).then(() => null, (e: unknown) => (e as Error).message)).toBe("the store refused the write");
     expect((await w.wallet.records.list()).some((e) => e.local.boundKey === key)).toBe(true);
     await w.wallet.receive.discard(sent.decision.pending);
     expect(await keyIdsOf(w.wallet)).toContain(key);
+  });
+
+  test("a keep whose line the log refuses (here the log already names the copy's key under another party) holds nothing and leaves the choice open, and a discard after it removes the key, which no held copy is bound to (TM-29y, ADR-0049 §2)", async () => {
+    const w = await guestWorld();
+    const desk = await w.desk("https://reviews.practice.invalid", "A practice reviews desk");
+    const sent = await w.wallet.doors.send(await w.wallet.doors.open(await desk.request()));
+    if (sent.decision.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${sent.decision.status}`);
+    const key = sent.decision.pending.copyKeys[0]!;
+    await logOf(w.wallet).append({ kind: "presentation", atUnix: w.now(), verifier: "did:web:someone-else.practice.invalid", relationship: key, ask: null, credentials: [], disclosed: [], attachedRecordIds: [], linkedByHolder: false });
+    expect(isWalletError(await w.wallet.receive.keep(sent.decision.pending).catch((e) => e), "VAULT_CORRUPT")).toBe(true);
+    expect((await w.wallet.records.list()).some((e) => e.local.boundKey === key)).toBe(false);
+    await w.wallet.receive.discard(sent.decision.pending);
+    expect(await keyIdsOf(w.wallet)).not.toContain(key);
   });
 
   test("a keep choice that ended in this run (its 30 days) is closed: discard refuses it as keep does, and nothing more is removed", async () => {

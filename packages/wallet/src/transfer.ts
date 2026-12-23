@@ -14,7 +14,8 @@
  * retention are dropped (an export never resurrects a deleted record); each
  * record is sealed afresh under a new key; keys come back only with the
  * passphrase; which copy was shown to which verifier is rebuilt from the log,
- * so a copy is never shown to a second verifier after a move.
+ * so a copy is never shown to a second verifier after a move. The file's log
+ * is merged before any record is held (TM-29y), so a merge refused holds none.
  */
 
 import {
@@ -29,6 +30,7 @@ import { credentialCopySha256, validatePresentationLog, type PresentationLogEntr
 import { decryptKeyBackup, encryptKeyBackup } from "./crypto/jwe";
 import type { WalletCore } from "./core";
 import { waitingCount, waitingKeys } from "./door-decision";
+import { handoffKeys } from "./handoff";
 import { WalletError } from "./errors";
 import { probeArtifact } from "./records";
 import { exportedHelperSets, keepClaims, storedClaims } from "./recovery";
@@ -82,7 +84,8 @@ export class Transfer {
     const log = await this.core.log.list();
     const helperSets = await exportedHelperSets(this.core);
     // A waiting decision's key stays with its transaction, on this device: bound to nothing, it would bind nothing elsewhere.
-    const waiting = await waitingKeys(this.core);
+    // So does a handoff's copy key that no held copy is bound to yet, as at an open keep choice (TM-29y, ADR-0049 §5 B).
+    const waiting = new Set([...(await waitingKeys(this.core)), ...(await handoffKeys(this.core))]);
     const backupKeys = async () => (await this.core.keys.backupEntries()).filter((k) => !waiting.has(k.keyid));
     const file: HolderExport = {
       formatVersion: HOLDER_EXPORT_FORMAT,
@@ -137,6 +140,10 @@ export class Transfer {
 
     const log = value.presentationLog ?? [];
     if (!validatePresentationLog(log).ok) throw new WalletError("IMPORT_INVALID", "the presentation log is invalid");
+    // The log first, then the records (TM-29y, ADR-0049 §7), as a door's decision is logged before it is held: a merge
+    // the log refuses holds nothing, so no copy is held here marked with no line saying whose it is, which this
+    // device's next export would carry as no one's.
+    await this.mergeLog(log);
     const shownTo = new Map<string, string>();
     for (const entry of log) {
       if (entry.kind === "presentation") for (const c of entry.credentials) if (!shownTo.has(c.copySha256)) shownTo.set(c.copySha256, entry.verifier);
@@ -160,7 +167,6 @@ export class Transfer {
       });
       records++;
     }
-    await this.mergeLog(log);
     return { records, dropped, keysRestored, keysLeftLocked: value.encryptedKeyBackup !== null && opts.passphrase === undefined, report };
   }
 

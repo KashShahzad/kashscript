@@ -23,6 +23,7 @@ import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url, bytes
 import type { Copy } from "../copy";
 import type { BlobStore, HardwareRoot, HardwareSigners, RootInfo, RootProvider, RootWhere, Transport, WalletPlatform } from "../platform";
 import { systemClock, systemRandom } from "../platform";
+import { holdForTheProcess } from "../adapters/store-hold";
 import { getInflate } from "@kashscript/attest/holder";
 
 export type UnavailableReason = "no-secure-hardware" | "no-screen-lock" | "system-too-old";
@@ -119,8 +120,28 @@ export function nativeSigners(native: NativeRootModule, copy: Copy): HardwareSig
   };
 }
 
-export function nativePlatform(native: NativeRootModule, copy: Copy, transport: Transport | null): WalletPlatform {
-  return { roots: nativeRootProvider(native, copy), store: nativeBlobStore(native), random: systemRandom, now: systemClock, transport, signers: nativeSigners(native, copy) };
+/**
+ * The name of the store the native module keeps, for the process's hold (TM-29y, ADR-0049 §3): its blob store is the
+ * app's own private files, so the module the app loads is one store, whichever copy of it a caller holds.
+ */
+export const EXPO_STORE = "@kashscript/wallet/expo:the-app-files";
+
+/**
+ * The phone's platform. `store` names the blob store for the hold (TM-29y): the app's own files when the module is the
+ * one the app loads (`EXPO_STORE`), or a stand-in module itself, which keeps a store of its own. The store is held for
+ * the life of the process, there being no Web Lock on a phone: a second wallet over it is refused (`OPEN_ALREADY`)
+ * until the first is closed (`wallet.close()`).
+ */
+export function nativePlatform(native: NativeRootModule, copy: Copy, transport: Transport | null, store: unknown = native): WalletPlatform {
+  return {
+    roots: nativeRootProvider(native, copy),
+    store: nativeBlobStore(native),
+    random: systemRandom,
+    now: systemClock,
+    transport,
+    signers: nativeSigners(native, copy),
+    holdStore: holdForTheProcess(store),
+  };
 }
 
 export interface RuntimeCheck {

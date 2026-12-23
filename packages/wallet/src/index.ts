@@ -36,6 +36,7 @@ import { Receive } from "./receive";
 import { Records } from "./records";
 import { Recovery } from "./recovery";
 import { Relationships, type ProofChoice, type Relationship } from "./relationships";
+import { RunStore } from "./run-store";
 import { Sessions } from "./session";
 import { Signing } from "./sign";
 import { ThankYous } from "./thank-you";
@@ -47,7 +48,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.15" as const;
+export const WALLET_VERSION = "0.1.0-alpha.16" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -60,9 +61,13 @@ export class Wallet {
   readonly sign: Signing;
   readonly recovery: Recovery;
   private readonly transfer: Transfer;
+  private closing: Promise<void> | null = null;
 
   /** @internal — use {@link openWallet}. */
-  constructor(private readonly core: WalletCore) {
+  constructor(
+    private readonly core: WalletCore,
+    private readonly closeRun: () => Promise<void> = async () => undefined,
+  ) {
     this.receive = new Receive(core);
     this.present = new Present(core);
     this.doors = new Doors(core);
@@ -90,6 +95,17 @@ export class Wallet {
   /** Wipe the vault key from memory. Apps call this when they go to the background. */
   lock(): void {
     this.core.vault.lock();
+  }
+
+  /**
+   * Close this wallet (TM-29y, ADR-0049 §3): from the call on it reads and writes nothing (`CLOSED`), writes already
+   * begun finish, the vault key is wiped, and the store is given back, so another wallet can then be made over it — in
+   * the same app, the same page, or another tab. A closed wallet never opens again: make a new one. Calling it again
+   * returns the first call's promise. An app keeps the wallet it made, and closes it before it makes another.
+   */
+  close(): Promise<void> {
+    this.closing ??= this.closeRun();
+    return this.closing;
   }
 
   readonly copy = (): WalletCore["copy"] => this.core.copy;
@@ -170,34 +186,41 @@ export class Wallet {
  * A new wallet comes back unlocked; an existing one comes back locked.
  *
  * One run at a store (TM-29x step 2, ADR-0048's dated note): the platform's hold is asked first, before anything is
- * read. A run that does not hold its store never opens (`OPEN_ELSEWHERE`), so on a platform that asks a hold every run
- * that exists holds its store, and only such a run ever reads an entry as an earlier run's (`receive.resume`). A run
- * that holds it and then fails to open gives it back. A platform that asks none (Expo) holds nothing, so an app makes
- * its wallet once per process there (TM-29x's fresh read).
+ * read. A run that does not hold its store never opens (`OPEN_ELSEWHERE`, or the hold's own `OPEN_ALREADY`), so on a
+ * platform that asks a hold every run that exists holds its store, and only such a run ever reads an entry as an
+ * earlier run's (`receive.resume`). A run that holds it and then fails to open gives it back, and `wallet.close()`
+ * gives it back when the run is over (TM-29y, ADR-0049 §3). The web holds a store for the tab, Expo for the process.
  */
 export async function openWallet(platform: WalletPlatform, config: WalletConfig = {}): Promise<Wallet> {
-  if (platform.holdStore === undefined) return openHeld(platform, config);
+  if (platform.holdStore === undefined) return openHeld(platform, config, async () => undefined);
   const giveUp = await platform.holdStore();
   if (giveUp === null) throw new WalletError("OPEN_ELSEWHERE", "another run holds this wallet's store");
   try {
-    return await openHeld(platform, config);
+    return await openHeld(platform, config, async () => {
+      await giveUp();
+    });
   } catch (e) {
-    giveUp();
+    await giveUp();
     throw e;
   }
 }
 
-async function openHeld(platform: WalletPlatform, config: WalletConfig): Promise<Wallet> {
+async function openHeld(platform: WalletPlatform, config: WalletConfig, giveUp: () => Promise<void>): Promise<Wallet> {
   const copy = copyWith(config.copy);
-  const vaultExists = await Vault.exists(platform.store);
+  // This run's own view of the store: closed by `wallet.close()`, after which it touches the store no more.
+  const store = new RunStore(platform.store);
+  const vaultExists = await Vault.exists(store);
   let root = await platform.roots.open();
   if (root === null) {
     if (vaultExists) throw new WalletError("ROOT_LOST", "a vault exists but its root is gone");
     root = await platform.roots.create();
   }
   const vault = vaultExists
-    ? await Vault.open(platform.store, root, platform.random, copy.unlockPrompt)
-    : await Vault.create(platform.store, root, platform.random, copy.unlockPrompt);
+    ? await Vault.open(store, root, platform.random, copy.unlockPrompt)
+    : await Vault.create(store, root, platform.random, copy.unlockPrompt);
+  // A record's write an earlier run left unfinished is removed now, before this run writes anything (TM-29y's fresh
+  // read). An orphan is never listed, so a sweep the store refuses now is tried again at the next open.
+  if (vaultExists) await vault.removeOrphans().catch(() => undefined);
   const pinned = config.pinnedPublishers ?? [];
   const keys = new KeyRegistry(vault, root, platform.random, platform.now, platform.signers ?? null, copy.signPrompt);
   const trust = new TrustStore(vault, pinned, platform.now);
@@ -217,7 +240,12 @@ async function openHeld(platform: WalletPlatform, config: WalletConfig): Promise
     platform.transport,
     config.authorizationRedirectUri ?? null,
   );
-  return new Wallet(core);
+  // Closing: the store first, so nothing more is begun and what was begun lands; then the key; then the hold.
+  return new Wallet(core, async () => {
+    await store.close();
+    vault.close();
+    await giveUp();
+  });
 }
 
 export { WalletError, ERROR_MESSAGES, isWalletError, type WalletErrorCode } from "./errors";

@@ -27,11 +27,12 @@
  *                 key, the time to ask again and the door's rule in the vault, and `resume` asks the deferred endpoint
  *                 (§9) on the app's schedule, never by push (d91), no sooner than the interval. The copy is kept only if
  *                 bound to the key first proved; a transaction that ends without one removes the key and the entry
- *   or busy       the credential endpoint answered 408, 429 or 5xx: the desk is down, busy or slow, and bound nothing
- *                 (RFC 9110 §15.5.9, §15.6; RFC 6585 §4). The entry becomes a credential request — the token, the
- *                 endpoints and the key kept — and `resume` asks again, no sooner than `REQUEST_RETRY_SEC`, with a
- *                 fresh nonce and a fresh proof by the same key (OpenID4VCI 1.0 §7.1, §8.3.1.2). A connection lost at
- *                 the yes is still a refusal: it says nothing of what the desk did (TM-29w, ADR-0047 §5)
+ *   or busy       the credential endpoint, or the nonce endpoint before it (TM-29y, ADR-0049 §6), answered 408, 429 or
+ *                 5xx: the desk is down, busy or slow, and bound nothing (RFC 9110 §15.5.9, §15.6; RFC 6585 §4). The
+ *                 entry becomes a credential request — the token, the endpoints and the key kept — and `resume` asks
+ *                 again, no sooner than `REQUEST_RETRY_SEC`, with a fresh nonce and a fresh proof by the same key
+ *                 (OpenID4VCI 1.0 §7.1, §8.3.1.2). A connection lost at the yes is still a refusal: it says nothing of
+ *                 what the desk did (TM-29w, ADR-0047 §5)
  *   lost          an entry an earlier run of the app left (its answer, or its keep choice, went with the app's memory)
  *                 is cleared, its key with it, at the next `resume`; one live in this run is left alone (ADR-0047 §4)
  *
@@ -51,6 +52,7 @@ import { fill, type Copy } from "./copy";
 import { bytesToHex } from "./crypto/bytes";
 import type { JsonResponse, WalletCore } from "./core";
 import { WalletError, type WalletErrorCode } from "./errors";
+import { clearLeftHandoffs } from "./handoff";
 import type { RecordLocal } from "./records";
 import { asOffer, holdPending, httpsOrigin, isPlainObject, parseInput, PRE_AUTH, PROOF_TYP, wellKnown, type CredentialOffer, type PendingRecords } from "./receive";
 import { counterpartyOf } from "./relationships";
@@ -343,28 +345,28 @@ async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, 
 
   // Only now, with a live token: first the entry naming the slot the key will be made in, then the key, made in it —
   // so a refused answer or offer leaves nothing behind, and whatever stops the app, the key can be cleared later by
-  // that name alone (TM-29w, ADR-0047 §4).
+  // that name alone (TM-29w, ADR-0047 §4). The entry is live in this run from before it is written, so a resume that
+  // lands while it is written never reads it as an earlier run's (TM-29y's fresh read). A write that fails is cleared
+  // by the refusal below, the entry removed before it is unmarked.
   const slot = await core.vault.newSlot();
   const name = PREFIX.waiting + slot;
   named.name = name;
   named.slot = slot;
   const base = { v: 2, begunAtUnix: core.now(), keySlot: slot, counterparty: origin, door: at.door } as const;
-  await core.vault.put(name, { ...base, kind: "asking" } satisfies Asking);
   liveIn(core).add(name);
+  await core.vault.put(name, { ...base, kind: "asking" } satisfies Asking);
   const key = await core.keys.create("copy", { slot });
-  const nonceRes = await core.send({ url: nonceEndpoint, method: "POST", headers: {}, body: null }, []);
-  const cNonce = isPlainObject(nonceRes.json) ? nonceRes.json.c_nonce : undefined;
-  if (nonceRes.status !== 200 || typeof cNonce !== "string") throw new WalletError("ISSUER_REFUSED", `nonce endpoint answered ${nonceRes.status}`);
-  const res = await askCopy(core, { issuer, credentialEndpoint, configurationId: configId, accessToken }, key.keyId, cNonce);
-  // An answer that comes after its wait ended (30 days out, ADR-0047 §3) finds its entry and its key gone: nothing of
-  // it is kept, and nothing is written again under that name.
-  if ((await core.vault.get(name)) === null) throw new WalletError("RECORD_REFUSED", "the wait ended before the desk's answer came, and its key is gone");
   const asked = { ...base, accessToken, rule: at.rule.envelope, adoption: at.adoption?.envelope ?? null };
   // Collected later, if at all, from the deferred endpoint: on the door's origin too.
   const deferred = (): string | null => (meta.deferred_credential_endpoint === undefined ? null : sameOrigin(meta.deferred_credential_endpoint));
-  if (res.status === 202) return wait(core, res, name, asked, deferred());
-  if (busy(res.status)) {
-    // Down, busy or slow: nothing was bound, and the copy is asked for again later (ADR-0047 §5).
+  // An answer that comes after its wait ended (30 days out, ADR-0047 §3) finds its entry and its key gone: nothing of
+  // it is kept, and nothing is written again under that name.
+  const stillWaited = async (): Promise<void> => {
+    if ((await core.vault.get(name)) === null) throw new WalletError("RECORD_REFUSED", "the wait ended before the desk's answer came, and its key is gone");
+  };
+  // Down, busy or slow: nothing was bound, and the copy is asked for again later (ADR-0047 §5), the token, the endpoints
+  // and the key kept, with the same 30 days from the yes.
+  const later = async (): Promise<DoorDecision> => {
     const entry: Request = {
       ...asked,
       kind: "request",
@@ -378,7 +380,20 @@ async function redeem(core: WalletCore, offer: CredentialOffer, origin: string, 
     };
     await core.vault.put(name, entry);
     return { status: "waiting", counterparty: origin, notBeforeUnix: entry.notBeforeUnix };
+  };
+  const nonceRes = await core.send({ url: nonceEndpoint, method: "POST", headers: {}, body: null }, []);
+  // The nonce endpoint down, busy or slow at the yes is a wait too (TM-29y, ADR-0049 §6), as at an ask again: the key
+  // was made and proved to no one, since the nonce request carries nothing of the wallet's (OpenID4VCI 1.0 §7.1).
+  if (busy(nonceRes.status)) {
+    await stillWaited();
+    return later();
   }
+  const cNonce = isPlainObject(nonceRes.json) ? nonceRes.json.c_nonce : undefined;
+  if (nonceRes.status !== 200 || typeof cNonce !== "string") throw new WalletError("ISSUER_REFUSED", `nonce endpoint answered ${nonceRes.status}`);
+  const res = await askCopy(core, { issuer, credentialEndpoint, configurationId: configId, accessToken }, key.keyId, cNonce);
+  await stillWaited();
+  if (res.status === 202) return wait(core, res, name, asked, deferred());
+  if (busy(res.status)) return later();
   if (res.status !== 200 || !isPlainObject(res.json)) throw new WalletError("ISSUER_REFUSED", `credential endpoint answered ${res.status}`);
   const kept = await keepDecision(core, oneCopy(res.json, key.keyId), key.keyId, origin, at, retentionOf(res.json));
   if (kept.status === "stored") {
@@ -543,6 +558,9 @@ export function resumeWaiting(core: WalletCore): Promise<readonly ResumeResult[]
 }
 
 async function resumeOnce(core: WalletCore): Promise<readonly ResumeResult[]> {
+  // A handoff an earlier run left, stopped before its records were held or with its keep choice open: its keys go, by
+  // the slots its entry named, then the entry. Nothing is reported for it (TM-29y, ADR-0049 §5 B).
+  await clearLeftHandoffs(core);
   const out: ResumeResult[] = [];
   const held = await heldCopies(core);
   const liveNow = liveIn(core);

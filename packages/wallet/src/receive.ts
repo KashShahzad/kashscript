@@ -38,8 +38,10 @@ import { buf, bytesToBase64Url, bytesToHex, utf8 } from "./crypto/bytes";
 import type { WalletCore } from "./core";
 import { resumeWaiting, settleChoice, type ResumeResult } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
+import { beginHandoff, dropHandoff, endHandoff, type BegunHandoff } from "./handoff";
 import { detectKind, type RecordLocal } from "./records";
 import { counterpartyOf, type ProofChoice } from "./relationships";
+import { PREFIX } from "./vault";
 
 export const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
 const AUTH_CODE = "authorization_code";
@@ -279,24 +281,33 @@ export class Receive {
       throw new WalletError("ISSUER_REFUSED", `token endpoint answered ${token.status}${isPlainObject(token.json) ? ` ${String(token.json.error)}` : ""}`);
     }
 
+    // What each record asked for is, read before any key is made: a configuration the metadata lacks refuses here.
+    const plan = offer.credential_configuration_ids.map((configId) => {
+      const config = configs[configId];
+      if (!isPlainObject(config)) throw new WalletError("ISSUER_REFUSED", `no configuration ${configId}`);
+      // d62(d)3: a credential shown to more than one viewer is shown through copies — so
+      // every SD-JWT a door may read arrives as a batch, one key per future viewer.
+      return { configId, config, isCopyBatch: config.format === "dc+sd-jwt" && config.vct !== THANK_YOU_VCT };
+    });
+    const perBatch = Math.max(1, Math.min(this.core.batchSize, issuerBatch));
+    const copyCount = plan.filter((p) => p.isCopyBatch).length * perBatch;
+
     // Only now, with a live token, are keys made — so a refused offer changes nothing.
     const relationship = await this.core.relationships.ensureKey(await this.core.relationships.ensure(view.counterparty));
+    // The entry first, naming the slots the copy keys will be made in, then each key in its slot (TM-29y, ADR-0049
+    // §5 B): whatever stops the app before their records are held, the keys are cleared later by those names alone.
+    const begun = copyCount > 0 ? await beginHandoff(this.core, view.counterparty, copyCount) : null;
+    let nextSlot = 0;
     const copyKeys: string[] = [];
     const items: { record: HeldRecord; local: RecordLocal; needsKeep: boolean }[] = [];
     const unlistedIssuers = new Set<string>();
     try {
-      for (const configId of offer.credential_configuration_ids) {
-        const config = configs[configId];
-        if (!isPlainObject(config)) throw new WalletError("ISSUER_REFUSED", `no configuration ${configId}`);
+      for (const { configId, config, isCopyBatch } of plan) {
         const format = config.format;
-        // d62(d)3: a credential shown to more than one viewer is shown through copies — so
-        // every SD-JWT a door may read arrives as a batch, one key per future viewer.
-        const isCopyBatch = format === "dc+sd-jwt" && config.vct !== THANK_YOU_VCT;
         const keyIds: string[] = [];
         if (isCopyBatch) {
-          const n = Math.max(1, Math.min(this.core.batchSize, issuerBatch));
-          for (let i = 0; i < n; i++) {
-            const k = await this.core.keys.create("copy");
+          for (let i = 0; i < perBatch; i++) {
+            const k = await this.core.keys.create("copy", { slot: (begun as BegunHandoff).keySlots[nextSlot++]! });
             copyKeys.push(k.keyId);
             keyIds.push(k.keyId);
           }
@@ -368,14 +379,26 @@ export class Receive {
         for (const k of keyIds) if (isCopyBatch && !usedCopies.has(k)) await this.core.keys.remove(k);
       }
     } catch (e) {
-      for (const k of copyKeys) await this.core.keys.remove(k);
+      // Refused: the keys its entry names go, then the entry. A failure here leaves the entry for the next `resume`,
+      // and what is thrown is the handoff's own refusal.
+      if (begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
       throw e;
     }
 
     const pending: PendingRecords = { counterparty: view.counterparty, unlistedIssuers: [...unlistedIssuers], items, copyKeys };
-    // The keep choice is the app's to hand back, and the wallet keeps its own text of it (TM-29x, ADR-0048 §4).
-    if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending: handOut(this.core, pending, null) };
-    return { status: "stored", slots: await this.keepAll(pending) };
+    // The keep choice is the app's to hand back, and the wallet keeps its own text of it (TM-29x, ADR-0048 §4), with the
+    // name of the entry that names its keys, live in this run until the choice is made (TM-29y).
+    if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending: handOut(this.core, pending, begun?.name ?? null) };
+    let slots: readonly string[];
+    try {
+      slots = await this.keepAll(pending);
+    } catch (e) {
+      // Not held: the keys no held copy is bound to go, as a refused handoff's do.
+      if (begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
+      throw e;
+    }
+    if (begun !== null) await endHandoff(this.core, begun.name);
+    return { status: "stored", slots };
   }
 
   /**
@@ -458,6 +481,8 @@ export class Receive {
       }
       const slots = await this.keepAll(own);
       await settleChoice(this.core, own.copyKeys, true);
+      // A handoff's entry goes once its records are held (TM-29y).
+      if (entry !== null && entry.startsWith(PREFIX.handoff)) await endHandoff(this.core, entry);
       return { status: "stored", slots };
     } catch (e) {
       // Not kept, and not ended: the choice is the person's to make again, as before.
@@ -478,6 +503,8 @@ export class Receive {
     await settleChoice(this.core, choice.own.copyKeys, false);
     const bound = new Set((await this.core.records.list()).flatMap((e) => (e.local.boundKey === null ? [] : [e.local.boundKey])));
     for (const k of choice.own.copyKeys) if (!bound.has(k)) await this.core.keys.remove(k);
+    // A handoff's entry goes after its keys (TM-29y).
+    if (choice.entry !== null && choice.entry.startsWith(PREFIX.handoff)) await dropHandoff(this.core, choice.entry);
   }
 
   private keepAll(pending: PendingRecords): Promise<readonly string[]> {
@@ -485,8 +512,20 @@ export class Receive {
   }
 }
 
-/** Keep what a handoff, or a door's decision, built — and write the holder's log lines that come with it. */
+/**
+ * Keep what a handoff, or a door's decision, built — and write the holder's log lines that come with it.
+ *
+ * The log first, then the records (TM-29y, ADR-0049 §2), as `claimCopies` logs before it marks: a line the log refuses
+ * holds nothing, so no copy is ever held and marked with no line saying whose it is, which an export and an import
+ * would make no one's. A line already in the log, by its text, is not written again, so a keep tried again after a
+ * hold that failed does not double it. A stop between the two leaves a true line about a copy not held.
+ */
 export async function holdPending(core: WalletCore, pending: PendingRecords): Promise<readonly string[]> {
+  if (pending.log !== undefined && pending.log.length > 0) {
+    const have = new Set((await core.log.list()).map((e) => JSON.stringify(e)));
+    const fresh = pending.log.filter((e) => !have.has(JSON.stringify(e)));
+    if (fresh.length > 0) await core.log.append(...fresh);
+  }
   const slots: string[] = [];
   for (const item of pending.items) {
     let record = item.record;
@@ -501,6 +540,5 @@ export async function holdPending(core: WalletCore, pending: PendingRecords): Pr
     }
     slots.push(await core.records.hold(record, item.local));
   }
-  if (pending.log !== undefined && pending.log.length > 0) await core.log.append(...pending.log);
   return slots;
 }
