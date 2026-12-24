@@ -12,7 +12,9 @@
  * records sorted by `recordId`, so the same holdings always produce the same
  * bytes. That is safe for every artifact in use, because each signature covers
  * base64 payload bytes (DSSE), canonical bytes (Kash-Event, countersign) or a
- * verbatim string (Indus tokens) — never the JSON text around it.
+ * verbatim string (Indus tokens) — never the JSON text around it. Of an
+ * envelope it writes what DSSE defines and nothing else (KS-A1b): a member
+ * outside that is signed by nobody, and is no part of the record.
  *
  * Verification here never touches the network. Status lists are checked only
  * if they are carried in the file or passed in by a caller that fetched them.
@@ -20,8 +22,11 @@
 
 import { canonicalize, isAlgorithmUnsupported, verifyEventForKey, type SignedKashEvent } from "@kashscript/identity-core";
 import { base64ToBytes, base64UrlToBytes } from "../ed25519";
-import { contentIdOf, recordIdOf } from "./record-id";
-import { verifyEnvelope, type DsseEnvelope } from "../dsse";
+import { AttestError } from "../errors";
+import { artifactNestsTooDeep, bareArtifact, contentIdOf, recordIdOf } from "./record-id";
+import { bareEnvelope, verifyEnvelope, type DsseEnvelope } from "../dsse";
+import { hasEnvelopeShape } from "../envelope-payload";
+import { NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
 import { isRegisteredDst, lookupDst, type DstFamily } from "../dst";
 import { verifyCountersignBundle, type CountersignBundle } from "../countersign";
 import { askedOnce, heldResolver, namedKey } from "../check-keys";
@@ -55,7 +60,8 @@ import {
   type TrustListReport,
 } from "./trust-list";
 import { checkStatus, statusEntryOf, verifyStatusList, type StatusListEntry, type StatusListReport, type StatusVerdict } from "./status-list";
-import type { InflateFunction } from "./gzip";
+import { STATUS_LIST_MAX_BYTES, gunzip, type InflateFunction } from "./gzip";
+import { withWholeTag } from "../utf8";
 
 export const HOLDER_EXPORT_FORMAT = "kashscript-holder-export/1" as const;
 
@@ -226,7 +232,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 const iso = (unix: number): string => new Date(unix * 1000).toISOString().replace(".000Z", "Z");
 
-export { contentIdOf, recordIdOf };
+export { bareArtifact, contentIdOf, recordIdOf };
 
 /** An expiry the issuer signed into the record — the ceiling on the wallet's retention. */
 function signedExpiryOf(payload: unknown): number | null {
@@ -326,7 +332,7 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
   return {
     tag: env.payloadType,
     family: lookupDst(env.payloadType)?.family ?? "dsse-type",
-    signer: verified[0] ?? env.signatures[0]?.keyid ?? null,
+    signer: verified[0] ?? (typeof env.signatures[0]?.keyid === "string" ? env.signatures[0].keyid : null),
     signerCandidates: verified,
     signatureOk: verified.length > 0,
     keySources,
@@ -399,7 +405,7 @@ async function analyseKashEvent(value: unknown, ctx: HeldRecordContext): Promise
   let ok = false;
   if (key !== null) {
     try {
-      ok = await verifyEventForKey(event, keyOfResolved(key));
+      ok = await verifyEventForKey(withWholeTag(event), keyOfResolved(key));
     } catch (err) {
       if (isAlgorithmUnsupported(err)) throw err;
       ok = false;
@@ -482,11 +488,18 @@ async function analyseIndusToken(value: unknown, ctx: HeldRecordContext): Promis
 async function analyseSdJwt(value: unknown, ctx: HeldRecordContext): Promise<Analysis> {
   if (typeof value !== "string") return emptyAnalysis("MALFORMED_ARTIFACT", "an SD-JWT is a string");
   // A held credential: no key binding. Its `exp` is judged below as the
-  // retention the issuer signed, so it is not also judged here as a failure.
-  const r = await verifySdJwt(value, { resolveKey: ctx.resolveKey, requireKeyBinding: false, nowSec: 0 });
-  if (r.reason === "MALFORMED_SD_JWT") return emptyAnalysis("MALFORMED_ARTIFACT", "not an SD-JWT");
+  // retention the issuer signed, and an `nbf` still ahead is no fault in a
+  // record kept, so neither is judged here against the clock; their form is
+  // (KS-A1, ADR-0050 §3.4).
+  const r = await verifySdJwt(value, { resolveKey: ctx.resolveKey, requireKeyBinding: false, judgeCredentialTimes: false });
+  // The reader's own words: not an SD-JWT at all, one nested past what it walks (KS-A1c), or one that names a
+  // member twice (KS-A1b).
+  if (r.reason === "MALFORMED_SD_JWT") return emptyAnalysis("MALFORMED_ARTIFACT", r.notes[0] ?? "not an SD-JWT");
   const signer = r.issuer === null ? null : stripFragment(r.issuer);
-  const exp = r.claims !== null && isInt(r.claims.exp) ? r.claims.exp : null;
+  // A NumericDate may be a fraction (RFC 7519 §2), and a manifest's dates are whole seconds: the ceiling is the
+  // whole second at or before it, so nothing is held past what the issuer signed (KS-A1b).
+  const end = r.claims?.exp;
+  const exp = typeof end === "number" && Number.isFinite(end) ? Math.floor(end) : null;
   return {
     tag: r.vct,
     family: r.vct === null ? null : lookupDst(r.vct)?.family ?? "sd-jwt-vct",
@@ -549,8 +562,18 @@ function sessionAnchorNote(r: SessionReceiptReport): string[] {
 
 /* ── one record ────────────────────────────────────────────────────────── */
 
+/** Whether JCS can write a value: JSON may hold a number no double can, read as Infinity, and that has no such form. */
+function hasCanonicalForm(value: unknown): boolean {
+  try {
+    canonicalize(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function manifestIsWellFormed(m: unknown): m is HoldingManifest {
-  if (!isPlainObject(m) || !isPlainObject(m.type)) return false;
+  if (!isPlainObject(m) || !isPlainObject(m.type) || nestsTooDeep(m)) return false;
   return (
     typeof m.recordId === "string" &&
     typeof m.issuer === "string" &&
@@ -561,7 +584,7 @@ function manifestIsWellFormed(m: unknown): m is HoldingManifest {
     isInt(m.receivedAtUnix) &&
     (m.expiresAtUnix === null || isInt(m.expiresAtUnix)) &&
     (m.retentionSource === "record" || m.retentionSource === "issuer-declared" || m.retentionSource === "none-declared") &&
-    (m.status === null || isPlainObject(m.status)) &&
+    (m.status === null || (isPlainObject(m.status) && hasCanonicalForm(m.status))) &&
     (m.listing === "listed" || m.listing === "unlisted") &&
     (m.keptUnlistedAtUnix === null || isInt(m.keptUnlistedAtUnix))
   );
@@ -580,7 +603,7 @@ async function analyse(artifact: HeldArtifact | null, ctx: HeldRecordContext): P
   if (kind === "indus-token") return analyseIndusToken(artifact.value, ctx);
   if (kind === "sd-jwt") return analyseSdJwt(artifact.value, ctx);
   if (kind === "session-receipt") return analyseSession(artifact.value, ctx);
-  return emptyAnalysis("MALFORMED_ARTIFACT", `unknown artifact kind ${JSON.stringify(kind)}`);
+  return emptyAnalysis("MALFORMED_ARTIFACT", typeof kind === "string" ? `unknown artifact kind ${JSON.stringify(kind)}` : "its kind is not a string");
 }
 
 export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordContext): Promise<HeldRecordReport> {
@@ -589,9 +612,14 @@ export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordCont
   const reasons: HeldRecordFailureReason[] = [];
   const artifact = isPlainObject(record) && isPlainObject(record.artifact) ? (record.artifact as unknown as HeldArtifact) : null;
   const kind = artifact?.kind;
+  // Past what attest walks, it is neither read nor named: its id would walk it too (KS-A1c).
+  const tooDeep = artifact !== null && artifactNestsTooDeep(artifact);
+  let computedId = "";
   let a: Analysis;
   try {
-    a = await analyse(artifact, ctx);
+    // Named before it is read: one that has no id, since it has no value or JCS cannot write what it has, is not read (KS-A1d).
+    if (artifact !== null && !tooDeep) computedId = await recordIdOf(artifact);
+    a = tooDeep ? emptyAnalysis("MALFORMED_ARTIFACT", `the artifact ${NESTS_TOO_DEEP}`) : await analyse(artifact, ctx);
   } catch (err) {
     // One record anyone could have mangled never stops the rest of a wallet from being judged (AU-3, A7-04).
     if (isAlgorithmUnsupported(err)) throw err;
@@ -599,7 +627,6 @@ export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordCont
   }
   if (a.failure !== null) reasons.push(a.failure);
 
-  const computedId = artifact === null ? "" : await recordIdOf(artifact);
   const m = isPlainObject(record) ? record.manifest : null;
   const notes = [...a.notes];
   const signedEntry = statusEntryOf(a.signedPayload);
@@ -750,27 +777,56 @@ export interface VerifyHolderExportOptions {
   readonly inflate?: InflateFunction | undefined;
 }
 
+/**
+ * What the status lists of one file may come to together, unpacked: 64 MiB, which is 64 of the greatest or 4,096 of the
+ * least. Each is kept until the report is done, so a bound on one is not yet a bound on a file (KS-A1e). A hypothesis,
+ * and this line is the one edit.
+ */
+const MOST_LIST_BYTES_OF_ONE_FILE = 64 * STATUS_LIST_MAX_BYTES;
+
 /** Field names that may only ever appear inside the encrypted backup. */
 const PRIVATE_KEY_FIELDS = new Set(["privateKey", "privateKeyHex", "privateKeyB64", "privateSeed", "secretKey", "seed", "masterSeed"]);
 
-function findPlaintextKey(value: unknown, path: string): string | null {
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      const hit = findPlaintextKey(value[i], `${path}[${i}]`);
-      if (hit !== null) return hit;
-    }
-    return null;
-  }
-  if (!isPlainObject(value)) return null;
-  // A JWK with its private parameter.
-  if (typeof value.kty === "string" && value.d !== undefined) return `${path}.d`;
-  for (const [k, v] of Object.entries(value)) {
-    if (path === "$" && k === "encryptedKeyBackup") continue;
-    if (PRIVATE_KEY_FIELDS.has(k) && v !== null && v !== undefined) return `${path}.${k}`;
-    const hit = findPlaintextKey(v, `${path}.${k}`);
-    if (hit !== null) return hit;
+/** A value in the file: what it is called there, and what holds it. */
+interface Placed {
+  readonly value: unknown;
+  readonly at: string | number;
+  readonly within: Placed | null;
+}
+
+/**
+ * Where a private key lies in the clear, the first in the file's own order, or null. A check on the file, not on a
+ * record, so it looks inside the members DSSE does not define too, which every reader of the record ignores: a key
+ * there has left the wallet all the same. For the same reason no depth ends it, so it keeps a list of what is still
+ * to look at, and never calls itself (KS-A1c).
+ */
+function findPlaintextKey(file: unknown): string | null {
+  const left: Placed[] = [{ value: file, at: "$", within: null }];
+  while (left.length > 0) {
+    const here = left.pop()!;
+    const { value, at, within } = here;
+    if (within !== null && typeof at === "string" && PRIVATE_KEY_FIELDS.has(at) && value !== null && value !== undefined) return placeOf(here);
+    // A JWK with its private parameter.
+    if (isPlainObject(value) && typeof value.kty === "string" && value.d !== undefined) return placeOf({ value: value.d, at: "d", within: here });
+    const inside: Placed[] = Array.isArray(value)
+      ? value.map((v: unknown, i) => ({ value: v, at: i, within: here }))
+      : isPlainObject(value)
+        ? Object.entries(value).map(([k, v]) => ({ value: v, at: k, within: here }))
+        : [];
+    // The last to go on the list is the next to be looked at.
+    for (const p of inside.reverse()) if (within !== null || p.at !== "encryptedKeyBackup") left.push(p);
   }
   return null;
+}
+
+/** Its path in the file; or, inside an envelope, that envelope's, and never what a member DSSE does not define is called (KS-A1b). */
+function placeOf(found: Placed): string {
+  const way: Placed[] = [];
+  for (let p: Placed | null = found; p !== null; p = p.within) way.push(p);
+  way.reverse();
+  const envelope = way.findIndex((p) => p !== found && hasEnvelopeShape(p.value));
+  const path = (envelope < 0 ? way : way.slice(0, envelope + 1)).map(({ at, within }) => (within === null ? at : typeof at === "number" ? `[${at}]` : `.${at}`)).join("");
+  return envelope < 0 ? path : `${path}, in a member DSSE does not define`;
 }
 
 const B64U = /^[A-Za-z0-9_-]*$/;
@@ -789,10 +845,13 @@ function backupShape(b: unknown): "absent" | "present" | "malformed" {
   return "present";
 }
 
-/** Records sorted by id, then RFC 8785 canonical JSON: the byte-stable form. */
+/** Records sorted by id, each envelope in the bare form, then RFC 8785 canonical JSON: the byte-stable form. */
 export function serializeHolderExport(e: HolderExport): string {
-  const records = [...e.records].sort((x, y) => (x.manifest.recordId < y.manifest.recordId ? -1 : x.manifest.recordId > y.manifest.recordId ? 1 : 0));
-  return canonicalize({ ...e, records });
+  const records = [...e.records]
+    .sort((x, y) => (x.manifest.recordId < y.manifest.recordId ? -1 : x.manifest.recordId > y.manifest.recordId ? 1 : 0))
+    .map((r) => (isPlainObject(r) && isPlainObject(r.artifact) ? { ...r, artifact: bareArtifact(r.artifact) } : r));
+  const bare = (lists: readonly DsseEnvelope[]): readonly DsseEnvelope[] => lists.map((l) => bareEnvelope(l));
+  return canonicalize({ ...e, records, trustLists: bare(e.trustLists), statusLists: bare(e.statusLists) });
 }
 
 export function isHolderExport(value: unknown): value is HolderExport {
@@ -860,7 +919,7 @@ async function verifyHolderExportInner(value: unknown, opts: VerifyHolderExportO
     return { ...base, ok: false, reasons: ["MALFORMED_EXPORT"], notes: ["not a kashscript-holder-export/1 file"] };
   }
 
-  const leak = findPlaintextKey(value, "$");
+  const leak = findPlaintextKey(value);
   if (leak !== null) {
     reasons.push("PLAINTEXT_PRIVATE_KEY");
     notes.push(`private key material outside the encrypted backup, at ${leak}`);
@@ -882,9 +941,21 @@ async function verifyHolderExportInner(value: unknown, opts: VerifyHolderExportO
   const resolveKey = makeKeyResolver(trustListKeyMap(trustReports), held);
 
   const statusReports: StatusListReport[] = [];
-  for (const s of value.statusLists) statusReports.push(await verifyStatusList(s, { resolveKey, nowSec, source: "carried", inflate: opts.inflate }));
-  for (const s of opts.fetchedStatusLists ?? []) statusReports.push(await verifyStatusList(s, { resolveKey, nowSec, source: "fetched", inflate: opts.inflate }));
+  let listBytes = 0;
+  const mostOfOneFile = `the status lists of one file are unpacked to ${MOST_LIST_BYTES_OF_ONE_FILE} bytes together at the most`;
+  /** Unpacks one list more while there is room for it. One that is refused counts as the greatest there may be, since it may have been unpacked so far. */
+  const inflate: InflateFunction = async (gz) => {
+    const before = listBytes;
+    listBytes += STATUS_LIST_MAX_BYTES;
+    const bits = before < MOST_LIST_BYTES_OF_ONE_FILE ? await gunzip(gz, opts.inflate) : null;
+    if (bits !== null) listBytes = before + bits.length;
+    if (bits === null || listBytes > MOST_LIST_BYTES_OF_ONE_FILE) throw new AttestError("MALFORMED_PAYLOAD", `${mostOfOneFile}, and this one is past that`);
+    return bits;
+  };
+  for (const s of value.statusLists) statusReports.push(await verifyStatusList(s, { resolveKey, nowSec, source: "carried", inflate }));
+  for (const s of opts.fetchedStatusLists ?? []) statusReports.push(await verifyStatusList(s, { resolveKey, nowSec, source: "fetched", inflate }));
   if (statusReports.some((r) => !r.ok)) reasons.push("STATUS_LIST_INVALID");
+  if (listBytes > MOST_LIST_BYTES_OF_ONE_FILE) notes.push(`${mostOfOneFile}: those past that were not read`);
 
   // v1.3: recovery helper sets, and the succession across every claim together.
   const entries: readonly unknown[] = Array.isArray(value.recoveryHelpers) ? value.recoveryHelpers : [];
@@ -922,7 +993,8 @@ async function verifyHolderExportInner(value: unknown, opts: VerifyHolderExportO
   if (value.presentationLog !== undefined && !validatePresentationLog(value.presentationLog).ok) {
     reasons.push("PRESENTATION_LOG_INVALID");
   }
-  const ids = recordReports.map((r) => r.recordId);
+  // A record that has no id is one bad record, and no two of them are the same one.
+  const ids = recordReports.map((r) => r.recordId).filter((id) => id !== "");
   if (new Set(ids).size !== ids.length) reasons.push("DUPLICATE_RECORD");
 
   const backup = backupShape(value.encryptedKeyBackup);

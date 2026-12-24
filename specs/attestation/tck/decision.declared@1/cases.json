@@ -1,0 +1,192 @@
+{
+  "profile": "decision.declared/1",
+  "lexicon": "kash.attestation@1.1.0",
+  "about": "Conformance cases for a declared decision (specs/attestation/README.md §2.6a; ADR-0050 §2). Each case is a body, with `listed: true` when a pinned, current trust list lists its did:kash issuer for application/vnd.kash.attestation+json. A reader runs the shape (kash.attestation@1.1.0), the one record type's cross-field rules (§2.2), then the profile's, and must reach `valid` with exactly the listed fault codes. The DIDs are SAMPLE strings that match the patterns; nothing here is signed. The signers and a receipt presented beside a declaration are the record reader's (`verifyDeclaredDecision`), tested with fresh keys. Reference implementation: @kashscript/attest/attestation's checkDeclaredDecision.",
+  "cases": [
+    {
+      "name": "a fund's declaration, as a did:web organisation: accepted, on one receipt, under no published rule",
+      "valid": true,
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "in practice, with a status entry on the declarer's own list, correcting its earlier declaration",
+      "valid": true,
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-21T09:00:00Z", "expiresAt": "2027-11-21T09:00:00Z", "supersedes": "e1a4c7d0b3e6f9a2c5d8e1b4a7c0d3f6e9b2a5c8d1e4f7a0b3c6d9e2f5a8b1c4", "credentialStatus": { "type": "BitstringStatusListEntry", "statusPurpose": "revocation", "statusListIndex": "4096", "statusListCredential": "https://fund.example/status/declarations/1" }, "practice": true }
+    },
+    {
+      "name": "a did:web needs no list: an organisation signing as itself on its own domain",
+      "valid": true,
+      "listed": false,
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a did:kash a pinned, current trust list lists for the attestation tag",
+      "valid": true,
+      "listed": true,
+      "body": { "issuer": "did:kash:FundKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "the same did:kash with no pinned list that lists it: nothing shows it is an organisation's key",
+      "valid": false,
+      "faults": ["DECLARER_NOT_AN_ORGANISATION"],
+      "listed": false,
+      "body": { "issuer": "did:kash:FundKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a did:kash, and no listing read at all",
+      "valid": false,
+      "faults": ["DECLARER_NOT_AN_ORGANISATION"],
+      "body": { "issuer": "did:kash:FundKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "no profile",
+      "valid": false,
+      "faults": ["DECLARED_PROFILE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "another job's profile",
+      "valid": false,
+      "faults": ["DECLARED_PROFILE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "client-signoff/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a version this reader does not read",
+      "valid": false,
+      "faults": ["DECLARED_PROFILE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/2", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a receipt is the other side's acceptance, with two signatures, never one organisation's declaration",
+      "valid": false,
+      "faults": ["DECLARED_KIND", "COUNTERPARTY_FOR_KIND"],
+      "body": { "issuer": "did:web:fund.example", "kind": "receipt", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z", "practice": true }
+    },
+    {
+      "name": "a finding is a deviation in someone's work, which the doer countersigns",
+      "valid": false,
+      "faults": ["DECLARED_KIND", "DECLARED_OUTCOME", "REFERENCE_FOR_KIND", "COUNTERPARTY_FOR_KIND"],
+      "body": { "issuer": "did:web:fund.example", "kind": "finding", "outcome": "finding", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z", "practice": true }
+    },
+    {
+      "name": "an assurance's finding on a receipt: version 1 carries accepted alone",
+      "valid": false,
+      "faults": ["DECLARED_OUTCOME"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "finding", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a not yet with reasons: no other outcome in version 1, and no reasons",
+      "valid": false,
+      "faults": ["DECLARED_OUTCOME", "DECLARED_REASONS"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "not-yet", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z", "reasons": ["receipt-unreadable"] }
+    },
+    {
+      "name": "a not yet without reasons",
+      "valid": false,
+      "faults": ["DECLARED_OUTCOME", "REASONS"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "not-yet", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "refused is a person's no, or a contest's, never an organisation's declaration",
+      "valid": false,
+      "faults": ["DECLARED_OUTCOME", "OUTCOME_FOR_KIND"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "refused", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "made on an artefact, not on a receipt",
+      "valid": false,
+      "faults": ["DECLARED_REFERENCE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "artefact", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "made against a published rule: version 1's one reference is the receipt",
+      "valid": false,
+      "faults": ["DECLARED_REFERENCE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "rule", "sha256": "7c3a9e1f5b8d2a6c4e0f7b3d9a1c5e8f2b6d0a4c7e9f3b5d1a8c6e2f4b0d9a7c", "id": "did:web:fund.example/rule/milestone-grants", "version": 1 }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "the receipt cited with a version: a hash alone names it",
+      "valid": false,
+      "faults": ["DECLARED_REFERENCE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b", "version": 1 }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "the receipt cited with a book's own id",
+      "valid": false,
+      "faults": ["DECLARED_REFERENCE", "PRIVATE_REFERENCE_ID"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b", "id": "receipt-42" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "the statement in other words",
+      "valid": false,
+      "faults": ["DECLARED_STATEMENT"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Paid on the agency's receipt.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a statement that names someone: the format cannot see a name, and the pinned words keep one out",
+      "valid": false,
+      "faults": ["DECLARED_STATEMENT"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Approved for A. Sample, on the receipt.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a statement that holds a contact",
+      "valid": false,
+      "faults": ["DECLARED_STATEMENT", "PERSON_IDENTITY"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Ask payments@fund.example about it.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "reasons, even on an acceptance: a code can describe a person without naming one",
+      "valid": false,
+      "faults": ["DECLARED_REASONS"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z", "reasons": ["paid-in-full"] }
+    },
+    {
+      "name": "a counterparty: someone the decision would be about",
+      "valid": false,
+      "faults": ["DECLARED_SUBJECT"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "counterparty": "did:kash:PersonBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "grade": 1, "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a grade, with no counterparty",
+      "valid": false,
+      "faults": ["DECLARED_SUBJECT", "GRADE_WITHOUT_COUNTERPARTY"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "grade": 1, "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a counterparty's mandate, with no counterparty",
+      "valid": false,
+      "faults": ["DECLARED_SUBJECT", "COUNTERPARTY_MANDATE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "counterpartyMandate": { "id": "did:kash:PersonBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB/mandate/acts-for-me", "hash": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0" }, "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "signed under a mandate: a delegate's key may be a person's",
+      "valid": false,
+      "faults": ["DECLARED_MANDATE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "mandate": { "id": "did:web:fund.example/mandate/grants-desk", "hash": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0" }, "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a status list whose address holds an email address",
+      "valid": false,
+      "faults": ["DECLARED_PERSON_IDENTITY"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z", "credentialStatus": { "type": "BitstringStatusListEntry", "statusPurpose": "revocation", "statusListIndex": "17", "statusListCredential": "https://fund.example/status/a.sample@example.com/1" } }
+    },
+    {
+      "name": "only a contest names a decision it contests",
+      "valid": false,
+      "faults": ["CONTESTS"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "contests": "a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "a field the closed shape does not hold",
+      "valid": false,
+      "faults": ["SHAPE"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "subject": "did:kash:PersonBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2027-11-20T09:00:00Z" }
+    },
+    {
+      "name": "it expires after it is made",
+      "valid": false,
+      "faults": ["DATES"],
+      "body": { "issuer": "did:web:fund.example", "kind": "assurance", "outcome": "accepted", "reference": { "kind": "attestation", "sha256": "5d2e8a91c4b7f03e6a19d8c2b5f4e07a3c9d1b6e8f2a4c7d0b3e5f9a1c6d8e2b" }, "statement": "Decided on the receipt this record names, under no published rule.", "profile": "decision.declared/1", "claimedAt": "2026-11-20T09:00:00Z", "expiresAt": "2026-11-20T09:00:00Z" }
+    }
+  ]
+}

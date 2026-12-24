@@ -82,11 +82,13 @@ import { decodeJws, parseSdJwt, presentSdJwt } from "@kashscript/attest/sd-jwt";
 import { DID_CLIENT_PREFIX, REQUEST_OBJECT_TYP } from "@kashscript/predicate";
 import { fill } from "./copy";
 import type { CarriedCopy, WalletCore } from "./core";
-import { base64UrlToBytes, utf8, utf8Decode } from "./crypto/bytes";
+import { partBytes, utf8, utf8Decode } from "./crypto/bytes";
 import { asVerifierEncKey, encryptEcdhEs, type JweEnc, type VerifierEncKey } from "./crypto/jwe-ecdh";
 import { readLeaf, verifyEs256WithSpki } from "./crypto/x509";
 import { isWalletError, WalletError, type WalletErrorCode } from "./errors";
 import type { HeldEntry } from "./records";
+import { said } from "./said";
+import { timeState } from "./times";
 import type { LibraryState } from "./trust";
 
 export type ResponseMode = "direct_post" | "direct_post.jwt";
@@ -151,6 +153,15 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** Whether two JSON values are one. A stranger's may hold what RFC 8785 cannot write, and that is the same as nothing of ours. */
+function sameJson(theirs: unknown, ours: unknown): boolean {
+  try {
+    return canonicalize(theirs) === canonicalize(ours);
+  } catch {
+    return false;
+  }
+}
+
 function parseJsonParam(v: unknown): unknown {
   if (typeof v !== "string") return v;
   try {
@@ -204,7 +215,8 @@ function decodeJwt(jwt: string): DecodedJwt | null {
   if (parts.length !== 3) return null;
   const read = (p: string): Record<string, unknown> | null => {
     try {
-      const v = JSON.parse(utf8Decode(base64UrlToBytes(p)) ?? "");
+      const bytes = partBytes(p);
+      const v = bytes === null ? null : JSON.parse(utf8Decode(bytes) ?? "");
       return isPlainObject(v) ? v : null;
     } catch {
       return null;
@@ -290,7 +302,7 @@ export class Present {
       const uri = httpsUrl(outer.request_uri);
       if (uri === null) return { kind: "untrusted", reason: "request_uri is not an https address" };
       const method = outer.request_uri_method ?? "get";
-      if (method !== "get" && method !== "post") return { kind: "untrusted", reason: `request_uri_method ${String(method)} is not one OpenID4VP defines` };
+      if (method !== "get" && method !== "post") return { kind: "untrusted", reason: `request_uri_method ${said(method)} is not one OpenID4VP defines` };
       const res = await this.core.sendText(
         method === "post"
           ? { url: uri.href, method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/oauth-authz-req+jwt" }, body: "" }
@@ -352,7 +364,7 @@ export class Present {
     const invalid = (reason: string, error: InvalidRequestError = "invalid_request"): RequestReading => ({ kind: "invalid", reason, error, verifier: clientId, reply: reply ?? { responseUri: responseUri.href, mode: "direct_post", encryption: null } });
     if (claims.transaction_data !== undefined) return invalid("transaction data of any type is not read by this wallet", "invalid_transaction_data");
     if (claims.response_type !== "vp_token") return invalid("response_type is not vp_token");
-    if (claims.response_mode !== "direct_post" && claims.response_mode !== "direct_post.jwt") return invalid(`response_mode ${String(claims.response_mode)} is not built; direct_post and direct_post.jwt are`);
+    if (claims.response_mode !== "direct_post" && claims.response_mode !== "direct_post.jwt") return invalid(`response_mode ${said(claims.response_mode)} is not built; direct_post and direct_post.jwt are`);
     if (claims.redirect_uri !== undefined) return invalid("a direct_post request carries no redirect_uri (OpenID4VP §8.2)");
     if (typeof claims.nonce !== "string" || claims.nonce.length === 0) return invalid("no nonce");
     if (claims.state !== undefined && typeof claims.state !== "string") return invalid("state is not a string");
@@ -381,8 +393,8 @@ export class Present {
     // stored, never from the view. Otherwise a copy sent to another address would be marked as the named verifier's,
     // or a door's, and offered to it again while that address holds its key (d62(d)3; TM-29w's fresh read).
     const made = this.made.get(view);
-    const said = saidOf(view);
-    if (made === undefined || said === null || said !== made.said) throw new WalletError("REQUEST_INVALID", "this is not the view the wallet made of the request: open the request again");
+    const shown = saidOf(view);
+    if (made === undefined || shown === null || shown !== made.said) throw new WalletError("REQUEST_INVALID", "this is not the view the wallet made of the request: open the request again");
     const [req, reply, chosen] = JSON.parse(made.said) as [PresentationRequest, Reply, Record<string, string>];
     const now = this.core.now();
     if (req.kash_ask.expiresAtUnix <= now) throw new WalletError("ASK_REFUSED", "the ask has expired");
@@ -397,6 +409,9 @@ export class Present {
       // address it checked: never to an unsigned ask (TM-29w, ADR-0047 §7).
       if (entry.local.assignedVerifier !== null && !made.checked) throw new WalletError("NOT_ANSWERABLE", "a copy kept as a verifier's goes only to that verifier's request, signed and checked here");
       const held = entry.artifact.value;
+      // Its end may have come since the request was opened: what would read as expired is not sent (KS-W1).
+      const claims = decodeJws(parseSdJwt(held)?.issuerJwt ?? "")?.payload;
+      if (!isPlainObject(claims) || timeState(claims, now) !== "good") throw new WalletError("NOT_ANSWERABLE", "a copy this answer carries is not valid now");
       // No disclosure: the record hashes stay hidden, so nothing links this yes to another.
       const presentation = await this.core.keys.withSigner(entry.local.boundKey, (s) =>
         presentSdJwt(held, () => false, s, { aud: req.client_id, nonce: req.nonce, iatUnix: now }),
@@ -455,7 +470,7 @@ export class Present {
 
   /** Null when the request is tied to the certificate in its header; otherwise why not. */
   private async tiedToCertificate(jwt: DecodedJwt, prefix: "x509_hash:" | "x509_san_dns:", value: string, responseUri: URL): Promise<string | null> {
-    if (jwt.header.alg !== "ES256") return `request objects signed ${String(jwt.header.alg)} are not verified here; ES256 is`;
+    if (jwt.header.alg !== "ES256") return `request objects signed ${said(jwt.header.alg)} are not verified here; ES256 is`;
     const x5c = jwt.header.x5c;
     if (!Array.isArray(x5c) || typeof x5c[0] !== "string") return "no certificate in the request's x5c header";
     let leaf;
@@ -471,12 +486,8 @@ export class Present {
     }
     const now = this.core.now();
     if (now < leaf.notBefore || now > leaf.notAfter) return "the request's certificate is not valid now";
-    let sig: Uint8Array;
-    try {
-      sig = base64UrlToBytes(jwt.signature);
-    } catch {
-      return "the request's signature cannot be read";
-    }
+    const sig = partBytes(jwt.signature);
+    if (sig === null) return "the request's signature cannot be read";
     if (!(await verifyEs256WithSpki(leaf.spki, utf8(jwt.signingInput), sig))) return "the request's signature does not verify under its certificate";
     return null;
   }
@@ -527,7 +538,7 @@ export class Present {
     const sha = await askSha256(ask);
     if (sha !== req.kash_ask_sha256) throw new WalletError("ASK_REFUSED", "the ask's digest does not match");
     if (req.client_id !== ask.who.id) throw new WalletError("ASK_REFUSED", "the request is not from the verifier the ask names");
-    if (canonicalize(req.dcql_query) !== canonicalize(askToDcql(ask))) throw new WalletError("ASK_REFUSED", "the query asks for more than the ask says");
+    if (!sameJson(req.dcql_query, askToDcql(ask))) throw new WalletError("ASK_REFUSED", "the query asks for more than the ask says");
     if (ask.state !== "published" || ask.expiresAtUnix <= now) throw new WalletError("ASK_REFUSED", "the ask is not live");
     const library = await this.core.trust.libraryState(ask, sha);
     if (library === "mismatch") throw new WalletError("ASK_REFUSED", "the ask differs from the one in the public list");
@@ -560,8 +571,8 @@ export class Present {
       answerable: needs.every((n) => n.answerable),
       chosen,
     };
-    const said = saidOf(view);
-    if (said !== null) this.made.set(view, { said, checked });
+    const made = saidOf(view);
+    if (made !== null) this.made.set(view, { said: made, checked });
     return view;
   }
 
@@ -588,7 +599,7 @@ export class Present {
   private answers(c: CandidateCopy, need: Ask["needs"][number], now: number): boolean {
     const p = c.claims.predicate;
     if (!isPlainObject(p) || p.kind !== need.predicate || p.answer !== true) return false;
-    if (typeof c.claims.exp === "number" && c.claims.exp <= now) return false;
+    if (timeState(c.claims, now) !== "good") return false;
     const w = isPlainObject(p.window) ? p.window : null;
     const to = w !== null && typeof w.to === "string" ? Date.parse(w.to) / 1000 : NaN;
     if (!(to >= now - need.withinDays * 86_400)) return false;

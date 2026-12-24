@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from "node:path";
 import { bytesToBase64 } from "../ed25519";
 import { AttestError } from "../errors";
-import type { DsseEnvelope } from "../dsse";
+import { bareEnvelope, type DsseEnvelope } from "../dsse";
 import type { LogWitness } from "../witness/verdict";
 import type { LogFiles } from "./audit";
 import { checkpointPayloadOf } from "./checkpoint";
@@ -160,7 +160,7 @@ export class FileLogStore implements LogStore {
         for (const name of files) {
           const env = JSON.parse(readFileSync(join(cpDir, name), "utf8")) as DsseEnvelope;
           if (checkpointPayloadOf(env) === null) throw new AttestError("MALFORMED_PAYLOAD", `checkpoints/${name} is not a checkpoint`);
-          this.heads.push(env);
+          this.heads.push(bareEnvelope(env));
         }
       }
     })();
@@ -200,12 +200,13 @@ export class FileLogStore implements LogStore {
     await this.load();
     const p = checkpointPayloadOf(envelope);
     if (p === null) throw new AttestError("INVALID_INPUT", "not a checkpoint");
-    const text = `${JSON.stringify(envelope, null, 2)}\n`;
+    const head = bareEnvelope(envelope);
+    const text = `${JSON.stringify(head, null, 2)}\n`;
     mkdirSync(join(this.dir, "checkpoints"), { recursive: true });
     const own = join(this.dir, "checkpoints", `${p.treeSize}.json`);
     if (existsSync(own)) throw new AttestError("INVALID_INPUT", `a checkpoint of ${p.treeSize} already exists — a log never rewrites a head`);
     writeAtomic(own, text);
     writeAtomic(join(this.dir, "checkpoint.json"), text);
-    this.heads.push(envelope);
+    this.heads.push(head);
   }
 }

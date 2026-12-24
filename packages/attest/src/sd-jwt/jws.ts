@@ -8,10 +8,15 @@
  * the one that key implies (EdDSA for an OKP Ed25519 key, ES256 for an EC
  * P-256 key), and a header naming the other is simply false. ES256 is raw
  * `r ‖ s`, low-S.
+ *
+ * **Each part is read in the one spelling RFC 7515 §2 gives** (KS-A1e): no
+ * padding, no other alphabet, no white space, no stray bits at the end. Its
+ * signature's text is held by nothing else, and a token is named by its text.
  */
 
 import { deriveDidForKey, p256Jwk, p256PublicKeyOfJwk, type EcJwk } from "@kashscript/identity-core";
 import { base64UrlToBytes, bytesToBase64Url } from "../ed25519";
+import { partBytes, partText } from "../one-spelling";
 import { isAllowedJoseAlg, joseAlgOf, signBytes, signerKey, typedKey, verifyBytes, type KashPublicKey, type RawSigner, type VerifyKey } from "../signing";
 
 /** An Ed25519 public key as a JWK (RFC 8037). */
@@ -82,15 +87,16 @@ export async function signJws(header: Record<string, unknown>, payload: Record<s
   return `${h}.${p}.${bytesToBase64Url(sig)}`;
 }
 
-/** Decode a compact JWS without verifying it. Null for anything malformed. */
+/** Decode a compact JWS without verifying it. Null for anything malformed, a part in another spelling among it. */
 export function decodeJws(compact: string): DecodedJws | null {
   if (typeof compact !== "string") return null;
   const parts = compact.split(".");
   if (parts.length !== 3) return null;
   const [headerB64u, payloadB64u, signatureB64u] = parts as [string, string, string];
   try {
-    const header = JSON.parse(new TextDecoder().decode(base64UrlToBytes(headerB64u))) as unknown;
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadB64u))) as unknown;
+    const header = JSON.parse(partText(headerB64u)) as unknown;
+    const payload = JSON.parse(partText(payloadB64u)) as unknown;
+    partBytes(signatureB64u);
     if (!isPlainObject(header) || !isPlainObject(payload)) return null;
     return { header, payload, headerB64u, payloadB64u, signatureB64u };
   } catch {
@@ -112,7 +118,7 @@ export async function verifyJws(jws: DecodedJws, key: VerifyKey): Promise<boolea
   if (jws.header.alg !== joseAlgOf(k.type)) return false;
   let sig: Uint8Array;
   try {
-    sig = base64UrlToBytes(jws.signatureB64u);
+    sig = partBytes(jws.signatureB64u);
   } catch {
     return false;
   }

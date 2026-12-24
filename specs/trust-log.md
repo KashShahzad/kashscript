@@ -30,7 +30,7 @@ Every entry is a JSON object with `v: 1` and a `kind`. It may carry `backfilled:
 
 - `v` is 1, and `kind` is one of the four;
 - every listed field is present and well formed: text is one line of at most 256 characters, hashes are 64 lowercase hex characters, times are whole unix seconds, versions start at 1, the status list's `id` is an https URL;
-- no other field is present. A field whose name says it carries what a log never holds is refused as `FORBIDDEN_FIELD`, whatever its value. The names are `holder`, `subject`, `person`, `people`, `user`, `name`, `email`, `phone`, `address`, `presentation`, `vp_token`, `nonce`, `audience`, `relationship`, `record`, `payload`, `content`, `claims`, `disclosures`, `amount`, `total`, `wallet` and `salt`. Any other unknown field is `EXTRA_FIELD`.
+- no other field is present. A field whose name says it carries what a log never holds is refused as `FORBIDDEN_FIELD`, whatever its value. The names are `holder`, `subject`, `person`, `people`, `user`, `name`, `email`, `phone`, `address`, `presentation`, `vp_token`, `nonce`, `audience`, `relationship`, `record`, `payload`, `content`, `claims`, `disclosures`, `amount`, `total`, `wallet` and `salt`. Any other unknown field is `EXTRA_FIELD`. A field is one of a kind's only if the kind lists it. A name every JavaScript object has of its own, such as `toString`, `constructor` or `__proto__`, is a field like any other *(v1.2, KS-A1d: every version before attest `0.3.0-alpha.12` let a field under such a name through, whatever it held)*.
 
 **Key events follow the keys a list names** (`kash log add`). A listed key counts, or, for an issuer whose identifier is a `did:kash` with no listed keys, the identifier itself. From one version to the next:
 
@@ -75,7 +75,7 @@ A checkpoint is a DSSE envelope, `payloadType` **`application/vnd.kash.log-check
 
 - **The log's id names its key.** It is `<did:kash>/log/<slug>`, and only the key that `did:kash` encodes signs its checkpoints. A checker refuses a checkpoint signed by any other key, or one naming another log, before reading anything else in it.
 - `previous` is null on the first head and names the head before it on every other. A head whose `previous` the checker does not hold is reported as such.
-- `timestampUnix` is **the log's own claim** and never goes backwards. It is shown as the log's time and is never used as the attested time.
+- `timestampUnix` is **the log's own claim** and never goes backwards. One no date can hold is `MALFORMED_CHECKPOINT`, and `signCheckpoint` makes none (KS-A1d). It is shown as the log's time and is never used as the attested time.
 - **What a witness stamps** is `checkpointHash`: the SHA-256 of the envelope's payload bytes.
 
 The signer is a seed or a `sign(bytes)` callback to a key service. Both make the same bytes (ADR-0003's first finding, §9).
@@ -187,6 +187,14 @@ It rebuilds the tree from `entries/` alone, then checks every checkpoint against
 
 A time finding (§6.2) is reported beside the faults. **The log can be whole while a claim in it is not supported.**
 
+**2026-12-24 (KS-A1e): a log written with a version before attest `0.3.0-alpha.12` is audited again, once.** Until then the guard let through a field named as every JavaScript object names one of its own (§1). Whoever holds the log runs one command, on the log's folder or on a copy of it. It writes nothing and fetches nothing:
+
+```
+npx @kashscript/attest@0.3.0-alpha.12 log verify <dir>
+```
+
+(That version is not published yet. From this repository: `bun packages/attest/src/bin/attest.ts log verify <dir>`.) **What it shows:** an entry with a field its kind does not list is `ENTRY_REFUSED`, with the entry's place and the field's name, and the result is `FAIL`, exit 1. A log is append-only, so an entry like that cannot be taken out of it, and what to do about one is for whoever keeps the log to decide.
+
 ## 11. What this version cannot catch, said plainly
 
 - **No gossip.** Mirrors do not compare heads with each other yet. A checker that holds two heads of one size with different roots reports `SPLIT_VIEW`. **A checker shown only one view cannot see a split view shown to someone else.** Mirrors, and `--mirror`, are the first defence.
@@ -215,5 +223,7 @@ attest's `SIGNATURE_PROFILES` (`./signing`) is the one registry of what may sign
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.3** | 2026-12-24 | KS-A1e, words only. §10 gives the one command that audits a log again, for whoever holds one written before attest `0.3.0-alpha.12`, and says what it shows. |
+| **v1.2** | 2026-12-24 | KS-A1d. The guard's list of a kind's fields is the kind's own: a field named as every object names one of its own was let through before, whatever it held, and is `EXTRA_FIELD` now (§1). **Whoever keeps a log written with an earlier version audits it again.** A checkpoint whose time no date can hold is `MALFORMED_CHECKPOINT`. An audit reads past a witness that is none, and says a start no date can hold as the number it is. No shape, tag or code is new. attest `0.3.0-alpha.12`, **not published.** |
 | **v1.1** | 2026-12-01 | OS-3h (attest). §8 says what an OpenTimestamps proof may ask of a checker, and what a stamp and an upgrade take from a calendar. No shape, tag or verdict is new. attest `0.3.0-alpha.6`, published 2026-12-01 under `alpha` `[v 12-05, registry]`. |
 | **v1** | 2026-11-18 | KS-Q4. The four entries and the guard; the leaf and the salted hash; the checkpoint; the inclusion and consistency proofs; the files and the audit; the time verdict with `CLAIMED_BEFORE_WITNESS` and `CLAIMED_AFTER_WITNESS`; backfilled entries, held only before the log began; OpenTimestamps and RFC 3161 witnesses; `kash log`; the profile registry with ML-DSA-65 reserved. attest `0.3.0-alpha.0`, kash `0.6.0-alpha.0`. **Not published.** |

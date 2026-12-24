@@ -146,7 +146,7 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
     const witnesses =
       readFor.get(`${size} ${report.payloadSha256!}`) ??
       (await witnessVerdictsFor(
-        files.witnesses.filter((w) => w.treeSize === size).map((w) => w.witness),
+        files.witnesses.filter((w) => w?.treeSize === size).map((w) => w.witness),
         report.payloadSha256!,
         {
           ...(opts.headers !== undefined ? { headers: opts.headers } : {}),

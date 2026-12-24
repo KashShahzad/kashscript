@@ -33,7 +33,8 @@ export function fetchTransport(fetchImpl: typeof fetch = globalThis.fetch): Tran
       referrerPolicy: "no-referrer",
       cache: "no-store",
     });
-    return { status: res.status, text: await res.text() };
+    const retryAfter = res.headers.get("retry-after");
+    return { status: res.status, text: await res.text(), ...(retryAfter !== null ? { retryAfter } : {}) };
   };
 }
 

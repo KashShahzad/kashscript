@@ -1,6 +1,6 @@
 # Presentation and the ask — a yes, never the data
 
-**`specs/presentation.md` — v1 · 2026-09-25 · PL-3 · verification in `@kashscript/attest/exchange` and `@kashscript/attest/sd-jwt` (Apache-2.0).**
+**`specs/presentation.md` — v1.8 · 2026-12-24 (v1, 2026-09-25, PL-3; the changelog says what each version changed) · verification in `@kashscript/attest/exchange` and `@kashscript/attest/sd-jwt` (Apache-2.0).**
 Decisions: ECOSYSTEM d27.2, d36, d41, d42 §5, d43, d47(d), d49 · builds on [the holder contract](holder-contract.md) · schema: [`schemas/ask.schema.json`](schemas/ask.schema.json).
 
 > **What exists, and what does not.** The formats and every verification step are built in attest source (`0.2.0-alpha.1`), with conformance vectors, and **unpublished** — a prerelease publish is founder-terminal. No wallet (PL-6), ask library (PL-8) or verifier endpoint exists. Nothing here has run with a person.
@@ -75,7 +75,70 @@ The holder answers with an OID4VP `vp_token` holding one SD-JWT presentation per
 
 **2026-11-18 (KS-Q4, d84 P6):** a presentation verifies only against the verifier's own audience and nonce. Missing either is `AUDIENCE_NOT_SUPPLIED` or `NONCE_NOT_SUPPLIED`, by type and at run time, never the old note *audience or nonce not checked*. The binding's age is bounded by default: at most 600 seconds from now (`DEFAULT_PRESENTATION_MAX_AGE_SEC`), or from `--at`, the time a file checked later was received. The header's `alg` must be one that a live row of attest's profile registry names (`ALLOWED_JOSE_ALGS`: `EdDSA`, `ES256`). That is checked before any key is touched, so `none`, `HS256`, `RS256` and a header naming the other algorithm are refused, and any `crit` header is refused (`CRIT_UNSUPPORTED`). A nonce is single-use by the verifier's hand: `createNonceRegistry` issues each once and accepts each once (`acceptPresentationOnce`), in memory and bounded. A door that runs on several machines needs a shared one.
 
-**Raw records travel only because the holder attached them.** An attached record is bound only if its record id equals a record hash the holder disclosed.
+**2026-12-23 (KS-A1): a credential's own times.** The issuer's `nbf` and `exp` are read from the issuer-signed payload alone, never from a disclosure, and judged with no leeway at the time checked (the clock, or the caller's `nowSec`, or the CLI's `--at`):
+- **`nbf`:** refused while the time checked is before it, as `CREDENTIAL_NOT_YET_VALID` (RFC 7519 §4.1.5).
+- **`exp`:** refused from the very second it names, as `CREDENTIAL_EXPIRED` (§4.1.4: *the current date/time MUST be before* it).
+- **A disclosed `exp` or `nbf`:** a top-level disclosure named either is `VALIDITY_CLAIM_DISCLOSED`, since SD-JWT VC §2.2.2.3 says neither is selectively disclosed *(and since KS-A1b and KS-A1c so is one of any claim that section lists, or of a part of one: below)*. One the holder withholds leaves no trace a reader can see, so attest's own `issueSdJwt` refuses to make either a disclosure (KS-A1's fresh read).
+- **A time claim that is no NumericDate:** either present and not a finite number is `TIME_CLAIM_INVALID` (RFC 7519 §2).
+- **The key binding:** a KB-JWT's own `exp` and `nbf`, where it carries them, are judged wherever its `iat` is (RFC 9901 §7.3 step 5.h), as `KEY_BINDING_EXPIRED`, `KEY_BINDING_NOT_YET_VALID` and `TIME_CLAIM_INVALID`. No binding made here carries either.
+
+A time reason is given only after the issuer's signature and every disclosure have checked.
+
+**Left to the verifier, as the standards leave them:**
+- whether any time claim is required: a credential with no `exp` does not expire here (RFC 9901 §7.1 step 6, §9.7);
+- leeway: RFC 7519 allows a little and requires none, and none is given;
+- the binding's window (`maxKbAgeSec`, RFC 9901 §7.3 step 5.e);
+- the issuer's `iat`;
+- status (§2).
+
+**A held check may pass `judgeCredentialTimes: false`.** The holder's export does so, since it judges `exp` itself as the retention the issuer signed. Then neither time is judged against the clock, but their form still is, and the report says so. A presentation cannot. This is breaking at alpha: [ADR-0050](../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md) §4 lists what is refused now that was read before.
+
+**2026-12-24 (KS-A1b): a member named twice is refused.** RFC 7519 §4 and RFC 7515 §4 let a parser reject a JWT whose claims or header parameters repeat a name, or keep the last value. A parser that keeps the first would read another credential from the same signed bytes, so this reader rejects it. It reads the text of each part, at any depth, and compares names as a parser reads them (`"exp"` and `"\u0065xp"` are one name):
+- **The issuer's token,** header or payload: `MALFORMED_SD_JWT`, before anything in it is read.
+- **A disclosure's value:** `INVALID_DISCLOSURE`.
+- **The key binding,** header or payload: `KEY_BINDING_INVALID`.
+
+The holder's export gives a held credential whose issuer's token is like that as `MALFORMED_ARTIFACT`, and says why. One whose disclosure is like that, it gives as `SIGNATURE_INVALID`, its word for any credential that does not check.
+
+**2026-12-24 (KS-A1d): a member that is no text.** RFC 7515 §4.1.1 says of a header's `alg` that it *"is a case-sensitive ASCII string containing a StringOrURI value"*, and §4.1.4 says of its `kid`: *"Its value MUST be a case-sensitive string."* JSON lets either be a list, an object, a number, a boolean or a null, so this reader asks before it uses one:
+- **The issuer's header:** an `alg` or a `kid` that is there and is no string is `MALFORMED_SD_JWT`, and nothing of the token is read. One with no `alg` stays `ALG_UNSUPPORTED`, and one with no `kid` is read under its `iss`.
+- **The key binding's header:** an `alg` that is there and is no string is `KEY_BINDING_INVALID`.
+- **A predicate's rule** whose `version` is there and is no string is `PREDICATE_MALFORMED`. One that is not there, or is empty, stays `RULE_VERSION_MISSING`.
+- **An ask** whose `title` is no string has one `SHAPE` violation, at `$.title`.
+
+**A check ends in a report, whatever a token holds.** One thing still ends it in an error: an engine that cannot run the key's algorithm, since nothing was judged then.
+
+**2026-12-24 (KS-A1b, finished by KS-A1c): what is never disclosed.** SD-JWT VC (draft 28) §2.2.2.3: *"The following registered JWT claims, including any of their subclaims, when used in the SD-JWT component of an SD-JWT VC, MUST NOT be included in Disclosures and therefore MUST NOT be selectively disclosed"*, a list of `iss`, `nbf`, `exp`, `cnf`, `vct`, `vct#integrity`, `aka_vcts` and `status`. A holder who withholds one leaves no trace a reader can see.
+- **The reader** refuses a disclosure of any of the eight, and of any part of one: a member or a list's element, however deep in it. The reason is `VALIDITY_CLAIM_DISCLOSED`, KS-A1's name, for the two times it was made for. The note says which claim, and whether the disclosure is the claim or lies inside it.
+- **attest's own `issueSdJwt`** makes none of the eight a disclosure, as a claim or as a list's elements.
+- **As before:** a disclosed `iss` with none in the clear is `ISSUER_KEY_UNRESOLVED`, and any claim disclosed beside itself in the clear is `INVALID_DISCLOSURE`.
+- **A claim inside another is never the credential's own,** whatever the outer one is named, `__proto__` included: a `cnf` disclosed inside it names no holder.
+- **Not refused:** a digest inside one of the eight that no disclosure answers. The sentence speaks of disclosures, and such a digest may be a decoy (RFC 9901 §4.2.5). Nor is a disclosed `sub` or `iat`, which the same section allows.
+
+**Raw records travel only because the holder attached them.** An attached record is bound only if its record id equals a record hash the holder disclosed. One that has no record id, since it is none or nests past the bound (§3.1), is `ATTACHMENT_NOT_BOUND` whatever was disclosed (KS-A1d).
+
+### 3.1 How deep a token may nest
+
+**2026-12-24 (KS-A1c).** A reader that walks a value goes as deep as the value does. Without a bound of its own, whoever sends the token decides what reading it costs, and whether the reading ends. RFC 8259 §9 lets a reader set one: *"An implementation may set limits on the maximum depth of nesting."* Here it is **64 levels**.
+- **A level** is one object or list open inside another, and the outermost is the first: `{}` is one level, and `{"a":[]}` is two. 64 are read, and 65 are refused.
+- **What is counted:** the issuer's header, the issuer's payload, the key binding's header and its payload, each by itself; and the claims with every disclosure in its place. So a disclosed value counts from where it lands, and disclosures that hold one another count together.
+- **The refusal** is `MALFORMED_SD_JWT`. The issuer's token and the key binding are refused before anything in either is read, and the claims before the walk goes past the bound. The report says which of them it was, and repeats nothing of it.
+- **No credential made here comes near it:** the deepest found has seven levels.
+
+**A digest named twice ends the reading where it is met,** as `DUPLICATE_DIGEST`. RFC 9901 §7.1 step 4: *"If any digest value is encountered more than once in the Issuer-signed JWT payload (directly or recursively via other Disclosures), the SD-JWT MUST be rejected."* So a disclosure is opened once and never again, and what a check costs follows the token's length, never how it is put together.
+
+**The same 64 levels hold wherever attest walks what a stranger sent and answers with a report:** a held record, a wallet's export, an ask (one `SHAPE` violation, at `$`), and the others in [ADR-0050](../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md)'s note *KS-A1c*. `linkabilityBetween` and `sharedValues` check nothing, and take the same bound: a token past it is treated as linked, and its parts are compared whole.
+
+**Conformance cases:** [`tck/presentation@1/cases.json`](tck/presentation@1/cases.json), 102 signed tokens, of which a reader must take 22 and refuse 80. They hold this bound in each part of a token, at 64 levels and at 65; a digest named twice; each claim §3 says is never disclosed, whole and in part; a member of a header that is no text (§3, KS-A1d); and each part of a token written in each of the ways §3.2 refuses (KS-A1e). `make-cases.mjs`, beside them, wrote each once with Node's built-ins and none of our packages, and threw its keys away.
+
+### 3.2 One token, one text
+
+**2026-12-24 (KS-A1e).** A token is named by the hash of its text: its record id, the identity it is counted by, and a presentation's `sd_hash` are each taken over it. So a token that reads in two spellings has two names. RFC 7515 §2 gives each part of a token one spelling: *"Base64 encoding using the URL- and filename-safe character set defined in Section 5 of RFC 4648 [RFC4648], with all trailing '=' characters omitted (as permitted by Section 3.2) and without the inclusion of any line breaks, whitespace, or other additional characters."* RFC 9901 takes its own from there.
+- **A part is read only if it is the text its own bytes are written as.** It is decoded, written again and compared. So padding is refused, and the other base64 alphabet, white space, and a last character whose unused bits are set. RFC 7515 says nothing of those bits. RFC 4648 §3.5 lets a decoder refuse them, and this profile does.
+- **The answer is the one each reader has for what it cannot read:** `MALFORMED_SD_JWT` for the issuer's header, payload or signature, `INVALID_DISCLOSURE` for a disclosure, `KEY_BINDING_INVALID` for the key binding. In the holder's export the first is `MALFORMED_ARTIFACT` and the second `SIGNATURE_INVALID`, as for a member named twice (§3).
+- **The same reading elsewhere:** an Indus token (`MALFORMED_TOKEN`), a door's signed request and the binding of a record sent to a door ([rule §6](rule.md)), a seat's signature on a decision, a page's sealed copy, and a status list's `encodedList` ([holder contract §4](holder-contract.md)).
+- **Not held to it:** the `x` and `y` of a JWK, since a key is named by its bytes; and the base64 of a DSSE envelope, which may be in either alphabet, since a record is counted by the bytes it signs.
+- **Nothing signed here is written another way:** every token in this repository, its vectors and its conformance cases was read again.
 
 ## 4. Unlinkable unless the holder links (rule 6)
 
@@ -105,6 +168,11 @@ Invent a presentation protocol · carry a raw record the holder did not attach �
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.8** | 2026-12-24 | KS-A1e, no format change and no new code (§3.2). Each part of a token is read in the one base64url spelling RFC 7515 gives it, so one token has one name. Another spelling is answered as a part that does not decode.<br>• 37 conformance cases more, 102 in `tck/presentation@1`.<br>Breaking at alpha for a token written another way; none of ours is. attest `0.3.0-alpha.12`, **not published.** |
+| **v1.7** | 2026-12-24 | KS-A1d, no format change and no new code (§3). A member that is there and is of the wrong kind has its reader's own word for what it cannot read, and never ends a check in an error: an issuer's `alg` or `kid`, a key binding's `alg`, a rule's `version`, an ask's `title`, an attached record that is none.<br>• 20 conformance cases more, 65 in `tck/presentation@1`.<br>None of our own tokens or asks is one of these. attest `0.3.0-alpha.12`, **not published.** |
+| **v1.6** | 2026-12-24 | KS-A1c, no format change (§3, §3.1).<br>• A token nested past 64 levels is `MALFORMED_SD_JWT`, wherever it nests, its disclosures and its key binding included; an ask is one `SHAPE` violation. A digest named twice ends the reading where it is met.<br>• The never-disclosed list is SD-JWT VC's own sentence whole: `vct#integrity` and `aka_vcts` join the six, and a disclosure of any part of one of the eight is refused too (`VALIDITY_CLAIM_DISCLOSED`). attest's issuer makes none of the eight.<br>• 45 conformance cases, `tck/presentation@1`.<br>Breaking at alpha for a token like those; none of ours is one. attest `0.3.0-alpha.12`, **not published.** |
+| **v1.5** | 2026-12-24 | KS-A1b, no format change (§3).<br>• An SD-JWT that names a member twice is refused, never read by its last value: `MALFORMED_SD_JWT` in the issuer's token, `INVALID_DISCLOSURE` in a disclosure's value, `KEY_BINDING_INVALID` in the key binding.<br>• A top-level disclosure named `iss`, `vct`, `cnf` or `status` is refused as one named `exp` or `nbf` is (`VALIDITY_CLAIM_DISCLOSED`), and attest's issuer makes none of the six.<br>Breaking at alpha for a token like that; none of ours is one. attest `0.3.0-alpha.12`, **not published.** |
+| **v1.4** | 2026-12-23 | KS-A1, no format change: a credential's own times (§3). The issuer's `nbf` is refused while ahead (`CREDENTIAL_NOT_YET_VALID`) and its `exp` from the second it names. Both are read from the issuer-signed payload alone and judged with no leeway. A disclosed `exp` or `nbf` is `VALIDITY_CLAIM_DISCLOSED`, and one that is no NumericDate is `TIME_CLAIM_INVALID`. A binding's own `exp` and `nbf` are judged where its `iat` is. A held check may leave the clock to its caller (`judgeCredentialTimes: false`), and a presentation may not. Breaking at alpha. attest `0.3.0-alpha.12`, **not published.** |
 | **v1.3.1** | 2026-11-23 | RW-16, no format change: the wallet reads requests by reference (`request_uri`, GET or POST), signed under `x509_hash` or `x509_san_dns` (ES256, no chain validated: there is no X.509 trust list) or unsigned under `redirect_uri`, and answers by `direct_post` or `direct_post.jwt` (ECDH-ES, A128GCM or A256GCM). A request with no ask is refused and nothing is sent; an untrusted one sends nothing; one tied to its verifier but broken may be reported (`invalid_request`, `invalid_transaction_data`) only when the person chooses to. `@kashscript/wallet`, **not published.** |
 | **v1.3** | 2026-11-23 | RW-15: `restsOn` padded to a multiple of eight and `_sd` without decoys, so a copy's counts say nothing; `sharedValues` beside `linkabilityBetween`. Issued bytes change, verified ones do not. attest `0.3.0-alpha.2`, **not published.** |
 | **v1.2** | 2026-11-18 | KS-Q4: audience and nonce required on every presentation (`AUDIENCE_NOT_SUPPLIED`, `NONCE_NOT_SUPPLIED`); a 600-second default for the binding's age; the algorithm allow-list checked before any key, and `crit` refused; the nonce registry. Breaking at alpha. attest `0.3.0-alpha.0`, **not published.** |

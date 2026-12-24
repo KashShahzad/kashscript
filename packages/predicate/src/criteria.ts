@@ -9,6 +9,7 @@
 import type { Criterion, DoorInputType, RuleBody } from "@kashscript/lexicons/extensions/door";
 import { checkFeel, evaluateNode, FeelContext, fromJson, parseDateTime, parseFeel, Scope, T, type FeelDateTime, type FeelValue, type InputType, type Node, type StaticType } from "./feel";
 import { DAY } from "./constants";
+import { leastOf, toldApart } from "./one-record";
 import type { ReceiptView } from "./receipts";
 
 export function staticTypeOf(t: DoorInputType): StaticType {
@@ -118,6 +119,8 @@ export interface CriterionResult {
   readonly more: readonly MatchedReceipt[];
   readonly sealed: boolean;
   readonly exhausted: boolean;
+  /** Set where the condition held only with two receipts together that are, or may be, one record (KS-A1e). They count as one, so it is not met. */
+  readonly mayBeOne?: true;
 }
 
 /**
@@ -171,7 +174,8 @@ export function evaluateCriterion(
   // One record counts once, however it reaches the desk (AU-3, A7-03): a copy re-wrapped
   // with an extra field or a junk signature, or shown bare and countersigned, shares one
   // content identity. Several unlinkable SD-JWT copies of one record differ in every byte,
-  // so a counting rule also reads each one's `record` id.
+  // so a counting rule also reads each one's `record` id. What a rule does not tell apart so
+  // is held below (KS-A1e).
   const seenContent = new Set<string>();
   const seenRecords = new Set<string>();
   const counting = [...input.receipts]
@@ -196,11 +200,10 @@ export function evaluateCriterion(
     return { met: null, via: "receipts", chosen: counting, more: [], sealed: true, exhausted: all.exhausted };
   }
   if (all.met !== true) return { met: all.met, via: "receipts", chosen: counting, more: [], sealed: false, exhausted: all.exhausted };
-  // Minimal by default: drop each receipt, in record-id order, while the condition still holds without it.
-  let chosen = counting;
-  for (const m of counting) {
-    const without = chosen.filter((x) => x !== m);
-    if (holds(without).met === true) chosen = without;
-  }
+  // Minimal by default: drop each receipt, in record-id order, while the condition still holds without it. Then no two
+  // of those left may be one record (KS-A1e): where they may, it is read again with them told apart, or one at a time.
+  const least = leastOf(counting, (set) => holds(set).met === true);
+  const { chosen, stopped } = toldApart(counting, least, (set) => holds(set).met);
+  if (chosen === null) return { met: stopped ? null : false, via: "receipts", chosen: counting, more: [], sealed: false, exhausted: stopped, mayBeOne: true };
   return { met: true, via: "receipts", chosen, more: counting.filter((m) => !chosen.includes(m)), sealed: false, exhausted: false };
 }

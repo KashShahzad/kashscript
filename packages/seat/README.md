@@ -45,3 +45,9 @@ bun run typecheck
 bun run test       # the tests' typecheck, then every suite, the bundle test and the conformance cases included
 bun run build      # dist/, with declarations
 ```
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.1.0-alpha.4** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.12` (from `0.3.0-alpha.11`). No source change here, and none to a format or to what a device signs. What a caller can meet: `readHead` answers `HEAD_NOT_THIS_LEDGERS` for a signed head whose time no date can hold. |

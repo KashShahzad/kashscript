@@ -48,6 +48,18 @@ description = "OS-11 (2/2): the module manifest's and the seat's specifications,
 targetRules = ["generic-api-key"]
 paths = ['''^specs/(module-manifest|seat)\.md$''', '''^specs/tck/[^/]+/(cases\.json|make-cases\.mjs)$''']
 
+# The conformance cases for reading an SD-JWT VC (specs/presentation.md §3.1; KS-A1c,
+# 2026-12-24) are whole signed tokens, so the jwt rule matches the key binding a presentation
+# ends in, and those for a rule that counts receipts (specs/rule.md §2.1; KS-A1e, the same day)
+# hold receipts of the same kind. Every party is SAMPLE. Each make-cases.mjs made the keys, wrote
+# public keys and what they signed, and threw the private ones away;
+# packages/attest/test/presentation-cases.test.ts and packages/predicate/test/rule-cases.test.ts
+# check that neither the file nor any part of a token holds one.
+[[allowlists]]
+description = "KS-A1c, KS-A1e: conformance cases that hold SD-JWT VCs (SAMPLE, keys thrown away)"
+targetRules = ["jwt", "generic-api-key"]
+paths = ['''^specs/tck/(presentation|rule)@1/(cases\.json|make-cases\.mjs)$''']
+
 # A did:key identifier is a public key written as a name (did:key:z6Mk...), never a
 # secret; the generic entropy rule flags it in test code that names a sample party
 # (lexicons' and predicate's TM-29 suites, 2026-12-14). Only that exact shape, and

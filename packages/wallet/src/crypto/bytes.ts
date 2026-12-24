@@ -3,10 +3,29 @@
 export { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url } from "@kashscript/attest/ed25519";
 export { bytesToHex, hexToBytes, sha256Hex } from "@kashscript/attest/chain";
 
+import { base64UrlToBytes as fromBase64Url, bytesToBase64Url as toBase64Url } from "@kashscript/attest/ed25519";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
 
-export const utf8 = (s: string): Uint8Array => enc.encode(s);
+/**
+ * A text's bytes. JSON can carry half a character, and not every runtime's encoder gives it the bytes the Encoding
+ * standard does where it ends a text, so the text is made whole there first (KS-W1; as attest does since KS-A1d).
+ */
+export const utf8 = (s: string): Uint8Array => enc.encode((s.charCodeAt(s.length - 1) & 0xfc00) === 0xd800 ? `${s.slice(0, -1)}\ufffd` : s);
+
+/**
+ * The bytes of one part of a compact JWS, which RFC 7515 spells one way (KS-W1; as attest reads one since KS-A1e): no
+ * padding, no other alphabet, no white space, no stray bits at the end. Null for any other text.
+ */
+export function partBytes(part: string): Uint8Array | null {
+  try {
+    const bytes = fromBase64Url(part);
+    return toBase64Url(bytes) === part ? bytes : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Strict UTF-8 decode; null when the bytes are not text (ciphertext, say). */
 export function utf8Decode(bytes: Uint8Array): string | null {

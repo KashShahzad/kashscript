@@ -17,6 +17,7 @@
 
 import { encodeHex, decodeHex } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
+import { utf8 } from "./utf8";
 
 /** Hex-encode bytes (lowercase, no separator). Re-exports identity-core's
  *  `encodeHex`, which is byte-identical to the seed's `bytesToHex`. */
@@ -131,10 +132,9 @@ export async function chainBlockHash(
       `chainBlockHash: previousBlockHashHex must be 64 hex chars (got ${previousBlockHashHex.length})`,
     );
   }
-  const enc = new TextEncoder();
   const canon = canonicalJson(payload);
   const composed = new Uint8Array(canon.length + 64);
-  composed.set(enc.encode(canon), 0);
-  composed.set(enc.encode(previousBlockHashHex), canon.length);
+  composed.set(utf8(canon), 0);
+  composed.set(utf8(previousBlockHashHex), canon.length);
   return sha256Hex(composed);
 }

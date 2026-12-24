@@ -253,7 +253,8 @@ export class Vault {
       if (plain === null) throw new WalletError("VAULT_CORRUPT", `${contentName} does not open`);
       const text = utf8Decode(plain);
       wipe(plain);
-      return text === null ? null : (JSON.parse(text) as T);
+      if (text === null) throw new WalletError("VAULT_CORRUPT", `${contentName} is not text`);
+      return JSON.parse(text) as T;
     } finally {
       wipe(recordKey);
     }

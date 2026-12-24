@@ -1,0 +1,16 @@
+{
+  "issuer": "did:kash:G4o7cGMiATXuEU2K1yudXpD6Twzmr3mDbL22hBbSfep7",
+  "kind": "receipt",
+  "outcome": "accepted",
+  "reference": {
+    "kind": "artefact",
+    "sha256": "c4e1a7f3b9d5c2e8a6f0b4d7e3a9c5f1b8d2e6a4c0f7b3d9e5a1c8f2b6d4e0a7"
+  },
+  "statement": "Milestone 2 of the booking app, delivered and accepted.",
+  "profile": "client-signoff/1",
+  "counterparty": "did:kash:DdKcnuQ2nceoXgCBccTcygMuivqyuk7gLxVVUXayfpVh",
+  "grade": 1,
+  "claimedAt": "2026-12-18T15:20:00Z",
+  "expiresAt": "2031-12-18T15:20:00Z",
+  "practice": true
+}

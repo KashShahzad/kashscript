@@ -56,6 +56,8 @@ export interface Copy {
   readonly checkDeviceOnly: string;
   readonly checkDoesntMatch: string;
   readonly checkExpired: string;
+  /** KS-W1: signed, with a beginning that has not come. */
+  readonly checkNotYet: string;
   readonly checkPractice: string;
   readonly checkListed: string;
   readonly checkUnlisted: string;
@@ -92,6 +94,10 @@ export interface Copy {
   readonly backupExplain: string;
   readonly backupChipKeys: string;
   readonly exportWarn: string;
+  /** KS-W1: said when an export left something out (`ExportResult.leftOut`). It is still in the wallet. */
+  readonly exportLeftOut: string;
+  /** KS-W1: said while `records.unreadable()` names any. */
+  readonly recordsUnreadable: string;
   readonly importNoKeys: string;
   readonly practiceHeading: string;
 }
@@ -128,6 +134,7 @@ export const DEFAULT_COPY: Copy = {
   checkDeviceOnly: "Signed only by the holder's own device.",
   checkDoesntMatch: "Doesn't match. It was changed, or the signature is wrong.",
   checkExpired: "Expired.",
+  checkNotYet: "Signed, but not valid yet. It starts later.",
   checkPractice: "Practice. Not a real-world fact.",
   checkListed: "From {name}, who is on your list of known senders.",
   checkUnlisted: "From someone who isn't on your list of known senders.",
@@ -161,6 +168,8 @@ export const DEFAULT_COPY: Copy = {
   backupExplain: "This saves your keys in the file, locked with a passphrase you choose. Anyone with the file and the passphrase can use your keys.",
   backupChipKeys: "{n} of your keys stay in this phone's secure chip and can't go in any file. If you lose the phone, your helpers bring them back.",
   exportWarn: "This file holds all your records and the separate name you use with each place. Keep it to yourself.",
+  exportLeftOut: "{n} things couldn't be checked, so they aren't in this file. They're still in your wallet.",
+  recordsUnreadable: "{n} of your records can't be opened on this device any more. The others aren't affected. If you saved a copy of your records, bring it in to get them back.",
   importNoKeys: "Your records are back. To use them with the places that gave them, you'll need your keys too.",
   practiceHeading: "practice run — not a real-world fact",
 };

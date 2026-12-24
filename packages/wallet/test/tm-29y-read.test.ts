@@ -464,15 +464,10 @@ async function aSendStoppedBeforeItLeaves() {
   return { refused, resumed, left, reached: d.received.length };
 }
 
-describe("TM-29y's fresh read · inside the block's area, beyond its words (step 4 A): an own-word key and an app stopped before the send left", () => {
-  test("characterised: an app stopped (here, closed) after a send made its own-word key and before it claimed its copies leaves that key, never sent and named by nothing; the next run's resume does not clear it (a stray sealed key, which a backup carries)", async () => {
+describe("closed by KS-W1 (step 4, 4; found by TM-29y's fresh read): an own-word key and an app stopped before the send left", () => {
+  test("a send the app stopped before it left leaves no own-word key once the app is opened again and resumed: the key's slot is named in a sealed entry before the key is made, as a handoff's is, and what an earlier run left is cleared at resume, which reports nothing", async () => {
     const r = await aSendStoppedBeforeItLeaves();
-    expect({ refused: r.refused, resumed: r.resumed, left: r.left.length, reached: r.reached }).toEqual({ refused: "CLOSED", resumed: [], left: 1, reached: 0 });
-  });
-
-  test.skip("NEXT: a send the app stopped before it left leaves no own-word key once the app is opened again and resumed: a block closing it names the key's slot in a sealed entry before the key is made, as a handoff does, ends the entry when the copies are claimed, and clears what an earlier run left at resume", async () => {
-    const r = await aSendStoppedBeforeItLeaves();
-    expect({ refused: r.refused, left: r.left, reached: r.reached }).toEqual({ refused: "CLOSED", left: [], reached: 0 });
+    expect({ refused: r.refused, resumed: r.resumed, left: r.left, reached: r.reached }).toEqual({ refused: "CLOSED", resumed: [], left: [], reached: 0 });
   });
 });
 

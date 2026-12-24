@@ -474,6 +474,7 @@ describe("the worked example (specs/attestation/examples/receipt-booking-counter
 describe("the conformance cases (specs/attestation/tck/attestation-copy@1)", () => {
   interface Copy {
     readonly record: string | null;
+    /** A list of digests, but for the one copy whose `_sd` is a text. */
     readonly sd: readonly string[];
     readonly preimages: { readonly record: string; readonly statement?: string; readonly claimedAt?: string; readonly decoys: readonly string[] };
   }
@@ -499,8 +500,9 @@ describe("the conformance cases (specs/attestation/tck/attestation-copy@1)", () 
         expect(copy.sd).toContain((await decodeDisclosure(d))!.digest);
       }
       for (const decoy of copy.preimages.decoys) expect(copy.sd).toContain(await digestOfString(decoy));
-      expect([...copy.sd].sort()).toEqual([...copy.sd]);
+      if (Array.isArray(copy.sd)) expect([...copy.sd].sort()).toEqual([...copy.sd]);
     }
+    expect(Object.entries(file.copies).filter(([, copy]) => !Array.isArray(copy.sd)).map(([name]) => name)).toEqual(["d"]);
   });
   for (const c of file.cases) {
     test(c.name, async () => {

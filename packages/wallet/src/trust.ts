@@ -9,12 +9,14 @@
  * - **Status lists** (§4) are carried. Fetching them is an explicit call the
  *   app schedules, never a side effect of presenting, and it is the only time
  *   checking touches the network.
+ * - Both are kept bare (KS-W1): what DSSE defines of an envelope, and no member
+ *   nobody signed. One an earlier version kept with more is read bare.
  * - **The ask library**: the wallet's copy of the public list of requests, so
  *   it can tell whether a request matches what was published (rule 5).
  */
 
 import { canonicalize } from "@kashscript/identity-core";
-import type { DsseEnvelope } from "@kashscript/attest/dsse";
+import { bareEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import {
   fetchStatusLists,
   makeKeyResolver,
@@ -66,12 +68,12 @@ export class TrustStore {
       if ((r.version ?? -1) >= (report.version ?? -1)) return r;
       await this.vault.remove(name);
     }
-    await this.vault.put(PREFIX.trustList + (await this.vault.newSlot()), envelope);
+    await this.vault.put(PREFIX.trustList + (await this.vault.newSlot()), bareEnvelope(envelope));
     return report;
   }
 
   async trustEnvelopes(): Promise<readonly DsseEnvelope[]> {
-    return (await this.vault.all<DsseEnvelope>(PREFIX.trustList)).map((e) => e.value);
+    return (await this.vault.all<DsseEnvelope>(PREFIX.trustList)).map((e) => bareEnvelope(e.value));
   }
 
   async trustReports(): Promise<readonly TrustListReport[]> {
@@ -119,12 +121,12 @@ export class TrustStore {
         await this.vault.remove(name);
       }
     }
-    await this.vault.put(PREFIX.statusList + (await this.vault.newSlot()), envelope);
+    await this.vault.put(PREFIX.statusList + (await this.vault.newSlot()), bareEnvelope(envelope));
     return report;
   }
 
   async statusEnvelopes(): Promise<readonly DsseEnvelope[]> {
-    return (await this.vault.all<DsseEnvelope>(PREFIX.statusList)).map((e) => e.value);
+    return (await this.vault.all<DsseEnvelope>(PREFIX.statusList)).map((e) => bareEnvelope(e.value));
   }
 
   async statusReports(): Promise<readonly StatusListReport[]> {

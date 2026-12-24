@@ -1,0 +1,642 @@
+{
+  "profile": "decision.declared/1",
+  "about": "Conformance cases for a declared decision's record (specs/attestation/README.md §2.6a; ADR-0050's note of 2026-12-24), signed: what only a signature, a receipt beside it, or the text itself can show. Each case gives `record`, the declaration's envelope, or a string where the case is about its text; `receipt`, the one presented beside it, in the same two forms, where one is; `keys`, the Ed25519 public keys the checker is given, in hex, each for that exact keyid and no other (a did:kash is its own key); `trustLists` and the `pinnedPublishers` they are read with; and `at`, the unix time a listing is read at. A reader must reach `valid` with exactly the listed problem codes, and give back `declarer` and `receiptIssuer`, null where it gives none. `recordId`, where given, is the record's id under the holder contract: the SHA-256 of the RFC 8785 form of the envelope's DSSE members alone. Every party is SAMPLE, and the keys were made for this file and thrown away. Some records carry no practice mark because the rule under test reads it: none of them is a real record. Reference implementation: @kashscript/attest/attestation's verifyDeclaredDecision.",
+  "cases": [
+    {
+      "name": "a practice declaration on a practice receipt",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+      "recordId": "c3ddb5477967a5796c821df3e84fbdb6380116a9a1d6003879e5b3ddb7712408"
+    },
+    {
+      "name": "a practice declaration on a receipt that is not marked practice: it checks, and reads as practice",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6IjIzZGI1NTU5ZmRjZDg2YTBjMjA2Mzk5MTU3NDRhN2Q4MzZjYTcxYTZiM2VjYmE2NzY5ZWM3MDgyMjA3ZGYzZDcifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "eDFJai4rXqoR4EOvZAI6eXvgj67EYXSpJzGHto1dDRTblY/bbDzUNd35ZGNN7ViqP2r+MXcul2TDFsW5N3cHCg=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByb2ZpbGUiOiJjbGllbnQtc2lnbm9mZi8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhcnRlZmFjdCIsInNoYTI1NiI6IjVkMmY4YjFjN2U0YTkwNjNmMWQ4YzViMmE3ZTY5NDNjMGI4ZjVkMWUyYTdjNDk2M2QwZThiNWYxYTJjN2Q0OTMifSwic3RhdGVtZW50IjoiTWlsZXN0b25lIDEgb2YgYSBzYW1wbGUgc2l0ZSwgZGVsaXZlcmVkIGFuZCBhY2NlcHRlZC4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "8Bba6xvBQRYiqHhpm1M5ABNSOTMf0Z6ZgJOaY9uyqDuIpt5nzJVFnROQgGcB1dYDcETvGlcselCz9j5YFZV9Ag=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "X9mVpnHy9MPSp9X5k6OrIG1RHUtpL1/n6DfLnuw4jnKVhe8D1GTREQTc1INfhbbCMHoaa2zxtVTvLFACWDj0Cg=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "a declaration not marked practice, on a receipt not marked practice",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJvZmlsZSI6ImRlY2lzaW9uLmRlY2xhcmVkLzEiLCJyZWZlcmVuY2UiOnsia2luZCI6ImF0dGVzdGF0aW9uIiwic2hhMjU2IjoiMjNkYjU1NTlmZGNkODZhMGMyMDYzOTkxNTc0NGE3ZDgzNmNhNzFhNmIzZWNiYTY3NjllYzcwODIyMDdkZjNkNyJ9LCJzdGF0ZW1lbnQiOiJEZWNpZGVkIG9uIHRoZSByZWNlaXB0IHRoaXMgcmVjb3JkIG5hbWVzLCB1bmRlciBubyBwdWJsaXNoZWQgcnVsZS4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "L+nJznV7XO3mXDITGufrwdHPHg0jqFrg7ZABFODW+kpfHhB91b/bkTvWxRT+DthvVqPfnaFUkpp82J+m6nYXDA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByb2ZpbGUiOiJjbGllbnQtc2lnbm9mZi8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhcnRlZmFjdCIsInNoYTI1NiI6IjVkMmY4YjFjN2U0YTkwNjNmMWQ4YzViMmE3ZTY5NDNjMGI4ZjVkMWUyYTdjNDk2M2QwZThiNWYxYTJjN2Q0OTMifSwic3RhdGVtZW50IjoiTWlsZXN0b25lIDEgb2YgYSBzYW1wbGUgc2l0ZSwgZGVsaXZlcmVkIGFuZCBhY2NlcHRlZC4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "8Bba6xvBQRYiqHhpm1M5ABNSOTMf0Z6ZgJOaY9uyqDuIpt5nzJVFnROQgGcB1dYDcETvGlcselCz9j5YFZV9Ag=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "X9mVpnHy9MPSp9X5k6OrIG1RHUtpL1/n6DfLnuw4jnKVhe8D1GTREQTc1INfhbbCMHoaa2zxtVTvLFACWDj0Cg=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "a declaration not marked practice, on a practice receipt: a real declaration never stands on one",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJvZmlsZSI6ImRlY2lzaW9uLmRlY2xhcmVkLzEiLCJyZWZlcmVuY2UiOnsia2luZCI6ImF0dGVzdGF0aW9uIiwic2hhMjU2IjoiZWM2OGU0MDgwMzlhYzA4ZDcwYWViODI0NmE2ZjM3ZWZkOTc1YmNmZTg1ZDQzMDk0MDY1NTc0MThjZGZkZjkzYSJ9LCJzdGF0ZW1lbnQiOiJEZWNpZGVkIG9uIHRoZSByZWNlaXB0IHRoaXMgcmVjb3JkIG5hbWVzLCB1bmRlciBubyBwdWJsaXNoZWQgcnVsZS4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "0rN8esR8ue7PBHUtZ/U/GMHiQKMA1cegnD1RFfwbTGFVNmbdhs6OUDRrE3Rz9Eoy1Yp6jzJTZZzqSotc8k7CDA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "DECLARED_ON_PRACTICE"
+      ],
+      "declarer": null,
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "the same with no receipt beside it: nothing here can tell, so it checks, and the reader says what it did not read",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJvZmlsZSI6ImRlY2lzaW9uLmRlY2xhcmVkLzEiLCJyZWZlcmVuY2UiOnsia2luZCI6ImF0dGVzdGF0aW9uIiwic2hhMjU2IjoiZWM2OGU0MDgwMzlhYzA4ZDcwYWViODI0NmE2ZjM3ZWZkOTc1YmNmZTg1ZDQzMDk0MDY1NTc0MThjZGZkZjkzYSJ9LCJzdGF0ZW1lbnQiOiJEZWNpZGVkIG9uIHRoZSByZWNlaXB0IHRoaXMgcmVjb3JkIG5hbWVzLCB1bmRlciBubyBwdWJsaXNoZWQgcnVsZS4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "0rN8esR8ue7PBHUtZ/U/GMHiQKMA1cegnD1RFfwbTGFVNmbdhs6OUDRrE3Rz9Eoy1Yp6jzJTZZzqSotc8k7CDA=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": null
+    },
+    {
+      "name": "a receipt whose issuer is a did:web, under a fragment the checker has a key for",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6IjRlYzIyOGQ5MmViMTA3OTg1MmU1MzBjNzk2ZjAxYTZiNzM0ZDgxYTIxNTUyYWIwNGMwNDQ2MzFiZWVhNjIzMzcifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "02BhRSLPRSksq8vcLaDSSioiQu1DDOOpWMh0nS0dDPCHYwOI3+SqcE3ZPnZFjVqEEW3mrmdZvTRjy+7vwQIsCA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOndlYjphZ2VuY3kuZXhhbXBsZSIsImtpbmQiOiJyZWNlaXB0Iiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJjbGllbnQtc2lnbm9mZi8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhcnRlZmFjdCIsInNoYTI1NiI6IjVkMmY4YjFjN2U0YTkwNjNmMWQ4YzViMmE3ZTY5NDNjMGI4ZjVkMWUyYTdjNDk2M2QwZThiNWYxYTJjN2Q0OTMifSwic3RhdGVtZW50IjoiTWlsZXN0b25lIDEgb2YgYSBzYW1wbGUgc2l0ZSwgZGVsaXZlcmVkIGFuZCBhY2NlcHRlZC4ifQ==",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "6IidQwNf/hFSBH2gZaxgLfikay2ArjQ2B4eJOmRPbi3rs5Skvo5pBV2KLG8CTGFlZea6ZEB7z6DJvRL6TGgzDQ=="
+          },
+          {
+            "keyid": "did:web:agency.example#key-1",
+            "sig": "4x3zrUdJe9/pq4DMolkm3EQgs0JqtjyGJT0f0eEhIhSiYFWiCjqBS2qTtBT22FN+SbkgkeOS7aMzLb+BQ4iQCQ=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5",
+        "did:web:agency.example#key-1": "0ed6837829825e346f9f53d8ac330eb519823a6aa1ca1bc0b8fd8a9e2b9cc3ce"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:web:agency.example"
+    },
+    {
+      "name": "a did:web declarer under a fragment its DID document lists: the checker has a key for that exact keyid",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example#key-2",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5",
+        "did:web:fund.example#key-2": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "a did:web declarer under a fragment the checker has no key for, though it has the bare name's",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example#any-words-at-all",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "DECLARED_SIGNERS",
+        "ISSUER_SIGNATURE"
+      ],
+      "declarer": null,
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "the declarer's signature under its bare name, and one more under such a fragment",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          },
+          {
+            "keyid": "did:web:fund.example#any-words-at-all",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "DECLARED_SIGNERS"
+      ],
+      "declarer": null,
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "a did:kash declarer that a pinned list lists, under its bare name",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:685XhSGrQCZoQMMCfoy1UkhLMpCNnDWptVrvVrhJzwTw",
+            "sig": "GaVrl8l0XWa+AzoSBz+14DK3xGOD3p0ie5A0Sg4sONHMql3YNoDW/5ukrl+hpxzsNJKq/+v/iHUbl+NIAVxKDA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "trustLists": [
+        {
+          "payloadType": "application/vnd.kash.trust-list+json",
+          "payload": "eyJmbG9vciI6eyJ2ZXJzaW9uIjoiVklTSU9OIMKnNCBkcmFmdCwgMjAyNi0xMC0xOCJ9LCJmb3JtYXQiOiJrYXNoc2NyaXB0LXRydXN0LWxpc3QvMSIsImlzc3VlZEF0VW5peCI6MTc5Nzk4NDAwMCwiaXNzdWVycyI6W3siZHN0cyI6WyJhcHBsaWNhdGlvbi92bmQua2FzaC5hdHRlc3RhdGlvbitqc29uIl0sImlzc3VlcklkIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJrZXlzIjpbXSwibGFiZWwiOiJBIGZ1bmQgKHNhbXBsZSkiLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMH1dLCJsaXN0SWQiOiJzYW1wbGUtZGVjbGFyZXJzIiwicHVibGlzaGVyIjoiZGlkOmthc2g6NU5jZGd1dHR5VnQxamY2SmVGOGNDNER5VFdncm9WclFiVVN6SDZGTEROMzciLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMCwidmVyc2lvbiI6MX0=",
+          "signatures": [
+            {
+              "keyid": "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37",
+              "sig": "mfxy7Gx6OjYGL8SOalwuOgUIX0J0lXFSrjfYV88x41hbGCawy8cxOChAoBmUKppOALnnH076CECZfp66WtRaDw=="
+            }
+          ]
+        }
+      ],
+      "pinnedPublishers": [
+        "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37"
+      ],
+      "keys": {},
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:kash:685XhSGrQCZoQMMCfoy1UkhLMpCNnDWptVrvVrhJzwTw",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "the same declarer under a fragment: its key names itself, so nothing lists one",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:685XhSGrQCZoQMMCfoy1UkhLMpCNnDWptVrvVrhJzwTw#any-words-at-all",
+            "sig": "GaVrl8l0XWa+AzoSBz+14DK3xGOD3p0ie5A0Sg4sONHMql3YNoDW/5ukrl+hpxzsNJKq/+v/iHUbl+NIAVxKDA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "trustLists": [
+        {
+          "payloadType": "application/vnd.kash.trust-list+json",
+          "payload": "eyJmbG9vciI6eyJ2ZXJzaW9uIjoiVklTSU9OIMKnNCBkcmFmdCwgMjAyNi0xMC0xOCJ9LCJmb3JtYXQiOiJrYXNoc2NyaXB0LXRydXN0LWxpc3QvMSIsImlzc3VlZEF0VW5peCI6MTc5Nzk4NDAwMCwiaXNzdWVycyI6W3siZHN0cyI6WyJhcHBsaWNhdGlvbi92bmQua2FzaC5hdHRlc3RhdGlvbitqc29uIl0sImlzc3VlcklkIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJrZXlzIjpbXSwibGFiZWwiOiJBIGZ1bmQgKHNhbXBsZSkiLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMH1dLCJsaXN0SWQiOiJzYW1wbGUtZGVjbGFyZXJzIiwicHVibGlzaGVyIjoiZGlkOmthc2g6NU5jZGd1dHR5VnQxamY2SmVGOGNDNER5VFdncm9WclFiVVN6SDZGTEROMzciLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMCwidmVyc2lvbiI6MX0=",
+          "signatures": [
+            {
+              "keyid": "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37",
+              "sig": "mfxy7Gx6OjYGL8SOalwuOgUIX0J0lXFSrjfYV88x41hbGCawy8cxOChAoBmUKppOALnnH076CECZfp66WtRaDw=="
+            }
+          ]
+        }
+      ],
+      "pinnedPublishers": [
+        "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37"
+      ],
+      "keys": {},
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "DECLARED_SIGNERS"
+      ],
+      "declarer": null,
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "the same declarer under the did:key of the same key",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:key:z6MkjaLaHgXHjk4GWrBuMNvrKrFLBPUEC6mBaWmrL8fKvAFK",
+            "sig": "GaVrl8l0XWa+AzoSBz+14DK3xGOD3p0ie5A0Sg4sONHMql3YNoDW/5ukrl+hpxzsNJKq/+v/iHUbl+NIAVxKDA=="
+          }
+        ]
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "trustLists": [
+        {
+          "payloadType": "application/vnd.kash.trust-list+json",
+          "payload": "eyJmbG9vciI6eyJ2ZXJzaW9uIjoiVklTSU9OIMKnNCBkcmFmdCwgMjAyNi0xMC0xOCJ9LCJmb3JtYXQiOiJrYXNoc2NyaXB0LXRydXN0LWxpc3QvMSIsImlzc3VlZEF0VW5peCI6MTc5Nzk4NDAwMCwiaXNzdWVycyI6W3siZHN0cyI6WyJhcHBsaWNhdGlvbi92bmQua2FzaC5hdHRlc3RhdGlvbitqc29uIl0sImlzc3VlcklkIjoiZGlkOmthc2g6Njg1WGhTR3JRQ1pvUU1NQ2ZveTFVa2hMTXBDTm5EV3B0VnJ2VnJoSnp3VHciLCJrZXlzIjpbXSwibGFiZWwiOiJBIGZ1bmQgKHNhbXBsZSkiLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMH1dLCJsaXN0SWQiOiJzYW1wbGUtZGVjbGFyZXJzIiwicHVibGlzaGVyIjoiZGlkOmthc2g6NU5jZGd1dHR5VnQxamY2SmVGOGNDNER5VFdncm9WclFiVVN6SDZGTEROMzciLCJ2YWxpZEZyb21Vbml4IjoxNzk3OTg0MDAwLCJ2YWxpZFVudGlsVW5peCI6MTc5ODE1NjgwMCwidmVyc2lvbiI6MX0=",
+          "signatures": [
+            {
+              "keyid": "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37",
+              "sig": "mfxy7Gx6OjYGL8SOalwuOgUIX0J0lXFSrjfYV88x41hbGCawy8cxOChAoBmUKppOALnnH076CECZfp66WtRaDw=="
+            }
+          ]
+        }
+      ],
+      "pinnedPublishers": [
+        "did:kash:5NcdguttyVt1jf6JeF8cC4DyTWgroVrQbUSzH6FLDN37"
+      ],
+      "keys": {},
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "DECLARED_SIGNERS"
+      ],
+      "declarer": null,
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ"
+    },
+    {
+      "name": "members DSSE does not define, on the envelope and on its signature: ignored, and the record's id is the first case's",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg==",
+            "note": "another"
+          }
+        ],
+        "note": "a member DSSE does not define"
+      },
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+      "recordId": "c3ddb5477967a5796c821df3e84fbdb6380116a9a1d6003879e5b3ddb7712408"
+    },
+    {
+      "name": "a member DSSE does not define, named twice in the text: ignored whole",
+      "record": "{\"note\":1,\"note\":{\"payload\":1,\"payload\":2},\"payloadType\":\"application/vnd.kash.attestation+json\",\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"signatures\":[{\"keyid\":\"did:web:fund.example\",\"sig\":\"b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg==\"}]}",
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": true,
+      "problems": [],
+      "declarer": "did:web:fund.example",
+      "receiptIssuer": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+      "recordId": "c3ddb5477967a5796c821df3e84fbdb6380116a9a1d6003879e5b3ddb7712408"
+    },
+    {
+      "name": "the payload named twice in the text: two readers could take two records from it",
+      "record": "{\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6IjIzZGI1NTU5ZmRjZDg2YTBjMjA2Mzk5MTU3NDRhN2Q4MzZjYTcxYTZiM2VjYmE2NzY5ZWM3MDgyMjA3ZGYzZDcifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"payloadType\":\"application/vnd.kash.attestation+json\",\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"signatures\":[{\"keyid\":\"did:web:fund.example\",\"sig\":\"b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg==\"}]}",
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "MALFORMED"
+      ],
+      "declarer": null,
+      "receiptIssuer": null
+    },
+    {
+      "name": "the payload named twice, once with an escape",
+      "record": "{\"p\\u0061yload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6IjIzZGI1NTU5ZmRjZDg2YTBjMjA2Mzk5MTU3NDRhN2Q4MzZjYTcxYTZiM2VjYmE2NzY5ZWM3MDgyMjA3ZGYzZDcifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"payloadType\":\"application/vnd.kash.attestation+json\",\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"signatures\":[{\"keyid\":\"did:web:fund.example\",\"sig\":\"b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg==\"}]}",
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "MALFORMED"
+      ],
+      "declarer": null,
+      "receiptIssuer": null
+    },
+    {
+      "name": "a signature's keyid named twice in the text",
+      "record": "{\"payloadType\":\"application/vnd.kash.attestation+json\",\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=\",\"signatures\":[{\"keyid\":\"any words at all\",\"keyid\":\"did:web:fund.example\",\"sig\":\"b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg==\"}]}",
+      "receipt": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP",
+            "sig": "FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ=="
+          },
+          {
+            "keyid": "did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ",
+            "sig": "DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw=="
+          }
+        ]
+      },
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "MALFORMED"
+      ],
+      "declarer": null,
+      "receiptIssuer": null
+    },
+    {
+      "name": "a receipt whose text names its payload twice",
+      "record": {
+        "payloadType": "application/vnd.kash.attestation+json",
+        "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImVjNjhlNDA4MDM5YWMwOGQ3MGFlYjgyNDZhNmYzN2VmZDk3NWJjZmU4NWQ0MzA5NDA2NTU3NDE4Y2RmZGY5M2EifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+        "signatures": [
+          {
+            "keyid": "did:web:fund.example",
+            "sig": "b8qPo8bm9KCGEISidtawiLKSy8+hkOKCEUZGFIgZFd3rJh/GnmXdMkZ6WpgXkFw8k0xxR2mF/uqPwglbFBOsCg=="
+          }
+        ]
+      },
+      "receipt": "{\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByb2ZpbGUiOiJjbGllbnQtc2lnbm9mZi8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhcnRlZmFjdCIsInNoYTI1NiI6IjVkMmY4YjFjN2U0YTkwNjNmMWQ4YzViMmE3ZTY5NDNjMGI4ZjVkMWUyYTdjNDk2M2QwZThiNWYxYTJjN2Q0OTMifSwic3RhdGVtZW50IjoiTWlsZXN0b25lIDEgb2YgYSBzYW1wbGUgc2l0ZSwgZGVsaXZlcmVkIGFuZCBhY2NlcHRlZC4ifQ==\",\"payloadType\":\"application/vnd.kash.attestation+json\",\"payload\":\"eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOjdnM1RHVkhwR0o4ekhQV0dUM0Q3WlVMR1c3aEJ5c3pUc25WSnE1R0dlNXpQIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6M0RGYVhkS2JNQWNOSnlGaTVjY0I0anpDS1B5dWI0a2dhblhZWTVGUVk2Z1oiLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiI1ZDJmOGIxYzdlNGE5MDYzZjFkOGM1YjJhN2U2OTQzYzBiOGY1ZDFlMmE3YzQ5NjNkMGU4YjVmMWEyYzdkNDkzIn0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAxIG9mIGEgc2FtcGxlIHNpdGUsIGRlbGl2ZXJlZCBhbmQgYWNjZXB0ZWQuIn0=\",\"signatures\":[{\"keyid\":\"did:kash:7g3TGVHpGJ8zHPWGT3D7ZULGW7hByszTsnVJq5GGe5zP\",\"sig\":\"FCJTWqF6pZp1PBD40the2eDftPUU7kqQOwXMOEJ5JN82Ze8gVmirEAuYeZFADRKaUxlQebs3XeA5H8eASvr0BQ==\"},{\"keyid\":\"did:kash:3DFaXdKbMAcNJyFi5ccB4jzCKPyub4kganXYY5FQY6gZ\",\"sig\":\"DNB1uWif7vP30hkhV5l5lfqFF/670kB7hgUOnO1ngfCkv8EQJBX+armaNcAN3zVMPdSJJ5Qhnwe/T8LHqd/EDw==\"}]}",
+      "keys": {
+        "did:web:fund.example": "8c48a95460ed894129db2867abb45555c5008b5ba22803ce971519bb4c35ddb5"
+      },
+      "at": 1798070400,
+      "valid": false,
+      "problems": [
+        "RECEIPT_NOT_A_RECEIPT"
+      ],
+      "declarer": null,
+      "receiptIssuer": null
+    }
+  ]
+}

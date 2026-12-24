@@ -48,7 +48,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.16" as const;
+export const WALLET_VERSION = "0.1.0-alpha.17" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -130,6 +130,8 @@ export class Wallet {
   readonly records = {
     list: () => this.core.records.list(),
     get: (slot: string) => this.core.records.get(slot),
+    /** The slots of the records this device can no longer open (KS-W1). Say so (`copy.recordsUnreadable`); only the person removes one. */
+    unreadable: (): Promise<readonly string[]> => this.core.records.unreadable(),
     /** The holder's own deletion. Crypto-shredded, like expiry. */
     remove: (slot: string): Promise<void> => this.core.records.remove(slot),
     /** Crypto-shred everything past its retention. Apps call it on open; export calls it first. */
@@ -266,6 +268,6 @@ export type { CosignResult, JoinResult } from "./session";
 export { HOLDER_SIGNABLE_PAYLOAD_TYPES, MAX_SIGNED_PAYLOAD_BYTES, type SignDsseOptions, type SignDsseResult } from "./sign";
 export type { FinishResult, Helper, HelperEnrolment, HelperInvite, HelperView, Quorum, RecoveryApproval, RecoveryRequest, RecoveryStatus } from "./recovery";
 export { HELPER_POOL_SIZE, recoveryCode } from "./recovery";
-export type { ExportResult, ImportResult } from "./transfer";
+export type { ExportResult, ImportResult, LeftOut } from "./transfer";
 export type { KeyEntry, RootReference, WalletEventSigner, WalletSigner } from "./keys";
 export { VAULT_FORMAT } from "./vault";

@@ -15,6 +15,7 @@
 
 import { canonicalizeBytes } from "@kashscript/identity-core";
 import { sha256Hex } from "../chain";
+import { NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
 import { PREDICATE_VCT } from "./constants";
 
 export const ASK_FORMAT = "kashscript-ask/1" as const;
@@ -100,6 +101,7 @@ export function validateAsk(ask: unknown): { readonly ok: boolean; readonly viol
     v.push({ rule, path, message });
   };
   if (!isPlainObject(ask)) return { ok: false, violations: [{ rule: "SHAPE", path: "$", message: "an ask is an object" }] };
+  if (nestsTooDeep(ask)) return { ok: false, violations: [{ rule: "SHAPE", path: "$", message: `the ask ${NESTS_TOO_DEEP}` }] };
 
   // Anything outside the published shape could smuggle a demand in.
   for (const k of Object.keys(ask)) {
@@ -158,7 +160,7 @@ export function validateAsk(ask: unknown): { readonly ok: boolean; readonly viol
 
   // Rule 2 — it says why, on the request.
   if (typeof ask.why !== "string" || ask.why.trim().length < 12) add("R2-says-why", "$.why", "why, in plain words, on the request");
-  else if (ask.why.trim() === String(ask.title).trim()) add("R2-says-why", "$.why", "why must say more than the title");
+  else if (typeof ask.title === "string" && ask.why.trim() === ask.title.trim()) add("R2-says-why", "$.why", "why must say more than the title");
 
   // Rule 3 — a no is answerable and costs only the thing asked for.
   if (typeof ask.goodFor !== "string" || ask.goodFor.trim().length === 0) add("R3-no-is-answerable", "$.goodFor", "what a yes gets the holder");

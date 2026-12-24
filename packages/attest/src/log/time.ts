@@ -26,6 +26,7 @@
  */
 
 import { claimedTimeOf, type LogEntry } from "./entries";
+import { unixText as iso } from "../unix-time";
 import type { WitnessVerdict } from "../witness/verdict";
 
 /** How far a claimed time may run ahead of the witness before it is impossible: clock skew between an issuer and a witness. */
@@ -52,8 +53,6 @@ export interface TimeVerdict {
   /** The sentence a page shows. It names what each time is. */
   readonly text: string;
 }
-
-const iso = (unix: number): string => new Date(unix * 1000).toISOString().replace(".000Z", "Z");
 
 export function timeVerdict(input: {
   readonly entry: LogEntry;

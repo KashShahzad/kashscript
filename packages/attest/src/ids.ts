@@ -44,6 +44,7 @@
 
 import { AttestError } from "./errors";
 import { sha256Hex } from "./chain";
+import { utf8 } from "./utf8";
 
 /**
  * `sha256Hex(bytes)` — SHA-256 → lowercase hex. Re-exported from `./chain`, so
@@ -148,5 +149,5 @@ export function ulidTimeMs(value: string): number {
  * — there is still exactly one implementation.
  */
 export async function sha256HexOf(input: string | Uint8Array): Promise<string> {
-  return sha256Hex(typeof input === "string" ? new TextEncoder().encode(input) : input);
+  return sha256Hex(typeof input === "string" ? utf8(input) : input);
 }

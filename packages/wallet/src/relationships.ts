@@ -35,6 +35,11 @@ export interface Relationship {
   readonly mailbox: string;
   readonly proof: ProofChoice;
   readonly createdAtUnix: number;
+  /**
+   * @internal The vault slot this place's key is about to be made in, named before it is made (KS-W1), so an app stopped
+   * between the two finds the key again. Gone once `keyId` is written: a relationship that has its key has no `keySlot`.
+   */
+  readonly keySlot?: string;
 }
 
 /** An https URL's origin, so every link from one place names one relationship. */
@@ -51,6 +56,8 @@ export function counterpartyOf(value: string): string {
 export class Relationships {
   /** Called once with each new relationship key — recovery names its helpers then (PL-2). */
   private onNewKey: ((r: Relationship & { keyId: string }) => Promise<void>) | null = null;
+  /** The keys being made now, by relationship: two uses of a place at once make one key. */
+  private readonly making = new Map<string, Promise<Relationship & { keyId: string }>>();
 
   constructor(
     private readonly vault: Vault,
@@ -101,17 +108,40 @@ export class Relationships {
   }
 
   /** The holder's key with this place, made the first time it is needed. */
-  async ensureKey(r: Relationship): Promise<Relationship & { keyId: string }> {
+  ensureKey(r: Relationship): Promise<Relationship & { keyId: string }> {
+    if (r.keyId !== null) return Promise.resolve(r as Relationship & { keyId: string });
+    const running = this.making.get(r.slot);
+    if (running !== undefined) return running;
+    const run = this.makeKey(r).finally(() => this.making.delete(r.slot));
+    this.making.set(r.slot, run);
+    return run;
+  }
+
+  /**
+   * The slot is named in the relationship before the key is made in it (KS-W1). A slot an earlier run named and never
+   * finished holds the key, which is taken as it is, or part of one, which goes before a key is made there again.
+   */
+  private async makeKey(given: Relationship): Promise<Relationship & { keyId: string }> {
+    // As stored now: another use of the place may have made its key since the caller read it.
+    let r = (await this.vault.get<Relationship>(PREFIX.relationship + given.slot)) ?? given;
     if (r.keyId !== null) return r as Relationship & { keyId: string };
-    const key = await this.keys.create("relationship");
-    const saved = (await this.save({ ...r, keyId: key.keyId })) as Relationship & { keyId: string };
+    let key = null;
+    if (r.keySlot === undefined) r = await this.save({ ...r, keySlot: await this.vault.newSlot() });
+    else {
+      key = await this.keys.atSlot(r.keySlot);
+      if (key === null) await this.keys.removeSlot(r.keySlot);
+    }
+    key ??= await this.keys.create("relationship", { slot: r.keySlot! });
+    const { keySlot: _made, ...rest } = r;
+    const saved = (await this.save({ ...rest, keyId: key.keyId })) as Relationship & { keyId: string };
     if (this.onNewKey !== null) await this.onNewKey(saved);
     return saved;
   }
 
   /** A recovered place moves to its successor key (PL-2). The switch is not carried: it stays as it is on this device. */
   async adoptKey(r: Relationship, keyId: string): Promise<Relationship & { keyId: string }> {
-    return (await this.save({ ...r, keyId })) as Relationship & { keyId: string };
+    const { keySlot: _named, ...rest } = r;
+    return (await this.save({ ...rest, keyId })) as Relationship & { keyId: string };
   }
 
   async proof(counterparty: string): Promise<ProofChoice> {

@@ -12,6 +12,8 @@
  *   a choice      an unlisted sender's records wait for the person's keep choice: the entry stays, live in this run
  *   kept          `receive.keep` held them: the entry goes
  *   gone          `receive.discard`, or a handoff refused: the keys go, then the entry
+ *   sent          a door's send names the keys it makes for the person's own word the same way (KS-W1): the entry goes
+ *                 once the send's copies are claimed and before the transport has it, and the keys stay
  *   left          an entry an earlier run left (not live in this run: a handoff stopped before its records came, or a
  *                 keep choice that went with the app's memory) is cleared at the next `resume`, its keys first. `resume`
  *                 reports nothing for it: the records never came, as the person saw when the app stopped
@@ -29,7 +31,7 @@ interface HandoffEntry {
   readonly v: 1;
   /** When the handoff began: the entry is written before its keys are made. */
   readonly begunAtUnix: number;
-  /** The place's origin. */
+  /** The place's origin; for a door's send, the door. */
   readonly counterparty: string;
   /** The vault slots the copy keys are made in, named before they are made. */
   readonly keySlots: readonly string[];
@@ -105,6 +107,16 @@ export async function endHandoff(core: WalletCore, name: string): Promise<void> 
 }
 
 /**
+ * A door's send is leaving (KS-W1): the keys its entry names, made for the person's own word, are the request's from now
+ * on, and are never read for clearing again. The entry goes before the transport has the request, and where it will not
+ * go this throws, so that nothing is sent whose key a later `resume` would clear.
+ */
+export async function leaveHandoff(core: WalletCore, name: string): Promise<void> {
+  await core.vault.remove(name);
+  liveIn(core).delete(name);
+}
+
+/**
  * The handoff ended with nothing more to hold (`discard`, or refused): every key its entry names that no held copy is
  * bound to goes, then the entry. It is no longer live, so a stop or a failure part way leaves an entry the next
  * `resume` clears.
@@ -121,6 +133,8 @@ export async function dropHandoff(core: WalletCore, name: string): Promise<void>
  * later version wrote, which this one cannot read, is left as it is. Nothing is reported, and nothing is sent.
  */
 export async function clearLeftHandoffs(core: WalletCore): Promise<void> {
+  // One record that does not open might be bound to a key such an entry names: nothing is cleared while there is one (KS-W1).
+  if ((await core.records.unreadable()).length > 0) return;
   const liveNow = liveIn(core);
   for (const { name, value } of await core.vault.all<unknown>(PREFIX.handoff)) {
     if (liveNow.has(name)) continue;

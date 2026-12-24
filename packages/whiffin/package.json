@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/whiffin",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "The mandate protocol — purpose-bound mandates (W3C VC, AP2 semantics). It never moves money.",
   "type": "module",
   "main": "./src/index.ts",

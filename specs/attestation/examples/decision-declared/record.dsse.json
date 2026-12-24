@@ -1,0 +1,10 @@
+{
+  "payloadType": "application/vnd.kash.attestation+json",
+  "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTIxVDEwOjA1OjAwWiIsImNyZWRlbnRpYWxTdGF0dXMiOnsic3RhdHVzTGlzdENyZWRlbnRpYWwiOiJodHRwczovL2Z1bmQuZXhhbXBsZS9zdGF0dXMvZGVjbGFyYXRpb25zLzEiLCJzdGF0dXNMaXN0SW5kZXgiOiI0MDk2Iiwic3RhdHVzUHVycG9zZSI6InJldm9jYXRpb24iLCJ0eXBlIjoiQml0c3RyaW5nU3RhdHVzTGlzdEVudHJ5In0sImV4cGlyZXNBdCI6IjIwMjgtMTItMjFUMTA6MDU6MDBaIiwiaXNzdWVyIjoiZGlkOndlYjpmdW5kLmV4YW1wbGUiLCJraW5kIjoiYXNzdXJhbmNlIiwib3V0Y29tZSI6ImFjY2VwdGVkIiwicHJhY3RpY2UiOnRydWUsInByb2ZpbGUiOiJkZWNpc2lvbi5kZWNsYXJlZC8xIiwicmVmZXJlbmNlIjp7ImtpbmQiOiJhdHRlc3RhdGlvbiIsInNoYTI1NiI6ImViYjU2MTQwYjZmMTAyOGM0NTgwZjE5NmJiMjA2YjEzODk3Y2YxYmE2Nzg3ZGNjOTZmNDg1NzY4ZTRkZjkyZDIifSwic3RhdGVtZW50IjoiRGVjaWRlZCBvbiB0aGUgcmVjZWlwdCB0aGlzIHJlY29yZCBuYW1lcywgdW5kZXIgbm8gcHVibGlzaGVkIHJ1bGUuIn0=",
+  "signatures": [
+    {
+      "keyid": "did:web:fund.example",
+      "sig": "foJcjzfOS8ifrOuDUP67hc1lGG9gEH80LsjIuXj9gawrSkJ6gi3zM8/SlrPuGTYArS9Q14I787KifvD6VZQ9CQ=="
+    }
+  ]
+}

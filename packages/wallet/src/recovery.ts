@@ -270,7 +270,10 @@ export class Recovery {
         problems.push("an answer is not for this phone's invitation");
         continue;
       }
-      if (!Array.isArray(enrolment.keys) || enrolment.keys.length === 0) problems.push("an answer carries no keys");
+      if (!Array.isArray(enrolment.keys) || enrolment.keys.length === 0) {
+        problems.push("an answer carries no keys");
+        continue;
+      }
       for (const k of enrolment.keys) {
         if (didKeyType(k) === null) problems.push("an answer carries something that is not a key");
         if (own.has(k)) problems.push("a helper key is one of your own — you cannot be your own helper");
@@ -345,11 +348,15 @@ export class Recovery {
   /** Read a request: whose it is, how many places, and the code to compare. Signs nothing. */
   async answer(request: RecoveryRequest): Promise<HelperView> {
     const entry = await this.helpingFor(request);
-    return { code: await recoveryCode(request), places: request.claims.length, label: entry.label, request };
+    // A request holding a number no double does has no canonical form, and so no code to compare (KS-W1).
+    const code = await recoveryCode(request).catch(() => {
+      throw new WalletError("REQUEST_INVALID", "not a recovery request");
+    });
+    return { code, places: request.claims.length, label: entry.label, request };
   }
 
   private async helpingFor(request: RecoveryRequest): Promise<HelpingEntry> {
-    if (!isPlainObject(request) || request.format !== "kashscript-recovery-request/1" || !Array.isArray(request.claims) || request.claims.length === 0) {
+    if (!isPlainObject(request) || request.format !== "kashscript-recovery-request/1" || typeof request.circle !== "string" || !Array.isArray(request.claims) || request.claims.length === 0) {
       throw new WalletError("REQUEST_INVALID", "not a recovery request");
     }
     const helping = (await this.core.vault.all<HelpingEntry>(PREFIX.helping)).map((e) => e.value);
@@ -433,7 +440,7 @@ export class Recovery {
     for (const p of pending.claims) {
       const sha = await keyClaimSha256(p.claim);
       const add: HelperApproval[] = [];
-      for (const { approval } of answers) for (const a of approval?.approvals ?? []) if (a.claimSha256 === sha) add.push({ did: a.did, signature: a.signature });
+      for (const { approval } of answers) for (const a of Array.isArray(approval?.approvals) ? approval.approvals : []) if (a?.claimSha256 === sha) add.push({ did: a.did, signature: a.signature });
       merged.push({ ...p, claim: withApprovals(p.claim, add) });
     }
     const done: PendingClaim[] = [];

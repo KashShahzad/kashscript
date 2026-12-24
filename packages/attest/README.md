@@ -18,7 +18,10 @@ code that seeds it (Oreoasis, Duedale, Indusland), never invented.
 
 ## What's inside
 
-- **`dsse`** — DSSE envelopes + PAE (`signEnvelope` / `verifyEnvelope`).
+- **`dsse`** — DSSE envelopes + PAE (`signEnvelope` / `verifyEnvelope`). A member DSSE does not define is
+  ignored, as DSSE says it must be, and never kept, shown, exported or hashed: `bareEnvelope` gives an
+  envelope without it. `parseEnvelope` reads one from its text, and refuses a member DSSE defines when it
+  is named twice there, which a parsed value cannot show (KS-A1b).
 - **`dst`** — the canonical Domain-Separation-Tag registry (new DSTs are registered here first).
 - **`chain`** — RFC-8785 canonicalization + `chainBlockHash` + `sha256Hex` hash-chain helpers.
 - **`witness`** — the public witnesses, read offline: OpenTimestamps proofs byte for byte, every operation recomputed (RIPEMD-160 included), and a supplied Bitcoin header's proof of work checked; RFC 3161 tokens read from their DER. Whoever hands an OpenTimestamps proof over chose its bytes, a calendar included, so what they can make the reader compute, the merge keep and the upgrade ask is limited ([`specs/trust-log.md`](../../specs/trust-log.md) §8); how long a calendar may take, how much it may send and where it may send you on to are your `fetch`'s to say. The two networked clients, `stampOpenTimestamps` / `upgradeOpenTimestamps` and `rfc3161Stamp`, each take `fetch` explicitly. RFC 6962 trees, with inclusion and consistency proofs (`rfc6962Tree`, `rfc6962VerifyInclusion`, `rfc6962ConsistencyProof`, `rfc6962VerifyConsistency`). The older anchor client (Rekor → OpenTimestamps → offline `none`, a flat anchor root, a receipt store) stays for Oreoasis's audit anchor and verifies nothing.
@@ -31,9 +34,21 @@ code that seeds it (Oreoasis, Duedale, Indusland), never invented.
   key signed the same bytes, with no key material, no service and no lookup (ECOSYSTEM d26, d41).
 - **`holder`** — the holder contract ([`specs/holder-contract.md`](../../specs/holder-contract.md)): the
   export bundle a wallet writes, the trust list it admits issuers by, and status lists aligned to the
-  W3C Bitstring Status List. Offline, except `fetchStatusLists`, which takes `fetch` explicitly.
+  W3C Bitstring Status List. Offline, except `fetchStatusLists`, which takes `fetch` explicitly. A list is
+  unpacked in parts, to 1 MiB at the most (`STATUS_LIST_MAX_BYTES`), and an unzipper you hand in with
+  `setInflate` is given that bound beside the bytes: stop there, since attest can only measure what comes back.
+  `bareArtifact` gives an artifact as the export writes it and `recordIdOf` names it: a wallet that keeps
+  one through it keeps the bytes it will export.
 - **`sd-jwt`** — SD-JWT VC issuance, holder-bound presentation (KB-JWT) and offline verification, plus
-  `linkabilityBetween`, which lists anything two presentations share that could link them.
+  `linkabilityBetween`, which lists anything two presentations share that could link them. Since
+  KS-A1 the reader judges a credential's own `nbf` and `exp`, read from the issuer-signed payload
+  alone, with no leeway. It refuses either when disclosed or when it is no NumericDate, and judges a
+  binding's own `exp` and `nbf` where it judges its `iat`. It refuses a disclosure of any claim SD-JWT VC
+  says is never disclosed, or of a part of one, a token that names a member twice, and one nested past 64
+  levels ([`specs/presentation.md`](../../specs/presentation.md) §3, §3.1). Every other reader here that
+  walks what a stranger sent, and answers with a report, takes the same 64 levels. A member that is not of
+  the kind its reader takes gets the reader's word for what it cannot read, and never an exception (KS-A1d).
+  Each part of a token is read in the one spelling RFC 7515 gives it, so one token has one name (KS-A1e, §3.2).
 - **`exchange`** — the ask and its eight rules ([`specs/presentation.md`](../../specs/presentation.md)), the
   predicate credential and its presentation, the holder's presentation log, the session receipt
   ([`specs/session-receipt.md`](../../specs/session-receipt.md)) and the thank-you
@@ -50,6 +65,7 @@ code that seeds it (Oreoasis, Duedale, Indusland), never invented.
   **RW-15:** the records already in use get the same copy — `copyClaimsOfCountersigned` reads a countersign bundle as *receipt · accepted*, its artefact reference (the digest the acceptance bound) behind its own fresh salt, issued only by a party to the record — so two verifiers' copies share nothing to join on; `openRecordCommitment` and `recordHashOf` open the commitment; `shownOnPage` is the page's rule (the artefact only to the holder of the disclosure) and `pageOf` / `openPage` seal the artefact under the `record` disclosure (JWE `dir`/A256GCM, HKDF). A copy without a holder key is a page copy, which nobody can present. Pure;
   the one subpath that reads `@kashscript/lexicons`, so the root export stays as light as it was.
   **PY-5:** `kash.attestation@1.1.0` lets a receipt carry a batch accepted on a sample (`batch`, below); `copyClaimsOf` refuses one.
+  **KS-A1:** a declared decision, the profile `decision.declared/1` ([§2.6a](../../specs/attestation/README.md), [ADR-0050](../../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md)): an organisation's own *accepted* on one receipt by its content address, under no published rule, signed by it alone as itself. `checkDeclaredDecision` and `declaredDecisionFaults` read the body; `verifyDeclaredDecision` checks the record offline and gives back the declarer and, with the receipt beside it, the receipt's issuer, as two values; `isDeclaredDecision` tells one apart. No new tag. It is signed under its declarer's bare name, a real one never stands on a practice receipt, both records may be given as their text, and `receipt.resolveKey` gives a `did:web` receipt's key for the receipt alone (KS-A1b).
 - **`batch`** — a batch accepted on a sample ([`specs/attestation/batch.md`](../../specs/attestation/batch.md)): one root over
   many items (`itemTree`, `verifyItemPath`, `verifyBatchItems`; the leaf `kash-batch-item-v1`), the seal (`sealDigestOf`),
   the draw from a Bitcoin block named in the stamped seal (`checkDrawBlocks`, `drawSeed`, `drawPositions`; at least 76
@@ -100,15 +116,16 @@ ULID-shaped id from a content hash and is a different primitive, not a duplicate
 attest verify <file> [--key <hex|host-key.txt|jwks.json>] [--signer-did <did>] [--offline]
                      [--trust-publisher <did>]... [--check-status]
                      [--audience <id>] [--nonce <n>] [--at <unix>] [--max-age <s>]
-                     [--status-list <file>]...
+                     [--status-list <file>]... [--artifact <file>] [--batch <file>]
+                     [--receipt <file>] [--receipt-key <hex|file>] [--trust-list <file>]...
                      [--header <file>]... [--tsa-root <pem>] [--max-batch-delay <s>]
 attest log verify <dir> [--mirror <dir>] [--header <file>]... [--tsa-root <pem>]
 ```
 
 Auto-detects and verifies **offline** a countersign bundle (a cohort record is one, checked against its
 profile as well), a holder export, a trust list, a status list, an SD-JWT (a predicate or thank-you,
-held or presented), a session receipt, an ask, a DSSE audit bundle, an Every-Rupee report, or an Indus
-token. Exit codes: `0` PASS · `1`
+held or presented), an attestation copy or record of truth, a declared decision, a session receipt, an
+ask, a DSSE audit bundle, an Every-Rupee report, or an Indus token. Exit codes: `0` PASS · `1`
 verification FAILED (tamper) · `2` usage/IO · `3` INTEGRITY ONLY — a DSSE audit bundle or an
 Every-Rupee report checked with no `--key` is consistent with itself, and its only key came from
 inside the file, so it says nothing about who signed it (AU-3, A7-06). Public-log inclusion
@@ -143,6 +160,17 @@ and consistency proof are detected and checked with the time verdict. `attest lo
 audits a whole log from its files and compares a mirror; `--tsa-root` hands openssl the root an RFC 3161
 witness must chain to, and `--header` hands in a Bitcoin block header for an OpenTimestamps witness.
 See [`docs/adr/0030`](../../docs/adr/0030-the-trust-log-and-hardened-checking.md).
+
+Since KS-A1 (2026-12-23) a declared decision (`decision.declared/1`) prints its declarer and how it
+was shown to be an organisation, the receipt it names, and, with `--receipt <file>`, that receipt's
+issuer beside the declarer. `--key` gives a `did:web` declarer's Ed25519 key, which you fetch from its
+domain yourself, and is held to the declarer's name; `--receipt-key` gives a `did:web` receipt issuer's,
+for the receipt alone (KS-A1b). Each is 64 hex characters, or a file that holds them, and never a JWKS.
+A declarer signs under its bare name: for a fragment its DID document lists, the file names the keyid,
+`<keyid> <hex>`. A `did:kash` declarer is read only as a pinned list lists it (`--trust-list <file>`
+with `--trust-publisher <did>`). An SD-JWT is now refused before its `nbf` and from the second its `exp`
+names, judged at now or at `--at`. See
+[`docs/adr/0050`](../../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md).
 
 A countersign bundle needs **no `--key` at all** — `did:kash` is self-certifying, so every public key
 is already inside the artifact:

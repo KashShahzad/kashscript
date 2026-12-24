@@ -10,6 +10,7 @@
  * list the caller carries, and is not a stopped work record (d43 §4.6).
  */
 
+import { recordHashOf } from "@kashscript/attest/attestation";
 import { sha256Hex } from "@kashscript/attest/chain";
 import { isCountersignBundle, verifyCountersignBundle, type CountersignBundle } from "@kashscript/attest/countersign";
 import { isAlgorithmUnsupported } from "@kashscript/identity-core";
@@ -18,7 +19,6 @@ import {
   contentIdOf,
   decodeEnvelopePayload,
   makeKeyResolver,
-  recordIdOf,
   statusEntryOf,
   verifyHeldRecord,
   type ArtifactKind,
@@ -60,6 +60,12 @@ export interface ReceiptView {
    * counts once. For an SD-JWT it is the `id`.
    */
   readonly contentId: string;
+  /**
+   * For an artifact, the hash an attestation's copy of it names it by in `record` (attest's `recordHashOf`), so that a
+   * record and its own copy count once (KS-A1e). Null where there is none, and for an SD-JWT: which record a copy is of
+   * counts only where the rule reads it.
+   */
+  readonly recordHash?: string | null;
   readonly format: typeof SD_JWT_FORMAT | typeof KASH_ARTIFACT_FORMAT;
   readonly kind: ArtifactKind;
   /** The `vct`, or the artifact's registered tag. */
@@ -199,18 +205,23 @@ async function readReceiptInner(h: HeldReceipt, ctx: ReadContext, opts: ReadOpti
         : await verifySdJwt(h.value, { resolveKey, requireKeyBinding: false, nowSec: ctx.nowSec });
     const claims = sd.claims;
     const problems: string[] = [];
-    if (!sd.ok && sd.reason !== "CREDENTIAL_EXPIRED") problems.push(`does not check (${sd.reason})`);
+    const expiresAtUnix = expiryOf(claims);
+    // attest gives CREDENTIAL_EXPIRED before it reads any key binding. It is read as "judged below by its expiry"
+    // only where that expiry is read here and has passed; else it does not check (KS-A1, the fresh read: a
+    // fractional exp is a NumericDate to attest and none to expiryOf, and once counted unbound).
+    const expiredHere = expiresAtUnix !== null && expiresAtUnix <= ctx.nowSec;
+    if (!sd.ok && !(sd.reason === "CREDENTIAL_EXPIRED" && expiredHere)) problems.push(`does not check (${sd.reason})`);
     const status = checkStatus(statusEntryOf(claims), statusLists, {
       nowSec: ctx.nowSec,
       ...(ctx.maxStatusAgeSec !== undefined ? { maxAgeSec: ctx.maxStatusAgeSec } : {}),
     }).state;
-    const expiresAtUnix = expiryOf(claims);
     const counts = judge(status, expiresAtUnix, ctx.nowSec, claims, problems);
     const id = await sha256Hex(enc.encode(parsed.issuerJwt));
     return {
       ref: h.ref,
       id,
       contentId: id,
+      recordHash: null,
       format: SD_JWT_FORMAT,
       kind: "sd-jwt",
       type: sd.vct,
@@ -244,6 +255,8 @@ async function readReceiptInner(h: HeldReceipt, ctx: ReadContext, opts: ReadOpti
     { manifest: probe, artifact: { kind, value: h.value } },
     { resolveKey, trustLists: ctx.trustLists ?? [], statusLists, revocations: [], nowSec: ctx.nowSec, exportedAtUnix: null },
   );
+  // attest names no artifact nested past what it walks (KS-A1c), so there is no receipt here to count.
+  if (report.recordId === "") return null;
   const payload = signedPayloadOf(kind, h.value);
   const problems: string[] = [];
   const hard = report.reasons.filter((r) => HARD.has(r));
@@ -252,8 +265,9 @@ async function readReceiptInner(h: HeldReceipt, ctx: ReadContext, opts: ReadOpti
   const counts = judge(report.status.state, expiresAtUnix, ctx.nowSec, payload, problems);
   return {
     ref: h.ref,
-    id: await recordIdOf({ kind, value: h.value }),
+    id: report.recordId,
     contentId: await contentIdOf({ kind, value: h.value }),
+    recordHash: await recordHashOf(h.value),
     format: KASH_ARTIFACT_FORMAT,
     kind,
     type: report.tag,

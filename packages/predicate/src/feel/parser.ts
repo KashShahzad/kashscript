@@ -23,6 +23,7 @@
 import { Decimal } from "./decimal";
 import { FeelSyntaxError, lex, type Token } from "./lexer";
 import { LOCAL_OR_ZONED_DT_RE } from "./temporal";
+import { utf8 } from "../utf8";
 
 export type CmpOp = "=" | "!=" | "<" | "<=" | ">" | ">=";
 export type ArithOp = "+" | "-" | "*" | "/";
@@ -487,7 +488,7 @@ function checkAtLiteral(text: string, pos: number): void {
 
 /** Parse a FEEL expression in the subset. Throws `FeelSyntaxError`. */
 export function parseFeel(src: string): Node {
-  if (new TextEncoder().encode(src).length > MAX_SOURCE_BYTES) {
+  if (utf8(src).length > MAX_SOURCE_BYTES) {
     throw new FeelSyntaxError(`a condition is at most ${MAX_SOURCE_BYTES} bytes`, 0, true);
   }
   return new Parser(lex(src)).parseAll();

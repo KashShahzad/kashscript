@@ -33,10 +33,16 @@ export const STORE_LOCK = "@kashscript/wallet";
 /**
  * The locks each page holds now, counted by name, by its lock manager (one `navigator.locks` to a page): so a page
  * that opens its wallet a second time is told so, and never that another tab has it (TM-29x's fresh read). Counted,
- * since a page may hold the origin's name shared for two stores at once (TM-29y). In memory, as the lock is.
+ * since a page may hold the origin's name shared for two stores at once (TM-29y). In memory, as the lock is, and kept on
+ * `globalThis` under one registered symbol, so every copy of this code a page loads reads the one count (KS-W1).
  */
-const heldHere = new WeakMap<WebLocks, Map<string, number>>();
+const PAGE_LOCKS = Symbol.for("@kashscript/wallet/page-locks");
+function pageLocks(): WeakMap<WebLocks, Map<string, number>> {
+  const g = globalThis as unknown as Record<symbol, WeakMap<WebLocks, Map<string, number>> | undefined>;
+  return (g[PAGE_LOCKS] ??= new WeakMap());
+}
 function countsOf(locks: WebLocks): Map<string, number> {
+  const heldHere = pageLocks();
   let counts = heldHere.get(locks);
   if (counts === undefined) {
     counts = new Map();

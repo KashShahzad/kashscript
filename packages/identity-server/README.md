@@ -105,3 +105,9 @@ and stays green (consumer-as-acceptance, ADR-0016). Depends on
 [`@kashscript/identity-core`](../identity-core) + [`@kashscript/attest`](../attest).
 
 Licensed Apache-2.0 — see `LICENSE`.
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.3.0-alpha.1** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.12` (from `0.3.0-alpha.0`), and with it `@kashscript/identity-core` `0.5.0-alpha.0` (from `0.4.0-alpha.3`: `did:key` and `did:web` helpers added, nothing removed). No source change. This package takes its signing, its hashing and its base64 from attest, and those give what they gave: nothing attest's readers now refuse reaches a caller through it. A caller who also reads tokens or bundles with attest meets that in attest. |

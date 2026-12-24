@@ -47,7 +47,7 @@
 
 import { canonicalize, canonicalizeBytes, deriveDidKey, parseDidKeyMethod } from "@kashscript/identity-core";
 import { sha256Hex } from "@kashscript/attest/chain";
-import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
+import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
 import { decodeJws, signJws, verifyJws } from "@kashscript/attest/sd-jwt";
 import { canonicalSignerOf, resolveVerificationKey, signerKey, type KashPublicKey, type RawSigner } from "@kashscript/attest/signing";
@@ -277,12 +277,20 @@ export function validateRule(body: unknown): RuleValidation {
     }
 
     if (c.answer.by === "receipts") {
-      // Unlinkable copies would count twice: a query for several SD-JWT receipts reads each one's record id.
-      c.answer.query.forEach((q, j) => {
-        if (q.format !== "dc+sd-jwt" || q.multiple !== true) return;
+      // Unlinkable copies would count twice: wherever one criterion takes two SD-JWT receipts of one type, in a query for
+      // several or in two queries that share a type (KS-A1e), each query reads the record id.
+      const queries = c.answer.query;
+      const typesOf = (q: (typeof queries)[number]): readonly string[] => (q.format === "dc+sd-jwt" ? (q.meta?.vct_values ?? []) : []);
+      queries.forEach((q, j) => {
+        const types = typesOf(q);
+        const twice = queries.some((other, k) => k !== j && typesOf(other).some((t) => types.includes(t)));
+        if (q.format !== "dc+sd-jwt" || (q.multiple !== true && !twice)) return;
+        const what = q.multiple === true ? "a query for several SD-JWT receipts" : "a query that shares its type with another of the criterion's";
         const rec = (q.claims ?? []).find((cl) => cl.id === "record");
         if (rec === undefined) {
-          refuse("COUNTS_COPIES", `${at}.answer.query[${j}].claims`, "a query for several SD-JWT receipts reads each one's record id (claim id \"record\") — one record shown in several unlinkable copies would otherwise count several times; an issuer's predicate avoids showing it");
+          refuse("COUNTS_COPIES", `${at}.answer.query[${j}].claims`, `${what} reads each one's record id (claim id "record") — one record shown in several unlinkable copies would otherwise count several times; an issuer's predicate avoids showing it`);
+        } else if (types.includes(ATTESTATION_VCT) && !(rec.path.length === 1 && rec.path[0] === "record")) {
+          refuse("COUNTS_COPIES", `${at}.answer.query[${j}].claims`, `${what} reads an attestation's record id at its claim ["record"] and nowhere else — no other claim of a copy says which record it is of`);
         } else {
           for (const set of q.claim_sets ?? []) if (!set.includes("record")) refuse("DISCLOSURE_GAP", `${at}.answer.query[${j}].claim_sets`, "every claim_sets option includes record");
         }
@@ -545,7 +553,7 @@ export async function readRule(envelope: DsseEnvelope, opts: ReadRuleOptions = {
   if (canonicalize(body) !== new TextDecoder().decode(bytes)) throw new RuleError("RULE_SIGNATURE", "the signed bytes are not the rule's canonical form");
   const validation = validateRule(body);
   if (!validation.ok) throw new RuleError("RULE_INVALID", `the rule does not validate: ${validation.refusals.map((r) => r.code).join(", ")}`, validation.refusals);
-  return { body, hash: await sha256Hex(bytes), envelope, validation };
+  return { body, hash: await sha256Hex(bytes), envelope: bareEnvelope(envelope), validation };
 }
 
 /** Is the rule in force at `nowSec`? Between publication and its end; past its renewal date it still holds, and says so. */
@@ -833,7 +841,9 @@ export async function openRuleRequest(
   }
   if (canonicalize(req.dcql_query) !== canonicalize(ruleToDcql(rule.body, rule.hash))) throw new RuleError("RULE_REQUEST", "the query asks for more than the rule says");
   if (!ruleLive(rule.body, nowSec).live) throw new RuleError("RULE_REQUEST", "the rule is not in force");
-  return { request: req as RuleRequest, rule, ...(adoption !== undefined ? { adoption } : {}), signed };
+  // Its rule and its adoption as DSSE defines an envelope, and nothing a door added outside that (KS-A1b).
+  const request = { ...req, kash_rule: rule.envelope, ...(adoption !== undefined ? { kash_adoption: adoption.envelope } : {}) } as RuleRequest;
+  return { request, rule, ...(adoption !== undefined ? { adoption } : {}), signed };
 }
 
 export { criterionQueries };

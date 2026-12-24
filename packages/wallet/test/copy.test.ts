@@ -26,7 +26,7 @@ describe("the words — d44's test, and the design language's wallet list", () =
   });
 
   test("every state has words, not only a mark", () => {
-    for (const key of ["checkSignedByBoth", "checkOneSignature", "checkDoesntMatch", "checkExpired", "checkPractice", "checkUnlisted"] as const) {
+    for (const key of ["checkSignedByBoth", "checkOneSignature", "checkDoesntMatch", "checkExpired", "checkNotYet", "checkPractice", "checkUnlisted"] as const) {
       expect(DEFAULT_COPY[key].length).toBeGreaterThan(5);
     }
   });

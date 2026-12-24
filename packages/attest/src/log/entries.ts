@@ -161,7 +161,8 @@ export function logEntryFaults(entry: unknown): readonly LogEntryFault[] {
     if (why !== null) fault(typeof entry[name] === "string" && entry[name].length > MAX_TEXT ? "TEXT_TOO_LONG" : "BAD_VALUE", name, `${name}: ${why}`);
   }
   for (const name of Object.keys(entry)) {
-    if (name === "v" || name === "kind" || name in spec) continue;
+    // The kind's own fields only: a member named as one every object inherits, a toString or a constructor, is no field (KS-A1d).
+    if (name === "v" || name === "kind" || Object.prototype.hasOwnProperty.call(spec, name)) continue;
     if (name === "backfilled") {
       if (typeof entry.backfilled !== "boolean") fault("BAD_VALUE", "backfilled", "backfilled: true or false");
       continue;

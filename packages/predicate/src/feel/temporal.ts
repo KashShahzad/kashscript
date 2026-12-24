@@ -135,7 +135,8 @@ export function dateTimeFromInstant(instant: bigint, offsetMinutes: number): Fee
   const day = floorDiv(local, NS_PER_DAY);
   const within = local - day * NS_PER_DAY;
   const civil = civilFromEpochDay(Number(day));
-  if (Math.abs(civil.year) > YEAR_MAX) return null;
+  // Past every number, the day has no year at all: asked as "within", which that is not (KS-A1d).
+  if (!(Math.abs(civil.year) <= YEAR_MAX)) return null;
   const secs = Number(within / NS_PER_SEC);
   return {
     kind: "date and time",

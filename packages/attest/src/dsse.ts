@@ -20,12 +20,20 @@
  * `JSON.stringify` bytes, preserved byte-for-byte) so it round-trips the
  * ventures' existing bundles. Pass `{ canonical: true }` for new attest
  * artifacts to JCS-canonicalize the payload first (ROADMAP "JCS + DSSE").
+ *
+ * **A member DSSE does not define is ignored** (KS-A1b, ADR-0050's note of
+ * 2026-12-24): envelope.md 1.0.2 says "Consumers MUST ignore unrecognized
+ * fields". So an envelope with extra members checks as it would without them,
+ * and what attest writes, keeps, names or shows of one is {@link bareEnvelope}.
  */
 
 import { canonicalizeBytes } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
 import { bytesToBase64, base64ToBytes } from "./ed25519";
+import { hasEnvelopeShape } from "./envelope-payload";
+import { repeatedNames, type JsonPath } from "./json-names";
 import { signBytes, verifyBytes, type RawSigner, type VerifyKey } from "./signing";
+import { utf8 } from "./utf8";
 
 /** Media type for a signed audit-trail bundle (also its DSSE separation label). */
 export const DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE =
@@ -73,9 +81,8 @@ export interface SignEnvelopeOptions {
 /** PAE(type, body) = "DSSEv1" SP LEN(type) SP type SP LEN(body) SP body. LEN is
  *  the ASCII-decimal UTF-8 byte length; SP is a single 0x20. */
 export function pae(payloadType: string, payload: Uint8Array): Uint8Array {
-  const enc = new TextEncoder();
-  const typeBytes = enc.encode(payloadType);
-  const prefix = enc.encode(
+  const typeBytes = utf8(payloadType);
+  const prefix = utf8(
     `DSSEv1 ${typeBytes.length} ${payloadType} ${payload.length} `,
   );
   const out = new Uint8Array(prefix.length + payload.length);
@@ -100,6 +107,63 @@ export async function signEnvelope(
     payload: bytesToBase64(payloadBytes),
     signatures: [{ keyid: signer.keyid, sig: bytesToBase64(sig) }],
   };
+}
+
+/**
+ * An envelope as DSSE defines one, and nothing more: `payloadType`, `payload`,
+ * and `signatures`, each `{keyid, sig}`. Bytes nobody signed neither ride along
+ * with a record nor change which record it is (KS-A1b).
+ *
+ * A `keyid` left unset, or null, is written empty, which DSSE says is the same.
+ * An entry that is no signature — not an object, no string `sig`, or a `keyid`
+ * that is not a string — is left out, as {@link verifyEnvelope} skips it. A
+ * signature that has both is kept, whether or not it checks. A value without an
+ * envelope's shape comes back as it is.
+ */
+export function bareEnvelope(envelope: DsseEnvelope): DsseEnvelope;
+export function bareEnvelope(envelope: unknown): unknown;
+export function bareEnvelope(envelope: unknown): unknown {
+  if (!hasEnvelopeShape(envelope)) return envelope;
+  const signatures = envelope.signatures.flatMap((s): DsseSignature[] => {
+    if (typeof s !== "object" || s === null || Array.isArray(s)) return [];
+    const { keyid = "", sig } = s as { readonly keyid?: unknown; readonly sig?: unknown };
+    return typeof sig === "string" && (typeof keyid === "string" || keyid === null) ? [{ keyid: keyid ?? "", sig }] : [];
+  });
+  return { payloadType: envelope.payloadType, payload: envelope.payload, signatures };
+}
+
+/** The members DSSE defines, at the places it defines them. The deepest, a signature's own, is three steps down. */
+const DEEPEST_DSSE_MEMBER = 3;
+const isDsseMember = (path: JsonPath): boolean =>
+  path.length === 1
+    ? path[0] === "payloadType" || path[0] === "payload" || path[0] === "signatures"
+    : path.length === 3 && path[0] === "signatures" && typeof path[1] === "number" && (path[2] === "keyid" || path[2] === "sig");
+
+/**
+ * An envelope read from its JSON text. `JSON.parse` keeps the last of two
+ * members with one name, so one file could be read as two records: a member
+ * DSSE defines, named twice at its own place, is refused here, and only the
+ * text can show it (KS-A1b). A member it does not define is ignored, however
+ * often it is named, and whatever it holds.
+ *
+ * Its signatures are given as the text has them, for the reader to judge.
+ * Throws {@link AttestError} `MALFORMED_ENVELOPE`, whose words say what was
+ * refused and never what the text holds.
+ */
+export function parseEnvelope(text: string): DsseEnvelope {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new AttestError("MALFORMED_ENVELOPE", "the text is not JSON");
+  }
+  if (!hasEnvelopeShape(value)) throw new AttestError("MALFORMED_ENVELOPE", "the text is not a DSSE envelope: a string payloadType, a string payload and a signatures array");
+  for (const path of repeatedNames(text, DEEPEST_DSSE_MEMBER)) {
+    if (isDsseMember(path)) {
+      throw new AttestError("MALFORMED_ENVELOPE", `${path.length === 1 ? path[0] : `a signature's ${path[2]}`} is named twice: two readers could take two records from one text`);
+    }
+  }
+  return value as unknown as DsseEnvelope;
 }
 
 /**

@@ -18,7 +18,7 @@ import type { VerifyKey } from "../signing";
 import type { KeyResolver } from "../holder/keys";
 import { lookupListing, type ListingMatch, type TrustListReport } from "../holder/trust-list";
 import { checkStatus, statusEntryOf, type StatusListEntry, type StatusListReport, type StatusVerdict } from "../holder/status-list";
-import { recordIdOf, type HeldArtifactValue } from "../holder/record-id";
+import { artifactNestsTooDeep, recordIdOf, type HeldArtifactValue } from "../holder/record-id";
 import { PREDICATE_VCT } from "./constants";
 import type { Ask } from "./ask";
 
@@ -98,6 +98,7 @@ export interface PredicatePresentationReport {
   readonly predicate: PredicateClaim | null;
   /** Record hashes the holder chose to disclose. Empty by default. */
   readonly disclosedRecordHashes: readonly string[];
+  /** The records handed over: each one's id, "" where it has none, and whether the answer rests on it. */
   readonly attachments: readonly { readonly recordId: string; readonly bound: boolean }[];
   readonly status: StatusVerdict;
   readonly listing: ListingMatch | null;
@@ -133,8 +134,19 @@ function predicateOf(claims: Record<string, unknown> | null): PredicateClaim | n
   const p = claims?.predicate;
   if (!isPlainObject(p) || typeof p.kind !== "string" || typeof p.answer !== "boolean") return null;
   if (!isPlainObject(p.rule) || typeof p.rule.id !== "string" || typeof p.rule.hash !== "string") return null;
+  // A version that is there and no string is malformed (KS-A1d); one not there, or empty, is RULE_VERSION_MISSING.
+  if (p.rule.version !== undefined && typeof p.rule.version !== "string") return null;
   if (!isPlainObject(p.window) || typeof p.window.from !== "string" || typeof p.window.to !== "string") return null;
   return p as unknown as PredicateClaim;
+}
+
+/** The id of a record handed over beside a presentation, or "" for one that has none: no record, or a value no hash can name. It is bound to no disclosed hash then, not even an empty one (KS-A1d). */
+async function idOfAttached(a: HeldArtifactValue): Promise<string> {
+  try {
+    return artifactNestsTooDeep(a) ? "" : await recordIdOf(a);
+  } catch {
+    return "";
+  }
 }
 
 /** Verify a holder-bound predicate presentation. Offline except for status. */
@@ -182,8 +194,8 @@ export async function verifyPredicatePresentation(
   // be one the issuer's yes rests on, shown by a hash the holder disclosed.
   const attachments: { recordId: string; bound: boolean }[] = [];
   for (const a of opts.attachedRecords ?? []) {
-    const recordId = await recordIdOf(a);
-    const bound = restsOn.includes(recordId);
+    const recordId = await idOfAttached(a);
+    const bound = recordId !== "" && restsOn.includes(recordId);
     attachments.push({ recordId, bound });
     if (!bound) reason ??= "ATTACHMENT_NOT_BOUND";
   }

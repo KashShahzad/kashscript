@@ -13,6 +13,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { deriveDid, generateKeyPair } from "@kashscript/identity-core";
+import { signEnvelope } from "../src/dsse";
+import { DST_STATUS_LIST, STATUS_LIST_FORMAT } from "../src/holder";
 
 const PKG = join(import.meta.dir, "..");
 const WIN = process.platform === "win32";
@@ -226,7 +230,8 @@ describe("attest bin — the plain layer: who signed, what was checked, what thi
       [REL_BIN, "verify", "test/vectors/exchange/session-receipt-complete.v1.json"],
       [REL_BIN, "verify", "test/vectors/exchange/session-receipt-pending.v1.json"],
       [REL_BIN, "verify", "test/vectors/anchor/session-anchored-2.v2.json"],
-      [REL_BIN, "verify", "test/vectors/exchange/thank-you.v1.txt"],
+      // The thank-you was good for ninety days, to 2026-12-24: it is checked as of a day inside them.
+      [REL_BIN, "verify", "test/vectors/exchange/thank-you.v1.txt", "--at", "1790816460"],
       // KS-Q4: the trust log's artifacts and the whole-log audit carry the layer under the same wording rules.
       [REL_BIN, "verify", "test/vectors/log/original/checkpoints/9.json"],
       [REL_BIN, "verify", "test/vectors/log/inclusion-attestation-ok.json"],
@@ -307,5 +312,54 @@ describe("attest bin — ES256 and helper recovery under Node 22, offline (PL-2)
     } finally {
       rmSync(forked, { force: true });
     }
+  });
+});
+
+// ============================================================================
+// KS-A1e — a status list has a size, whichever way it is unpacked. Bun 1.2.5 has no DecompressionStream, so this is
+// where the platform's own stream is really used; the bound's other tests are in status-list-size.test.ts.
+// ============================================================================
+
+describe("attest bin — a status list's size, unpacked by Node's own stream", () => {
+  const MOST = 1_048_576;
+  const zeros = (bytes: number): Buffer => gzipSync(new Uint8Array(bytes));
+  /** Packed, and saying at its end that it was 16,384 bytes long. */
+  const sayingItIsShort = (gz: Buffer): Buffer => {
+    gz.writeUInt32LE(16_384, gz.length - 4);
+    return gz;
+  };
+
+  it("1 MiB passes. A byte more, one that says it is short, and one in two members are STATUS_LIST_UNDECODABLE", async () => {
+    const kp = await generateKeyPair();
+    const did = deriveDid(kp.publicKey);
+    const answers: Record<string, string> = {};
+    for (const [name, gz] of [
+      ["the greatest", zeros(MOST)],
+      ["a byte more", zeros(MOST + 1)],
+      ["says it is short", sayingItIsShort(zeros(32 * MOST))],
+      ["two members", Buffer.concat([zeros(MOST), zeros(MOST)])],
+    ] as const) {
+      const payload = {
+        format: STATUS_LIST_FORMAT,
+        type: "BitstringStatusList",
+        id: "https://host.practice.invalid/status/size",
+        issuer: did,
+        statusPurpose: "revocation",
+        encodedList: `u${gz.toString("base64url")}`,
+        issuedAtUnix: 1_798_200_000,
+        validUntilUnix: null,
+      };
+      const path = join(tmpdir(), `attest-status-size-${process.pid}.json`);
+      writeFileSync(path, JSON.stringify(await signEnvelope(payload, DST_STATUS_LIST, { ...kp, keyid: did }, { canonical: true })));
+      try {
+        const r = runNode([REL_BIN, "verify", path]);
+        const size = r.stdout.includes(`more than ${MOST} bytes`) ? ", for its size" : "";
+        answers[name] = `${/STATUS_LIST_[A-Z_]+/.exec(r.stdout)?.[0] ?? /entries +: (\d+)/.exec(r.stdout)?.[1] ?? r.stderr}${size}, exit ${r.status}`;
+      } finally {
+        rmSync(path, { force: true });
+      }
+    }
+    const refused = "STATUS_LIST_UNDECODABLE, for its size, exit 1";
+    expect(answers).toEqual({ "the greatest": `${MOST * 8}, exit 0`, "a byte more": refused, "says it is short": refused, "two members": refused });
   });
 });

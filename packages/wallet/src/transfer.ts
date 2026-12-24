@@ -23,23 +23,39 @@ import {
   serializeHolderExport,
   verifyHolderExport,
   HOLDER_EXPORT_FORMAT,
+  type HeldRecord,
   type HolderExport,
   type HolderExportReport,
 } from "@kashscript/attest/holder";
+import { canonicalize } from "@kashscript/identity-core";
 import { credentialCopySha256, validatePresentationLog, type PresentationLogEntry } from "@kashscript/attest/exchange";
+import { sha256Hex, utf8 } from "./crypto/bytes";
 import { decryptKeyBackup, encryptKeyBackup } from "./crypto/jwe";
 import type { WalletCore } from "./core";
 import { waitingCount, waitingKeys } from "./door-decision";
 import { handoffKeys } from "./handoff";
 import { WalletError } from "./errors";
-import { probeArtifact } from "./records";
+import { asHeldNow, probeArtifact } from "./records";
 import { exportedHelperSets, keepClaims, storedClaims } from "./recovery";
+
+/** Something this wallet keeps that is not in the file, and why, in attest's words. It stays in the wallet as it was. */
+export interface LeftOut {
+  readonly kind: "record" | "trust-list" | "status-list";
+  /** A record's slot; a list's own id, or an empty string where it has none. */
+  readonly id: string;
+  readonly reasons: readonly string[];
+}
 
 export interface ExportResult {
   /** The file's exact bytes: RFC 8785, records sorted by id, no trailing newline. */
   readonly text: string;
   readonly report: HolderExportReport;
   readonly records: number;
+  /**
+   * What the file does not carry, each by name (KS-W1): a record this device can no longer open (`VAULT_CORRUPT`), a
+   * record or a list an earlier version took that attest refuses today, or the lists past what one file may hold. The app says so (`copy.exportLeftOut`); nothing is left out silently.
+   */
+  readonly leftOut: readonly LeftOut[];
   readonly keysIncluded: boolean;
   /** Keys that live in the secure chip and so are in no file, ever — after a loss, helpers bring them back (PL-2). */
   readonly keysInChip: number;
@@ -59,6 +75,43 @@ export interface ImportResult {
   readonly report: HolderExportReport;
 }
 
+/** Whether attest finds, in this record alone, a member that may be only inside a file's encrypted backup. */
+async function holdsKeyName(record: HeldRecord, nowSec: number): Promise<boolean> {
+  const alone: HolderExport = { formatVersion: HOLDER_EXPORT_FORMAT, exportedAtUnix: nowSec, records: [record], keySuccession: [], trustLists: [], statusLists: [], revocations: [], heldKeys: [], encryptedKeyBackup: null };
+  return (await verifyHolderExport(alone, { nowSec })).reasons.includes("PLAINTEXT_PRIVATE_KEY");
+}
+
+/** The id a version before KS-W1's gave an artifact that is no text: over every member it has. Null where it has none. */
+async function olderIdOf(value: unknown): Promise<string | null> {
+  try {
+    return await sha256Hex(utf8(canonicalize(value)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A file's records as this version reads them (KS-W1): a file an earlier version wrote names an envelope by every member
+ * it has, and attest now names it bare. Restated only where the manifest's id is exactly the older name of the very
+ * artifact beside it, or the name it has now; two that are then one record are one. Every other record goes on as the
+ * file has it, for attest to refuse.
+ */
+async function recordsNow(records: readonly HeldRecord[]): Promise<readonly HeldRecord[]> {
+  const out: { readonly now: HeldRecord; readonly restated: boolean }[] = [];
+  for (const r of records) {
+    let now = r;
+    try {
+      const read = await asHeldNow(r);
+      if (read.manifest.recordId === r.manifest.recordId || r.manifest.recordId === (await olderIdOf(r.artifact.value))) now = read;
+    } catch {
+      // not a record this reads at all: attest says so
+    }
+    const restated = now !== r;
+    if (!out.some((o) => (restated || o.restated) && o.now.manifest?.recordId === now.manifest?.recordId)) out.push({ now, restated });
+  }
+  return out.map((o) => o.now);
+}
+
 export class Transfer {
   constructor(private readonly core: WalletCore) {}
 
@@ -66,20 +119,22 @@ export class Transfer {
     await this.core.records.sweep();
     const now = this.core.now();
     const ctx = await this.core.trust.context();
-    const records = [];
-    for (const e of await this.core.records.list()) {
+    const { held, unreadable } = await this.core.records.read();
+    const leftOut: LeftOut[] = unreadable.map((slot) => ({ kind: "record", id: slot, reasons: ["VAULT_CORRUPT"] }));
+    const records: { readonly slot: string; readonly record: HeldRecord }[] = [];
+    for (const e of held) {
+      // The same record kept twice by a version that named it twice is one record in the file.
+      if (records.some((r) => r.record.manifest.recordId === e.manifest.recordId)) continue;
       // Listing is re-read now: a list that has lapsed no longer vouches for anyone.
       const probe = await probeArtifact(e.artifact, ctx);
       const listed = probe.listing.evidence === "pinned-list";
       const kept = e.manifest.keptUnlistedAtUnix ?? e.manifest.receivedAtUnix;
-      records.push({
-        manifest: {
-          ...e.manifest,
-          listing: listed ? ("listed" as const) : ("unlisted" as const),
-          keptUnlistedAtUnix: listed || e.manifest.type.attestation === "device-asserted" ? null : kept,
-        },
-        artifact: e.artifact,
-      });
+      const manifest = {
+        ...e.manifest,
+        listing: listed ? ("listed" as const) : ("unlisted" as const),
+        keptUnlistedAtUnix: listed || e.manifest.type.attestation === "device-asserted" ? null : kept,
+      };
+      records.push({ slot: e.slot, record: { manifest, artifact: e.artifact } });
     }
     const log = await this.core.log.list();
     const helperSets = await exportedHelperSets(this.core);
@@ -87,10 +142,10 @@ export class Transfer {
     // So does a handoff's copy key that no held copy is bound to yet, as at an open keep choice (TM-29y, ADR-0049 §5 B).
     const waiting = new Set([...(await waitingKeys(this.core)), ...(await handoffKeys(this.core))]);
     const backupKeys = async () => (await this.core.keys.backupEntries()).filter((k) => !waiting.has(k.keyid));
-    const file: HolderExport = {
+    const whole: HolderExport = {
       formatVersion: HOLDER_EXPORT_FORMAT,
       exportedAtUnix: now,
-      records,
+      records: records.map((r) => r.record),
       keySuccession: await storedClaims(this.core),
       trustLists: [...(await this.core.trust.trustEnvelopes())],
       statusLists: [...(await this.core.trust.statusEnvelopes())],
@@ -101,17 +156,50 @@ export class Transfer {
       // v1.3: each current key's helper set, with where it is used — what a new phone recovers from.
       ...(helperSets.length > 0 ? { recoveryHelpers: helperSets } : {}),
     };
-    const text = serializeHolderExport(file);
-    const report = await verifyHolderExport(JSON.parse(text), { pinnedPublishers: this.core.pinnedPublishers, nowSec: now, rawText: text });
-    if (!report.ok || report.canonical !== true) throw new WalletError("EXPORT_INVALID", report.reasons.join(", "));
+    const slotOf = new Map(records.map((r) => [r.record.manifest.recordId, r.slot]));
+    const { file, text, report } = await this.checked(whole, (id) => slotOf.get(id) ?? "", leftOut);
     return {
       text,
       report,
-      records: records.length,
+      records: file.records.length,
+      leftOut,
       keysIncluded: file.encryptedKeyBackup !== null,
       keysInChip: await this.core.keys.hardwareKeyCount(),
       waitingDecisions: await waitingCount(this.core),
     };
+  }
+
+  /**
+   * The file, checked by attest offline before it is handed over; what attest refuses in it is left out by name, and the
+   * rest is checked again (KS-W1). A record left out stays in the wallet, listed and shown. Refused as before where nothing can be left out to make it hold.
+   */
+  private async checked(whole: HolderExport, slotOf: (recordId: string) => string, leftOut: LeftOut[]): Promise<{ file: HolderExport; text: string; report: HolderExportReport }> {
+    let file = whole;
+    for (;;) {
+      const text = serializeHolderExport(file);
+      const read = JSON.parse(text) as HolderExport; // as written: its records in the file's own order, as the report has them
+      const report = await verifyHolderExport(read, { pinnedPublishers: this.core.pinnedPublishers, nowSec: file.exportedAtUnix, rawText: text });
+      if (report.ok && report.canonical === true) return { file, text, report };
+      const out: LeftOut[] = [];
+      const holds = (kind: LeftOut["kind"], id: string | null, r: { readonly ok: boolean; readonly reason: string | null; readonly notes: readonly string[] } | undefined): boolean => {
+        if (r === undefined || r.ok) return true; // no report of it: nothing was judged
+        out.push({ kind, id: id ?? "", reasons: r.reason === null ? r.notes : [r.reason, ...r.notes] });
+        return false;
+      };
+      const trustLists = file.trustLists.filter((_, i) => holds("trust-list", report.trustLists[i]?.listId ?? null, report.trustLists[i]));
+      const statusLists = file.statusLists.filter((_, i) => holds("status-list", report.statusLists[i]?.id ?? null, report.statusLists[i]));
+      // A list that goes may have been what listed a record or gave its key, so records are judged over the lists that stay.
+      const records: HeldRecord[] = [];
+      for (const [i, r] of read.records.entries()) {
+        const reasons: string[] = out.length > 0 ? [] : [...(report.records[i]?.reasons ?? [])];
+        if (out.length === 0 && report.reasons.includes("PLAINTEXT_PRIVATE_KEY") && (await holdsKeyName(r, file.exportedAtUnix))) reasons.push("PLAINTEXT_PRIVATE_KEY");
+        if (reasons.length === 0) records.push(r);
+        else out.push({ kind: "record", id: slotOf(r.manifest.recordId), reasons });
+      }
+      if (out.length === 0) throw new WalletError("EXPORT_INVALID", report.reasons.join(", "));
+      leftOut.push(...out);
+      file = { ...file, records, trustLists, statusLists };
+    }
   }
 
   async importAll(text: string, opts: { readonly passphrase?: string } = {}): Promise<ImportResult> {
@@ -121,6 +209,8 @@ export class Transfer {
     } catch {
       throw new WalletError("IMPORT_INVALID", "not JSON");
     }
+    if (!isHolderExport(value)) throw new WalletError("IMPORT_INVALID", "not a holder export");
+    if (Array.isArray(value.records)) value = { ...value, records: await recordsNow(value.records) } satisfies HolderExport;
     if (!isHolderExport(value)) throw new WalletError("IMPORT_INVALID", "not a holder export");
     const now = this.core.now();
     const report = await verifyHolderExport(value, { pinnedPublishers: this.core.pinnedPublishers, nowSec: now, rawText: text });

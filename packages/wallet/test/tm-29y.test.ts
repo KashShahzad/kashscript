@@ -583,24 +583,25 @@ describe("TM-29y · no key that nothing names: the own-word key of a send refuse
     expect({ err: r.err, ownWord: r.made.filter((k) => !bound.has(k)).length, reached: d.received.length, posted: doorPosts(w) }).toEqual({ err: null, ownWord: 1, reached: 1, posted: 1 });
   });
 
-  test("a removal that fails leaves the key, never sent and named by nothing, and what is thrown is the send's own refusal, never the removal's", async () => {
+  test("a removal that fails leaves the key, never sent and still named by the send's entry (since KS-W1), and what is thrown is the send's own refusal, never the removal's", async () => {
     const w = await guestWorld();
     const d = await PracticeDesk.create({ origin: "https://word.practice.invalid", name: "A practice door that reads a declaration", now: w.now });
     await d.publish(readsAWord(d.did));
     const view = await w.wallet.doors.open(await d.request());
-    const core = (w.wallet as unknown as { core: { transport: unknown; keys: { remove(id: string): Promise<void> } } }).core;
+    const core = (w.wallet as unknown as { core: { transport: unknown; keys: { removeSlot(slot: string): Promise<void> } } }).core;
     core.transport = null; // offline from here: the send is refused before it leaves
-    const removing = core.keys.remove.bind(core.keys);
+    const removing = core.keys.removeSlot.bind(core.keys);
     let tried = 0;
-    core.keys.remove = async () => {
+    core.keys.removeSlot = async () => {
       tried += 1;
       throw new Error("the store refused the write");
     };
     const before = await keyIdsOf(w.wallet);
     const err = await w.wallet.doors.send(view, { ownWord: { declaration: { declared: true } } }).catch((e: unknown) => e);
-    core.keys.remove = removing;
-    const made = (await keyIdsOf(w.wallet)).filter((k) => !before.includes(k));
-    expect({ code: (err as { code?: string }).code, tried, made: made.length, posted: doorPosts(w) }).toEqual({ code: "OFFLINE", tried: 1, made: 1, posted: 0 });
+    core.keys.removeSlot = removing;
+    const made = async () => (await keyIdsOf(w.wallet)).filter((k) => !before.includes(k)).length;
+    expect({ code: (err as { code?: string }).code, tried, made: await made(), posted: doorPosts(w) }).toEqual({ code: "OFFLINE", tried: 1, made: 1, posted: 0 });
+    expect({ resumed: await w.wallet.receive.resume(), made: await made() }).toEqual({ resumed: [], made: 0 });
   });
 });
 
@@ -779,7 +780,7 @@ describe("TM-29y · no key that nothing names: a handoff's copy keys, named in a
     expect({ refused, same: w.person.inspect.snapshot() === before, keys: (await keyIdsOf(w.wallet)).filter((k) => !keys.includes(k)) }).toEqual({ refused: "ISSUER_REFUSED", same: true, keys: [] });
   });
 
-  test("a handoff whose records the store refuses part way (a hold that fails) keeps what was held before, on its keys, and leaves no copy key that nothing names and no entry", async () => {
+  test("a handoff whose records the store refuses part way (a hold that fails) keeps none of them (since KS-W1; until then it kept those held before), and leaves no copy key that nothing names and no entry", async () => {
     const { w } = await aHandoffWorld();
     const records = (w.wallet as unknown as { core: { records: { hold(...a: unknown[]): Promise<string> } } }).core.records;
     const holding = records.hold.bind(records);
@@ -796,7 +797,7 @@ describe("TM-29y · no key that nothing names: a handoff's copy keys, named in a
     const unbound = (await copyKeysOf(w.wallet)).filter((k) => !before.includes(k) && !bound.has(k));
     expect({ refused: (err as Error).message, held: (await w.wallet.records.list()).length, unbound, entries: handoffs(w.person), gone: await boundButGone(w.wallet) }).toEqual({
       refused: "the store refused the write",
-      held: 1,
+      held: 0,
       unbound: [],
       entries: [],
       gone: [],

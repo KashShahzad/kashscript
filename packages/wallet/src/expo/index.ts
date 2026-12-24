@@ -13,8 +13,7 @@
  * (`OPEN_ALREADY`). An app keeps the wallet it made, and closes it before it makes another (on a remount, say).
  */
 
-import { gunzipSync } from "fflate";
-import { setInflate, type InflateFunction } from "@kashscript/attest/holder";
+import { setInflate, STATUS_LIST_MAX_BYTES, type InflateFunction } from "@kashscript/attest/holder";
 import { openWallet, type Wallet } from "../index";
 import { copyWith } from "../copy";
 import type { WalletConfig } from "../core";
@@ -22,11 +21,13 @@ import { WalletError } from "../errors";
 import type { Transport } from "../platform";
 import { fetchTransport } from "../transport";
 import { checkRuntime, EXPO_STORE, explainUnavailable, nativePlatform, type NativeRootModule } from "./adapter";
+import { gunzipWithin } from "./gunzip";
 
-/** Decompresses RFC 1952 gzip status lists using pure JavaScript fflate. */
-export const expoInflate: InflateFunction = (bytes: Uint8Array): Uint8Array => {
-  return gunzipSync(bytes);
-};
+/**
+ * Unpacks a status list on a phone, to `mostBytes` at the most (attest's own bound when none is given), and gives a whole
+ * list or throws (KS-W1, `gunzip.ts`).
+ */
+export const expoInflate: InflateFunction = (bytes: Uint8Array, mostBytes: number = STATUS_LIST_MAX_BYTES): Uint8Array => gunzipWithin(bytes, mostBytes);
 
 export interface ExpoWalletOptions extends WalletConfig {
   /** Default: `fetch` with no cookies, referrer, cache or redirects. `null`: never send. */

@@ -28,10 +28,10 @@
  */
 
 import { decodeJws, issueSdJwt, jwkOf, parseSdJwt, presentSdJwt, signJws, verifyJws, type DecodedDisclosure, type JwsSigner } from "@kashscript/attest/sd-jwt";
-import { checkStatus, findListing, keyIdentityOf, recordIdOf, type StatusListReport } from "@kashscript/attest/holder";
+import { bareArtifact, checkStatus, findListing, keyIdentityOf, recordIdOf, type StatusListReport } from "@kashscript/attest/holder";
 import { ATTESTATION_DST, ATTESTATION_OUTCOMES, checkMandate, MANDATE_DST, payloadSha256, type AttestationOutcome, type MandateBody } from "@kashscript/attest/attestation";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
-import { verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
+import { bareEnvelope, verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import { saltedRecordHash, verifyLogInclusion, type LogInclusionProof } from "@kashscript/attest/log";
 import { canonicalSignerOf, resolveVerificationKey, typedKey, type VerifyKey } from "@kashscript/attest/signing";
 import type { BitcoinHeader, Rfc3161SignatureCheck } from "@kashscript/attest/witness";
@@ -147,6 +147,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** What a vp_token holds: itself, or what its text reads as. Null for a text that is no JSON: anyone may send one (KS-A1d). */
+function tokenOf(vpToken: unknown): unknown {
+  if (typeof vpToken !== "string") return vpToken;
+  try {
+    return JSON.parse(vpToken) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /** The top-level claim names (and array names) a set of claim paths touches. */
 function topNames(query: DcqlCredentialQuery, ids: readonly string[] | undefined): Set<string> {
   const out = new Set<string>();
@@ -172,6 +182,8 @@ function arrayOfDigest(held: string): Map<string, string> {
 }
 
 const dayOf = (t: number): number => t - (t % DAY);
+/** A witness with its proof's signed head as DSSE defines an envelope. One with no proof is the desk's to refuse, as it was. */
+const bareWitness = (w: RecordWitness): RecordWitness => (isPlainObject(w.inclusion) ? { ...w, inclusion: { ...w.inclusion, checkpoint: bareEnvelope(w.inclusion.checkpoint) } } : w);
 
 /** Build the person's packet. Throws `PacketError` before anything is signed if an entry does not fit the rule. */
 export async function buildPacket(input: {
@@ -230,12 +242,13 @@ export async function buildPacket(input: {
       });
       pres = await presentSdJwt(held, () => true, e.signer, kb);
     } else {
-      const sha = await recordIdOf({ kind: artifactKindOf(e.artifact) ?? "dsse", value: e.artifact });
+      // Each envelope as DSSE defines one: what somebody wrote outside that is signed by nobody, and no door is told it (KS-A1b).
+      const held = bareArtifact({ kind: artifactKindOf(e.artifact) ?? "dsse", value: e.artifact });
       pres = {
-        artifact: e.artifact,
-        kb: await signJws({ typ: ARTIFACT_KB_TYP }, { aud: kb.aud, nonce: kb.nonce, iat: kb.iatUnix, artifact_sha256: sha }, e.signer),
-        ...(e.mandate !== undefined ? { mandate: e.mandate } : {}),
-        ...(e.witness !== undefined ? { witness: e.witness } : {}),
+        artifact: held.value,
+        kb: await signJws({ typ: ARTIFACT_KB_TYP }, { aud: kb.aud, nonce: kb.nonce, iat: kb.iatUnix, artifact_sha256: await recordIdOf(held) }, e.signer),
+        ...(e.mandate !== undefined ? { mandate: bareEnvelope(e.mandate) } : {}),
+        ...(e.witness !== undefined ? { witness: bareWitness(e.witness) } : {}),
       };
     }
     (vp[e.queryId] ??= []).push(pres);
@@ -342,7 +355,7 @@ export async function checkPacket(input: {
   const problems: { queryId: string; why: string }[] = [];
   const by: Record<string, { receipts: MatchedReceipt[]; predicates: MatchedReceipt[]; word: Record<string, unknown> | null }> = {};
   for (const c of body.criteria) by[c.id] = { receipts: [], predicates: [], word: null };
-  const token = typeof input.vp_token === "string" ? (JSON.parse(input.vp_token) as unknown) : input.vp_token;
+  const token = tokenOf(input.vp_token);
   if (!isPlainObject(token)) {
     const problem = [{ queryId: "", why: "the vp_token is not an object" }];
     return { rule: { id: body.id, version: body.version, hash: input.rule.hash }, byCriterion: by, problems: problem, about: derived(await deriveAbout(body, input.rule.hash, by, problem, new Map(), ctx, input.witness ?? {}), input.rule.hash, []) };
@@ -611,7 +624,14 @@ async function mandateProblem(beside: Beside, publisher: string, signer: string,
   if (!m.ok || m.body === null) return `the mandate beside it does not check (${m.faults.map((f) => f.code).join(", ")})`;
   const mb: MandateBody = m.body;
   if (!samePublisher(publisher, mb.principal)) return `the mandate beside it is not ${publisher}'s`;
-  const v = await verifyEnvelope(envelope, resolveVerificationKey);
+  let v: Awaited<ReturnType<typeof verifyEnvelope>>;
+  try {
+    v = await verifyEnvelope(envelope, resolveVerificationKey);
+  } catch (err) {
+    // It throws for an envelope it cannot read, and whoever presents the record writes this one (KS-A1d). An engine that cannot run the key's algorithm has judged nothing.
+    if (isAlgorithmUnsupported(err)) throw err;
+    return "the mandate beside it does not read";
+  }
   if (!v.verifiedKeyids.some((k) => samePublisher(mb.principal, k.split("#")[0]!))) return "the mandate's principal did not sign it";
   if (!samePublisher(mb.delegate.key, signer)) return "the mandate is to another key than the one that signed the record";
   // TM-29g (N2): every bound the scope names holds, as attest's own scope check reads a kash.attestation. A bound this

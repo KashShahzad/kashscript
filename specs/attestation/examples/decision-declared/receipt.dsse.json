@@ -1,0 +1,14 @@
+{
+  "payloadType": "application/vnd.kash.attestation+json",
+  "payload": "eyJjbGFpbWVkQXQiOiIyMDI2LTEyLTE4VDE1OjIwOjAwWiIsImNvdW50ZXJwYXJ0eSI6ImRpZDprYXNoOkRkS2NudVEybmNlb1hnQ0JjY1RjeWdNdWl2cXl1azdnTHhWVlVYYXlmcFZoIiwiZXhwaXJlc0F0IjoiMjAzMS0xMi0xOFQxNToyMDowMFoiLCJncmFkZSI6MSwiaXNzdWVyIjoiZGlkOmthc2g6RzRvN2NHTWlBVFh1RVUySzF5dWRYcEQ2VHd6bXIzbURiTDIyaEJiU2ZlcDciLCJraW5kIjoicmVjZWlwdCIsIm91dGNvbWUiOiJhY2NlcHRlZCIsInByYWN0aWNlIjp0cnVlLCJwcm9maWxlIjoiY2xpZW50LXNpZ25vZmYvMSIsInJlZmVyZW5jZSI6eyJraW5kIjoiYXJ0ZWZhY3QiLCJzaGEyNTYiOiJjNGUxYTdmM2I5ZDVjMmU4YTZmMGI0ZDdlM2E5YzVmMWI4ZDJlNmE0YzBmN2IzZDllNWExYzhmMmI2ZDRlMGE3In0sInN0YXRlbWVudCI6Ik1pbGVzdG9uZSAyIG9mIHRoZSBib29raW5nIGFwcCwgZGVsaXZlcmVkIGFuZCBhY2NlcHRlZC4ifQ==",
+  "signatures": [
+    {
+      "keyid": "did:kash:DdKcnuQ2nceoXgCBccTcygMuivqyuk7gLxVVUXayfpVh",
+      "sig": "UveIDpv2gn3/0Gn3iv9nYiEeVtYlYhPGg7Lc2CHIATVtxX4r1aiVggk2sy9wWZHHEobFFUzcwJjULXBPaj7gDQ=="
+    },
+    {
+      "keyid": "did:kash:G4o7cGMiATXuEU2K1yudXpD6Twzmr3mDbL22hBbSfep7",
+      "sig": "OpLQnelFwddL086oLUn2ION6CbF4wCY7JD4eu4G9nxNqG39wtw/ajR0spazVZcUdbM9ceK2OCkfxCRnr8cUaBw=="
+    }
+  ]
+}

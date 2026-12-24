@@ -32,7 +32,7 @@
 import { credentialCopySha256, THANK_YOU_VCT, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { decodeDisclosure, decodeJws, parseSdJwt } from "@kashscript/attest/sd-jwt";
 import { signBytes, type RawSigner } from "@kashscript/attest/signing";
-import { canonicalize } from "@kashscript/identity-core";
+import { canonicalize, isAlgorithmUnsupported } from "@kashscript/identity-core";
 import {
   artifactHolderOf,
   buildPacket,
@@ -41,8 +41,6 @@ import {
   matchCriterion,
   openRuleRequest,
   readReceipts,
-  AdoptionError,
-  RuleError,
   PacketError,
   KASH_ARTIFACT_FORMAT,
   type Checklist,
@@ -54,10 +52,11 @@ import {
   type ReadRule,
   type RuleRequest,
 } from "@kashscript/predicate";
-import { base64UrlToBytes } from "./crypto/bytes";
+import { base64UrlToBytes, buf, utf8 } from "./crypto/bytes";
 import type { CarriedCopy, JsonResponse, WalletCore } from "./core";
 import { redeemDoorDecision, type DoorDecision } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
+import { beginHandoff, dropHandoff, leaveHandoff, type BegunHandoff } from "./handoff";
 import type { HeldEntry } from "./records";
 
 export interface DoorView {
@@ -145,7 +144,7 @@ function stripDigests(v: unknown): unknown {
 }
 
 async function sha256HexOf(s: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s) as unknown as BufferSource);
+  const d = await crypto.subtle.digest("SHA-256", buf(utf8(s)));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -233,8 +232,10 @@ export class Doors {
     try {
       return await openRuleRequest(input, this.core.now());
     } catch (e) {
-      if (e instanceof RuleError || e instanceof AdoptionError || e instanceof SyntaxError) throw new WalletError("DOOR_REFUSED", e.message);
-      throw e;
+      // Nothing was judged where the runtime cannot run the door's algorithm. Whatever else a stranger's request ends in,
+      // it is a request that cannot be read (KS-W1): a number JCS cannot write is no error of the wallet's own.
+      if (isAlgorithmUnsupported(e)) throw e;
+      throw new WalletError("DOOR_REFUSED", e instanceof Error ? e.message : "the request cannot be read");
     }
   }
 
@@ -269,29 +270,30 @@ export class Doors {
     const ctx = await this.core.trust.context();
     const views = await readReceipts(held, { ...ctx, nowSec: now });
     /**
-     * The own-word keys this send makes (TM-29y, ADR-0049 §5 A). A send refused before it leaves removes them: until
-     * its copies are claimed, nothing has the request, and nothing else names them. Once claimed, the request is the
-     * transport's and may reach the door, so they stay, as its copies are the door's (ADR-0047 §8).
+     * The own-word keys this send makes (TM-29y, ADR-0049 §5 A), their slots named in an entry before any is made
+     * (KS-W1). A send refused before it leaves removes them: until its copies are claimed, nothing has the request, and
+     * nothing else names them. An app stopped in between leaves the entry, which the next `resume` clears with its keys.
+     * Once claimed, the entry goes and then the request is the transport's and may reach the door, so the keys stay, as
+     * its copies are the door's (ADR-0047 §8).
      */
-    const madeHere: string[] = [];
+    const words = list.rows.filter((r) => rule.body.criteria.find((c) => c.id === r.criterion)?.answer.by === "own-word").length;
+    const begun = words > 0 ? await beginHandoff(this.core, door, words) : null;
     let left = false;
     try {
-      return await this.answer({ rule, request, adoption, door, signed, now, bySlot, list, views, ctx, ownWord: opts.ownWord }, madeHere, () => {
+      return await this.answer({ rule, request, adoption, door, signed, now, bySlot, list, views, ctx, ownWord: opts.ownWord }, begun, () => {
         left = true;
       });
     } catch (e) {
-      if (!left) {
-        // Only this send's own keys, never one another send or a record names. A removal that fails leaves the key,
-        // never sent and named by nothing, and the send's own refusal is what is thrown.
-        for (const id of madeHere) await this.core.keys.remove(id).catch(() => undefined);
-      }
+      // Only this send's own keys, by the slots its entry names, never one another send or a record names. A removal
+      // that fails leaves the entry for the next `resume`, and the send's own refusal is what is thrown.
+      if (!left && begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
       throw e;
     }
   }
 
   /**
-   * The packet, built and sent, once `send`'s checks have passed. Each own-word key it makes goes into `madeHere` as it
-   * is made, and `onLeft` is called once the copies are claimed, just before the transport has the request.
+   * The packet, built and sent, once `send`'s checks have passed. Each own-word key is made in a slot `begun` named,
+   * and `onLeft` is called once the copies are claimed and that entry is gone, just before the transport has the request.
    */
   private async answer(
     s: {
@@ -307,12 +309,13 @@ export class Doors {
       readonly ctx: Awaited<ReturnType<WalletCore["trust"]["context"]>>;
       readonly ownWord: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
     },
-    madeHere: string[],
+    begun: BegunHandoff | null,
     onLeft: () => void,
   ): Promise<DoorSendResult> {
     const { rule, request, adoption, door, signed, now, bySlot, list, views, ctx } = s;
     const entries: PacketEntry[] = [];
     const keyIds: string[] = [];
+    let nextSlot = 0;
     const sent = new Set<string>();
     /** What the holder's own log says each sent record was shown under: its key and the claims the door read. */
     const shown = new Map<string, { key: string; read: string[] }>();
@@ -320,8 +323,7 @@ export class Doors {
       const c = rule.body.criteria.find((x) => x.id === row.criterion)!;
       if (c.answer.by === "own-word") {
         // A fresh key for this viewer alone: the statement links to nothing else the person holds.
-        const k = await this.core.keys.create("copy");
-        madeHere.push(k.keyId);
+        const k = await this.core.keys.create("copy", { slot: (begun as BegunHandoff).keySlots[nextSlot++]! });
         keyIds.push(k.keyId);
         const signer = await deferredSigner(this.core, k.keyId);
         entries.push({ kind: "own-word", queryId: `${c.id}_word`, fields: s.ownWord?.[c.id] ?? {}, signer, keyType: k.alg === "ES256" ? "P-256" : "Ed25519" });
@@ -381,7 +383,8 @@ export class Doors {
     }
     const leaving = async (): Promise<void> => {
       await this.core.claimCopies(door, carried, log, signed);
-      // Claimed: from here the request is the transport's, and its own-word keys stay (TM-29y).
+      // Claimed: from here the request is the transport's, and its own-word keys stay (TM-29y), named for clearing no more.
+      if (begun !== null) await leaveHandoff(this.core, begun.name);
       onLeft();
     };
     let res: JsonResponse;

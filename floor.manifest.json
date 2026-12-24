@@ -20,6 +20,10 @@
       "kind": "internal",
       "why": "count(rows) here is a FEEL condition inside a conformance case's manifest (a set-up step's done when, specs/module-manifest.md §10.6), written as data and never run; nothing is counted"
     },
+    "specs/tck/rule@1/make-cases.mjs#<module>": {
+      "kind": "internal",
+      "why": "count(receipts) here is a FEEL condition inside a conformance case's rule (specs/rule.md §7, what counts as one receipt), written as data and never run by this file; nothing is counted"
+    },
     "packages/wallet/src/adapters/store-hold.ts#holdOne": {
       "kind": "internal",
       "why": "count(locks, name, 1) here raises, in memory, the tally of Web Locks of one name this page holds now, once the browser grants one (a page may hold the origin's one lock name shared for two stores, TM-29y, specs/wallet.md §7); it counts locks, never people or acts, is never stored or sent, and leaves the page only as a refusal in the page's own words (OPEN_ALREADY)"

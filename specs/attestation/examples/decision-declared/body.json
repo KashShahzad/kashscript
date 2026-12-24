@@ -1,0 +1,20 @@
+{
+  "issuer": "did:web:fund.example",
+  "kind": "assurance",
+  "outcome": "accepted",
+  "reference": {
+    "kind": "attestation",
+    "sha256": "ebb56140b6f1028c4580f196bb206b13897cf1ba6787dcc96f485768e4df92d2"
+  },
+  "statement": "Decided on the receipt this record names, under no published rule.",
+  "profile": "decision.declared/1",
+  "claimedAt": "2026-12-21T10:05:00Z",
+  "expiresAt": "2028-12-21T10:05:00Z",
+  "credentialStatus": {
+    "type": "BitstringStatusListEntry",
+    "statusPurpose": "revocation",
+    "statusListIndex": "4096",
+    "statusListCredential": "https://fund.example/status/declarations/1"
+  },
+  "practice": true
+}

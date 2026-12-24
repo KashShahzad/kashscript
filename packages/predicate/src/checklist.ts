@@ -159,6 +159,7 @@ export async function checklist(rule: { readonly body: RuleBody; readonly hash: 
     const notes = [...new Set(nearMisses)].map((p) => `one of your receipts does not count: ${p}`);
     if (anchorsOwn && matched.predicates.length > 0) notes.push("an issuer's yes was given under the rule's own values — this door uses its own, so your receipts are read instead");
     if (r.exhausted) notes.push("this condition took too many steps to check here");
+    if (r.mayBeOne === true) notes.push("some of these receipts are, or may be, one record shown more than once, so they count as one");
     let state: RowState;
     let words: string;
     if (r.sealed) {

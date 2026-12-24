@@ -7,7 +7,7 @@
  */
 
 import { bytesToHex } from "../chain";
-import type { DsseEnvelope, DsseSigner } from "../dsse";
+import { bareEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { AttestError } from "../errors";
 import { rfc6962ConsistencyProof, rfc6962Tree } from "../witness/rfc6962";
 import { checkpointPayloadOf, isLogId, logKeyOf, signCheckpoint, type LogCheckpointPayload, type TreeHeadRef } from "./checkpoint";
@@ -127,7 +127,7 @@ export class InMemoryLogStore implements LogStore {
     return [...this.heads];
   }
   async putCheckpoint(envelope: DsseEnvelope): Promise<void> {
-    this.heads.push(envelope);
+    this.heads.push(bareEnvelope(envelope));
   }
 }
 
@@ -169,11 +169,12 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
   const maxBatchDelaySec = input.maxBatchDelaySec ?? DEFAULT_MAX_BATCH_DELAY_SEC;
   const { store, signer, logId } = input;
 
+  // A store may be somebody else's: what it holds outside DSSE's own members is not handed on in a proof (KS-A1b).
   const headsByTreeSize = async (): Promise<Map<number, DsseEnvelope>> => {
     const out = new Map<number, DsseEnvelope>();
     for (const env of await store.checkpoints()) {
       const p = checkpointPayloadOf(env);
-      if (p !== null && p.logId === logId) out.set(p.treeSize, env);
+      if (p !== null && p.logId === logId) out.set(p.treeSize, bareEnvelope(env));
     }
     return out;
   };
@@ -181,7 +182,7 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
     const heads = await store.checkpoints();
     for (let i = heads.length - 1; i >= 0; i--) {
       const p = checkpointPayloadOf(heads[i]);
-      if (p !== null && p.logId === logId) return { env: heads[i]!, payload: p };
+      if (p !== null && p.logId === logId) return { env: bareEnvelope(heads[i]!), payload: p };
     }
     return null;
   };

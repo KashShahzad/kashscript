@@ -5,6 +5,12 @@
  * then checked by attest before anything is stored — so a manifest this wallet
  * writes always passes `verifyHeldRecord`, and an export always verifies.
  *
+ * What is kept is the bare artifact (KS-W1; attest's `bareArtifact`): a member an
+ * envelope carries and DSSE does not define was signed by no one, so it is never
+ * kept, shown, exported or named. A record an earlier version kept with one is
+ * read bare, under the name it has now, and written bare the next time it is
+ * written; its slot never moves.
+ *
  * Expiry is real (d27.5): a record goes at the earlier of the expiry signed
  * into it and the retention its issuer declared, and `sweep` crypto-shreds it.
  */
@@ -15,7 +21,9 @@ import { isSessionReceipt, verifySessionReceipt } from "@kashscript/attest/excha
 import { isCountersignBundle } from "@kashscript/attest/countersign";
 import { parseIndusToken } from "@kashscript/attest/compat";
 import {
+  bareArtifact,
   decodeEnvelopePayload,
+  recordIdOf,
   statusEntryOf,
   verifyHeldRecord,
   type ArtifactKind,
@@ -27,7 +35,9 @@ import {
   type RetentionSource,
 } from "@kashscript/attest/holder";
 import { base64ToBytes, utf8Decode } from "./crypto/bytes";
+import { isWalletError } from "./errors";
 import type { Clock } from "./platform";
+import { endOf } from "./times";
 import type { TrustStore } from "./trust";
 import type { Vault } from "./vault";
 
@@ -114,7 +124,7 @@ async function signedExpiryOf(artifact: HeldArtifact, payload: unknown, nowSec: 
   if (artifact.kind === "session-receipt") return (await verifySessionReceipt(artifact.value, { nowSec })).expiresAtUnix;
   if (artifact.kind === "indus-token") return null; // a scan window, not a retention
   if (!isPlainObject(payload)) return null;
-  if (artifact.kind === "sd-jwt") return isInt(payload.exp) ? payload.exp : null;
+  if (artifact.kind === "sd-jwt") return endOf(payload);
   if (isInt(payload.expiresAtUnix)) return payload.expiresAtUnix;
   if (typeof payload.expiresAt === "string") {
     const ms = Date.parse(payload.expiresAt);
@@ -171,6 +181,26 @@ export interface BuildOptions {
   readonly keepUnlisted: boolean;
 }
 
+/**
+ * A held record as this version reads it (KS-W1): the bare artifact, named as attest names it now, and kept no longer
+ * than the whole second its signed `exp` allows. One this version wrote comes back as it is. The version before named an
+ * envelope by every member it had, and read an `exp` that is a fraction as none.
+ */
+export async function asHeldNow<R extends HeldRecord>(record: R): Promise<R> {
+  let { manifest, artifact } = record;
+  const bare = bareArtifact(artifact);
+  if (bare !== artifact && JSON.stringify(bare.value) !== JSON.stringify(artifact.value)) {
+    artifact = bare;
+    manifest = { ...manifest, recordId: await recordIdOf(bare) };
+  }
+  if (artifact.kind === "sd-jwt" && manifest.retentionSource !== "record") {
+    const payload = signedPayloadOf(artifact);
+    const end = isPlainObject(payload) ? endOf(payload) : null;
+    if (end !== null && (manifest.expiresAtUnix === null || manifest.expiresAtUnix > end)) manifest = { ...manifest, expiresAtUnix: end, retentionSource: "record" };
+  }
+  return manifest === record.manifest && artifact === record.artifact ? record : { ...record, manifest, artifact };
+}
+
 /* ── the store ─────────────────────────────────────────────────────────── */
 
 export class Records {
@@ -181,7 +211,8 @@ export class Records {
   ) {}
 
   /** Write the manifest for an artifact, and have attest agree with it. Stores nothing. */
-  async build(artifact: HeldArtifact, opts: BuildOptions): Promise<BuildResult> {
+  async build(given: HeldArtifact, opts: BuildOptions): Promise<BuildResult> {
+    const artifact = bareArtifact(given);
     const ctx = await this.trust.context();
     const probe = await probeArtifact(artifact, ctx);
     const hard = hardFailures(probe);
@@ -223,7 +254,7 @@ export class Records {
     return { status: "ready", record };
   }
 
-  /** Store a built record. Holding the same record twice keeps one copy. */
+  /** Store a built record, or one an import brought: bare already, both. Holding the same record twice keeps one copy. */
   async hold(record: HeldRecord, local: RecordLocal): Promise<string> {
     for (const e of await this.list()) if (e.manifest.recordId === record.manifest.recordId) return e.slot;
     const slot = await this.vault.newSlot();
@@ -231,18 +262,41 @@ export class Records {
     return slot;
   }
 
+  /** Every record held that opens. One that does not is never in the way of the others: `unreadable` names it. */
   async list(): Promise<readonly HeldEntry[]> {
-    const out: HeldEntry[] = [];
+    return (await this.read()).held;
+  }
+
+  /**
+   * The slots of the records that do not open (KS-W1): a blob the device damaged, since no write of the wallet's own
+   * leaves one. Each stays where it is until the person removes it (`remove`): its end cannot be read either, so `sweep`
+   * never takes it. A record brought in again from a saved copy is held beside it.
+   */
+  async unreadable(): Promise<readonly string[]> {
+    return (await this.read()).unreadable;
+  }
+
+  /** Both at once. A wallet that is locked or closed, or a store that does not answer, still fails the whole read. */
+  async read(): Promise<{ readonly held: readonly HeldEntry[]; readonly unreadable: readonly string[] }> {
+    const held: HeldEntry[] = [];
+    const unreadable: string[] = [];
     for (const slot of await this.vault.recordSlots()) {
-      const v = await this.vault.getRecord<Omit<HeldEntry, "slot">>(slot);
-      if (v !== null) out.push({ slot, ...v });
+      let v: Omit<HeldEntry, "slot"> | null;
+      try {
+        v = await this.vault.getRecord<Omit<HeldEntry, "slot">>(slot);
+      } catch (e) {
+        if (!isWalletError(e, "VAULT_CORRUPT")) throw e;
+        unreadable.push(slot);
+        continue;
+      }
+      if (v !== null) held.push(await asHeldNow({ slot, ...v }));
     }
-    return out;
+    return { held, unreadable };
   }
 
   async get(slot: string): Promise<HeldEntry | null> {
     const v = await this.vault.getRecord<Omit<HeldEntry, "slot">>(slot);
-    return v === null ? null : { slot, ...v };
+    return v === null ? null : asHeldNow({ slot, ...v });
   }
 
   /** The record's local part written again, under the key it has (`Vault.rewriteRecord`); nothing if it is gone. */

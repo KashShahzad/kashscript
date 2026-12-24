@@ -22,6 +22,7 @@ import {
   type SignedKashEvent,
 } from "@kashscript/identity-core";
 import { hexToBytes, sha256Hex } from "../chain";
+import { utf8, withWholeTag } from "../utf8";
 
 /** Report envelope DST (distinct from `kash-grant-v1\n`). */
 export const REPORT_DST = "kash-report-v1\n" as const;
@@ -65,9 +66,6 @@ function reportHeader(report: EveryRupeeReport): Readonly<Record<string, unknown
   return { typ: "duedale/every-rupee-report", v: 1, reportId: report.meta.reportId };
 }
 
-function utf8(s: string): Uint8Array {
-  return new TextEncoder().encode(s);
-}
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   const out = new Uint8Array(a.length + b.length);
   out.set(a, 0);
@@ -85,7 +83,7 @@ export async function verifyReportSignature(
     body: signed.report,
     signature: signed.signature,
   };
-  return verifyEvent(event, operatorPublicKey);
+  return verifyEvent(withWholeTag(event), operatorPublicKey);
 }
 
 export interface ReportChainResult {

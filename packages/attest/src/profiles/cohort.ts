@@ -48,6 +48,7 @@ import { verifyEnvelope, type DsseEnvelope } from "../dsse";
 import { base64ToBytes, bytesToBase64 } from "../ed25519";
 import { AttestError } from "../errors";
 import { isUlid, ulid } from "../ids";
+import { NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
 import { canonicalSignerOf, resolveDidKey } from "../signing";
 
 /* ── The type it rides on, and the profile ─────────────────────────────── */
@@ -293,6 +294,10 @@ export function validateCohortClaim(value: unknown): CohortClaimCheck {
 
   if (!isPlainObject(value)) {
     add("NOT_A_COHORT_RECORD", "$", "the payload is not a JSON object");
+    return done();
+  }
+  if (nestsTooDeep(value)) {
+    add("NOT_A_COHORT_RECORD", "$", `the payload ${NESTS_TOO_DEEP}`);
     return done();
   }
   const meta = value.meta;

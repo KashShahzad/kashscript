@@ -11,7 +11,7 @@
     },
     "packages/attest": {
       "name": "@kashscript/attest",
-      "version": "0.3.0-alpha.11",
+      "version": "0.3.0-alpha.12",
       "bin": {
         "attest": "./src/bin/attest.ts",
       },
@@ -70,7 +70,7 @@
     },
     "packages/identity-server": {
       "name": "@kashscript/identity-server",
-      "version": "0.3.0-alpha.0",
+      "version": "0.3.0-alpha.1",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -98,7 +98,7 @@
     },
     "packages/kash": {
       "name": "@kashscript/kash",
-      "version": "0.6.0-alpha.5",
+      "version": "0.6.0-alpha.6",
       "bin": {
         "kash": "./src/bin/kash.ts",
       },
@@ -129,7 +129,7 @@
     },
     "packages/module-manifest": {
       "name": "@kashscript/module-manifest",
-      "version": "0.1.0-alpha.4",
+      "version": "0.1.0-alpha.5",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/predicate": "workspace:*",
@@ -162,7 +162,7 @@
     },
     "packages/predicate": {
       "name": "@kashscript/predicate",
-      "version": "0.3.0-alpha.13",
+      "version": "0.3.0-alpha.14",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -175,7 +175,7 @@
     },
     "packages/seat": {
       "name": "@kashscript/seat",
-      "version": "0.1.0-alpha.3",
+      "version": "0.1.0-alpha.4",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -199,12 +199,11 @@
     },
     "packages/wallet": {
       "name": "@kashscript/wallet",
-      "version": "0.1.0-alpha.16",
+      "version": "0.1.0-alpha.17",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
         "@kashscript/predicate": "workspace:*",
-        "fflate": "^0.8.3",
       },
       "devDependencies": {
         "@types/bun": "^1.2.5",
@@ -213,7 +212,7 @@
     },
     "packages/whiffin": {
       "name": "@kashscript/whiffin",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -303,8 +302,6 @@
     "csstype": ["csstype@3.2.3", "", {}, "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ=="],
 
     "enquirer": ["enquirer@2.4.1", "", { "dependencies": { "ansi-colors": "^4.1.1", "strip-ansi": "^6.0.1" } }, "sha512-rRqJg/6gd538VHvR3PSrdRBb/1Vy2YfzHqzvbhGIQpDRKIa4FgV/54b5Q1xYSxOOwKvjXweS26E0Q+nAMwp2pQ=="],
-
-    "fflate": ["fflate@0.8.3", "", {}, "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA=="],
 
     "iceberg-js": ["iceberg-js@0.8.1", "", {}, "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="],
 

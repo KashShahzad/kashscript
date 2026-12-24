@@ -13,7 +13,7 @@
 
 import { canonicalize, canonicalizeBytes } from "@kashscript/identity-core";
 import { sha256Hex } from "@kashscript/attest/chain";
-import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
+import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
 import { resolveVerificationKey } from "@kashscript/attest/signing";
 import { validate } from "@kashscript/lexicons/schema";
@@ -133,7 +133,7 @@ export async function readAdoption(envelope: DsseEnvelope, rule: ReadRule): Prom
   if (canonicalize(body) !== new TextDecoder().decode(bytes)) throw new AdoptionError("the signed bytes are not the adoption's canonical form");
   const v = validateAdoption(body, rule);
   if (!v.ok) throw new AdoptionError(`the adoption does not validate: ${v.refusals.map((r) => r.code).join(", ")}`, v.refusals);
-  return { body, hash: await sha256Hex(bytes), envelope };
+  return { body, hash: await sha256Hex(bytes), envelope: bareEnvelope(envelope) };
 }
 
 /** SHA-256 hex over JCS of the body — the exact bytes the anchor signs. */

@@ -9,7 +9,8 @@
  * the same bytes — needs no --key at all) and a cohort record, which is one
  * checked against its profile as well, a holder export, a trust list, a
  * status list, a DSSE audit bundle (Oreoasis), an Every-Rupee report (Duedale),
- * an Indus token (IPOE1/IVFC1/IBPS1/IGEO1), and the trust log's checkpoint,
+ * an Indus token (IPOE1/IVFC1/IBPS1/IGEO1), a declared decision (an
+ * organisation's own word on one receipt, KS-A1), and the trust log's checkpoint,
  * inclusion proof and consistency proof (KS-Q4). `attest log verify <dir>`
  * audits a whole log from its files. `--check-status` is the one flag that
  * touches the network: it fetches the status lists a holder export points at
@@ -59,7 +60,21 @@ import {
   type TrustListReport,
 } from "../holder";
 import { isSdJwt, verifySdJwt, type SdJwtReport } from "../sd-jwt";
-import { ATTESTATION_DST, ATTESTATION_VCT, NOT_DISCLOSED, shownOnPage, verifyAttestationRecord, viewOfCopy, type PageView, type RecordCheck } from "../attestation";
+import {
+  ATTESTATION_DST,
+  ATTESTATION_VCT,
+  DECLARED_DECISION_PROFILE,
+  NOT_DISCLOSED,
+  isDeclaredDecision,
+  shownOnPage,
+  verifyAttestationRecord,
+  verifyDeclaredDecision,
+  viewOfCopy,
+  type DeclaredDecisionCheck,
+  type PageView,
+  type RecordCheck,
+} from "../attestation";
+import { whyNoCopy } from "../attestation/copy-shape";
 import { BATCH_ITEMS_NOT_CHECKED, batchWords, readBatchItemsFile, verifyBatchItems, type BatchItemsFile } from "../batch";
 import { COHORT_PROFILE, isCohortRecord, verifyCohortRecord, type CohortRecordReport } from "../profiles";
 import {
@@ -78,6 +93,7 @@ import {
   type ThankYouReport,
 } from "../exchange";
 import { statusEntryOf } from "../holder/status-list";
+import { unixText } from "../unix-time";
 import {
   plainAsk,
   plainBundle,
@@ -100,6 +116,7 @@ import {
   plainTrustList,
   plainAttestationCopy,
   plainAttestationRecord,
+  plainDeclaredDecision,
   type PlainLayer,
 } from "./plain";
 
@@ -110,6 +127,7 @@ Usage:
                        [--trust-publisher <did>]... [--check-status]
                        [--audience <id>] [--nonce <n>] [--at <unix>] [--max-age <s>]
                        [--status-list <file>]... [--artifact <file>] [--batch <file>]
+                       [--receipt <file>] [--receipt-key <hex|file>] [--trust-list <file>]...
                        [--header <file>]... [--tsa-root <pem>] [--max-batch-delay <s>]
   attest log verify <dir> [--mirror <dir>] [--header <file>]... [--tsa-root <pem>]
 
@@ -130,6 +148,17 @@ the draw from the seal and the Bitcoin block it named, checks the stamp, the
 headers and the draw block's height (named in its first transaction, BIP34),
 and certifies the plan and the bound exactly; --batch hands in the batch's
 items file and checks every item against the seal's root.
+
+A declared decision (decision.declared/1) is an organisation's own word that it
+decided on one receipt, under no published rule. --key gives a did:web
+declarer's Ed25519 key, which you fetch from its domain yourself. --receipt
+hands in the receipt it names, and its issuer prints beside the declarer;
+--receipt-key gives that issuer's key, when it is a did:web too. Each is 64 hex
+characters, or a file that holds them, and never a JWKS. A declarer signs under
+its bare name. Where it signs under a fragment that its DID document lists, give
+--key a file that names it: <keyid> <hex>. A did:kash declarer is read only as
+listed: --trust-list hands in a trust list, and --trust-publisher pins its
+publisher.
 
 The trust log (KS-Q4): a checkpoint, an inclusion proof and a consistency
 proof are auto-detected. --header hands in a Bitcoin block header for an
@@ -154,6 +183,8 @@ Auto-detected, verified offline:
                          record names the file — shown to the holder of the disclosure)
   - Attestation record  (the record of truth: both signatures and its rules; a batch's
                          draw, plan and bound recomputed; with --batch, every item)
+  - Declared decision   (an organisation's own word on one receipt: the declarer and,
+                         with --receipt, the receipt's issuer)
   - Session receipt     (both parties' signatures on every line; pending or complete)
   - Ask                 (the eight rules and the forbidden needs)
   - Log checkpoint      (the trust log's signed head)
@@ -212,6 +243,58 @@ function readKeyBytes(key: string): Uint8Array {
   return hexToBytes(txt.toLowerCase());
 }
 
+/** A key handed in for a declared decision: its bytes, and the one keyid a file names it by, when it names one. */
+interface GivenKey {
+  readonly keyid: string | null;
+  readonly publicKey: Uint8Array;
+}
+/**
+ * `--key` and `--receipt-key` on a declared decision (KS-A1b): an Ed25519 public key, as 64 hex characters or in a file,
+ * alone or after the one keyid it answers for. Anything else stops here in plain words, which repeat nothing the file
+ * holds, and no mistyped key.
+ */
+function readGivenKey(flag: string, value: string): GivenKey {
+  const stop = (why: string): never =>
+    die(
+      2,
+      `${why}\n${flag} takes an Ed25519 public key: 64 hex characters, or a file that holds them, alone or after the one keyid they answer for (<keyid> <hex>).\n` +
+        "A JWKS is read for an Indus token alone: write the key's x, which is base64url, as hex.",
+    );
+  let text = value;
+  if (!HEX64.test(value)) {
+    try {
+      text = readFileSync(value, "utf8");
+    } catch (e) {
+      return stop(/^[0-9a-f]+$/i.test(value) ? `${flag}: ${value.length} hex characters are not such a key` : `cannot read ${flag} ${value}: ${(e as Error).message}`);
+    }
+  }
+  const words = text.trim().split(/\s+/);
+  const hex = words[words.length - 1]!;
+  if (words.length > 2 || !HEX64.test(hex)) return stop(`${flag} ${value} is not a file with one such key in it`);
+  return { keyid: words.length === 2 ? words[0]! : null, publicKey: hexToBytes(hex.toLowerCase()) };
+}
+/**
+ * What a key handed in answers for: one `did:web` party's keyids alone, since a key that names itself resolves as itself.
+ * Given after a keyid, it answers for that keyid. Given alone, it answers for the party's bare name, and for a fragment of
+ * it only where `anyFragment` says so.
+ */
+const answering =
+  (given: GivenKey | null, party: string | null, anyFragment: boolean) =>
+  (keyid: string): Uint8Array | null => {
+    if (given === null || party === null || !party.startsWith("did:web:") || keyid.split("#")[0] !== party) return null;
+    return (given.keyid === null ? anyFragment || keyid === party : keyid === given.keyid) ? given.publicKey : null;
+  };
+/** The issuer named in the payload of an envelope's text, when it reads: the name a key handed in is held to, and nothing more. */
+function issuerIn(text: string): string | null {
+  try {
+    const { payload } = JSON.parse(text) as { payload: string };
+    const { issuer } = JSON.parse(Buffer.from(payload, "base64").toString("utf8")) as { issuer?: unknown };
+    return typeof issuer === "string" ? issuer : null;
+  } catch {
+    return null;
+  }
+}
+
 interface Args {
   /** `verify <file>`, or `log verify <dir>`. */
   readonly command: "verify" | "log-verify";
@@ -231,6 +314,12 @@ interface Args {
   readonly artifact?: string;
   /** A batch's items file, checked against the seal's root (PY-5). */
   readonly batch?: string;
+  /** The receipt a declared decision names, presented beside it (KS-A1). */
+  readonly receipt?: string;
+  /** That receipt's issuer's key, when it is a did:web (KS-A1b). */
+  readonly receiptKey?: string;
+  /** Trust lists, for a did:kash declarer; read against --trust-publisher (KS-A1). */
+  readonly trustListFiles: readonly string[];
   readonly headerFiles: readonly string[];
   readonly tsaRoot?: string;
   readonly maxBatchDelay?: number;
@@ -262,7 +351,10 @@ function parseArgs(argv: readonly string[]): Args {
   let mirror: string | undefined;
   let artifact: string | undefined;
   let batch: string | undefined;
+  let receipt: string | undefined;
+  let receiptKey: string | undefined;
   const trustPublishers: string[] = [];
+  const trustListFiles: string[] = [];
   const statusListFiles: string[] = [];
   const headerFiles: string[] = [];
   let checkStatus = false;
@@ -288,6 +380,9 @@ function parseArgs(argv: readonly string[]): Args {
     else if (a === "--mirror") mirror = need(a, argv[++i]);
     else if (a === "--artifact") artifact = need(a, argv[++i]);
     else if (a === "--batch") batch = need(a, argv[++i]);
+    else if (a === "--receipt") receipt = need(a, argv[++i]);
+    else if (a === "--receipt-key") receiptKey = need(a, argv[++i]);
+    else if (a === "--trust-list") trustListFiles.push(need(a, argv[++i]));
     else if (a === "--offline") continue; // verify never touches the network unless --check-status asks
     else die(2, `unknown argument: ${a}\n\n${USAGE}`);
   }
@@ -302,10 +397,13 @@ function parseArgs(argv: readonly string[]): Args {
     ...(maxAge !== undefined ? { maxAge } : {}),
     ...(artifact !== undefined ? { artifact } : {}),
     ...(batch !== undefined ? { batch } : {}),
+    ...(receipt !== undefined ? { receipt } : {}),
+    ...(receiptKey !== undefined ? { receiptKey } : {}),
     ...(tsaRoot !== undefined ? { tsaRoot } : {}),
     ...(maxBatchDelay !== undefined ? { maxBatchDelay } : {}),
     ...(mirror !== undefined ? { mirror } : {}),
     trustPublishers,
+    trustListFiles,
     checkStatus,
     statusListFiles,
     headerFiles,
@@ -413,7 +511,8 @@ function printLogAudit(r: LogAuditReport, rfc: OpensslCheck | null): void {
   out(`RESULT: ${r.ok ? (r.timeFindings.length === 0 ? "PASS" : `PASS — the log is whole; ${r.timeFindings.length} entr${r.timeFindings.length === 1 ? "y's" : "ies'"} claimed time not supported`) : "FAIL"}`);
 }
 
-const iso = (unix: number | null): string => (unix === null ? "never" : new Date(unix * 1000).toISOString().replace(".000Z", "Z"));
+/** A time from a report, which may be a stranger's own number: a date, or the number where no date holds it (KS-A1d). */
+const iso = (unix: number | null): string => (unix === null ? "never" : unixText(unix));
 
 function printTrustList(r: TrustListReport, heading = true): void {
   if (heading) out(`Trust list`);
@@ -526,11 +625,13 @@ function printThankYou(r: ThankYouReport, presented: boolean): void {
 }
 
 /** An attestation copy: its class, what the holder disclosed, and — with --artifact — the page's rule applied (RW-15). */
-function printAttestationCopy(r: SdJwtReport, page: PageView | null, ok: boolean): void {
+function printAttestationCopy(r: SdJwtReport, page: PageView | null, none: string | null, ok: boolean): void {
   out(`Attestation copy (${r.vct ?? "unknown type"})`);
   out(`  issuer             : ${r.issuer ?? "unknown"}${r.issuerKeySource ? ` via ${r.issuerKeySource}` : ""}`);
   printKeyBinding(r);
-  if (r.claims !== null) {
+  // A credential of the copy's type that is no copy is not read as one (KS-A1d).
+  if (none !== null) out(`  attests            : not read — ${none}`);
+  else if (r.claims !== null) {
     const v = viewOfCopy(r.claims);
     out(`  attests            : ${v.kind} — ${v.outcome}${v.profile !== undefined ? `, ${v.profile}` : ""}${v.grade !== undefined ? `, grade ${v.grade}` : ""}${v.practice === true ? " (practice)" : ""}`);
     out(`  issued             : ${typeof r.claims.iat === "number" ? iso(r.claims.iat) : "unknown"} — the copy's own day, not the record's`);
@@ -540,9 +641,9 @@ function printAttestationCopy(r: SdJwtReport, page: PageView | null, ok: boolean
     out(`  record             : ${v.record !== undefined ? `${v.record.slice(0, 12)}… (disclosed by the holder)` : "not disclosed"}`);
   }
   if (page !== null) {
-    out(`  artefact           : ${page.shown !== null ? page.why : page.view?.record === undefined ? `not shown — ${NOT_DISCLOSED}` : `DOES NOT MATCH — ${page.why}`}`);
+    out(`  artefact           : ${page.shown !== null ? page.why : none !== null ? `not shown — ${page.why}` : page.view?.record === undefined ? `not shown — ${NOT_DISCLOSED}` : `DOES NOT MATCH — ${page.why}`}`);
   }
-  if (r.reason !== null) out(`  reason             : ${r.reason}`);
+  if (r.reason !== null || none !== null) out(`  reason             : ${r.reason ?? "NOT_AN_ATTESTATION_COPY"}`);
   for (const n of r.notes) out(`  note               : ${n}`);
   printPlain(plainAttestationCopy(r, page), ok);
   out(`RESULT: ${ok ? "PASS" : "FAIL"}`);
@@ -583,6 +684,36 @@ function printAttestationRecord(r: RecordCheck, items: { readonly ok: boolean; r
   for (const n of r.notChecked) if (items === null || n !== BATCH_ITEMS_NOT_CHECKED) out(`  not checked        : ${n}`);
   printPlain(plainAttestationRecord(r, items), ok);
   out(`RESULT: ${ok ? "PASS" : "FAIL"}`);
+}
+
+/** A declared decision (KS-A1): the declarer and how it was shown to be an organisation, the receipt, and its issuer beside the declarer. */
+function printDeclaredDecision(r: DeclaredDecisionCheck, receipt: { readonly given: boolean; readonly wantsKey: boolean }): void {
+  const b = r.body;
+  out(`Declared decision (${DECLARED_DECISION_PROFILE}, ${ATTESTATION_DST})`);
+  if (b !== null) {
+    const shown =
+      r.declarerShownBy === "did:web"
+        ? "a did:web: an organisation signing as itself on its own domain"
+        : r.declarerShownBy === "trust-list"
+          ? "listed for this tag by a trust list you pinned"
+          : "not shown to be an organisation";
+    const issuer =
+      r.receiptIssuer !== null
+        ? `${r.receiptIssuer}${r.declarer === null ? "" : r.declarer === r.receiptIssuer ? " — the declarer itself: the producer's own decision" : " — another name than the declarer's"}`
+        : receipt.given
+          ? `unknown — the receipt presented does not check here (see the problems below)${receipt.wantsKey ? "; it names a did:web as its issuer, whose key --receipt-key <hex> gives" : ""}`
+          : "not presented — pass --receipt <file>";
+    out(`  declarer           : ${b.issuer} (${shown})`);
+    out(`  attests            : ${b.kind} — ${b.outcome}${b.practice === true ? " (practice)" : ""}`);
+    out(`  statement          : ${b.statement}`);
+    out(`  receipt            : ${b.reference.sha256}`);
+    out(`  receipt's issuer   : ${issuer}`);
+    out(`  content id         : ${r.contentId ?? "unknown"}`);
+  }
+  for (const p of r.problems) out(`  problem            : ${p.code} — ${p.message}`);
+  for (const n of r.notChecked) out(`  not checked        : ${n}`);
+  printPlain(plainDeclaredDecision(r), r.ok);
+  out(`RESULT: ${r.ok ? "PASS" : "FAIL"}`);
 }
 
 function printSdJwt(r: SdJwtReport): void {
@@ -832,8 +963,9 @@ async function main(): Promise<void> {
       }
       // A disclosed record that names no artefact handed in is a failure; a record not disclosed is simply not shown.
       const mismatch = page !== null && page.view !== null && page.view.record !== undefined && page.shown === null;
-      const ok = report.ok && !mismatch;
-      printAttestationCopy(report, page, ok);
+      const none = report.claims === null ? null : whyNoCopy(report.claims);
+      const ok = report.ok && none === null && !mismatch;
+      printAttestationCopy(report, page, none, ok);
       process.exit(ok ? 0 : 1);
     }
     const report = presented
@@ -850,7 +982,8 @@ async function main(): Promise<void> {
   } catch (e) {
     die(2, `not a JSON artifact or Indus token: ${(e as Error).message}`);
   }
-  const o = obj as Record<string, unknown>;
+  // A file that holds a null has no member to ask for, and is an artifact of no kind below (KS-A1d).
+  const o = (obj ?? {}) as Record<string, unknown>;
 
   // 2a. Countersign bundle — checked FIRST. It has no top-level `payloadType`
   // (its subject envelope carries its own), so it cannot collide with 2b; the
@@ -940,6 +1073,39 @@ async function main(): Promise<void> {
     printPlain(plainStatusList(report), report.ok);
     out(`RESULT: ${report.ok ? "PASS" : "FAIL"}`);
     process.exit(report.ok ? 0 : 1);
+  }
+
+  // 2a''''. A declared decision (KS-A1): a record of truth whose payload names decision.declared/1, read by its own
+  // reader before the one record type's printing. --key is a did:web declarer's key and --receipt-key a did:web receipt
+  // issuer's, each held to its party's name and asked for its own record alone (KS-A1b); every self-certifying key still
+  // resolves as itself. A declarer signs under its bare name, so --key answers for a fragment only from a file that names
+  // it. A did:kash declarer is read only as a pinned list lists it. Both records go in as text: only a text can show a
+  // member named twice.
+  if (isDeclaredDecision(obj)) {
+    if (args.receiptKey !== undefined && args.receipt === undefined) die(2, "--receipt-key is for a receipt's issuer: hand in the receipt too, with --receipt <file>");
+    const key = args.key === undefined ? null : readGivenKey("--key", args.key);
+    const receiptKey = args.receiptKey === undefined ? null : readGivenKey("--receipt-key", args.receiptKey);
+    const readJson = (flag: string, file: string): { readonly text: string; readonly value: unknown } => {
+      try {
+        const text = readFileSync(file, "utf8").trim();
+        return { text, value: JSON.parse(text) };
+      } catch (e) {
+        die(2, `cannot read ${flag} ${file}: ${(e as Error).message}`);
+      }
+    };
+    const receipt = args.receipt === undefined ? null : readJson("--receipt", args.receipt).text;
+    const receiptIssuer = receipt === null ? null : issuerIn(receipt);
+    const at = args.at !== undefined ? { nowSec: args.at } : {};
+    const trustLists: TrustListReport[] = [];
+    for (const f of args.trustListFiles) trustLists.push(await verifyTrustList(readJson("--trust-list", f).value as DsseEnvelope, { pinnedPublishers: args.trustPublishers, ...at }));
+    const r = await verifyDeclaredDecision(trimmed, {
+      resolveKey: answering(key, issuerIn(trimmed), false),
+      trustLists,
+      ...at,
+      ...(receipt !== null ? { receipt: { record: receipt, ...(receiptKey !== null ? { resolveKey: answering(receiptKey, receiptIssuer, true) } : {}) } } : {}),
+    });
+    printDeclaredDecision(r, { given: receipt !== null, wantsKey: receiptKey === null && receiptIssuer?.startsWith("did:web:") === true });
+    process.exit(r.ok ? 0 : 1);
   }
 
   // 2a'''''. An attestation record of truth (RW-14; a batch accepted on a sample, PY-5). A DSSE envelope, so

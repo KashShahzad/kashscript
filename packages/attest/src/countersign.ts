@@ -90,6 +90,8 @@ import { sha256Hex } from "./chain";
 import { base64ToBytes } from "./ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "./dsse";
 import { heldSigners } from "./held";
+import { artifactNestsTooDeep } from "./holder/record-id";
+import { NESTS_TOO_DEEP } from "./json-depth";
 import { canonicalSignerOf, resolveDidKey } from "./signing";
 import {
   DST_KEY_CLAIM,
@@ -414,6 +416,7 @@ async function verifyCountersignBundleInner(
   bundle: CountersignBundle,
 ): Promise<CountersignVerifyReport> {
   if (!isPlainObject(bundle)) return malformed("bundle is not an object");
+  if (artifactNestsTooDeep({ kind: "countersign-bundle", value: bundle })) return malformed(`the bundle ${NESTS_TOO_DEEP}`);
   if (bundle.formatVersion !== COUNTERSIGN_BUNDLE_FORMAT) {
     return malformed(`unknown formatVersion: ${JSON.stringify(bundle.formatVersion)}`);
   }

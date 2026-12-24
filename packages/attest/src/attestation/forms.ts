@@ -28,6 +28,7 @@ import { jwkOf } from "../sd-jwt/jws";
 import { askedOnce, heldToItsName, namedKey } from "../check-keys";
 import { canonicalSignerOf, resolveVerificationKey, type KashPublicKey, type VerifyKey } from "../signing";
 import type { StatusListEntry } from "../holder/status-list";
+import { isDateable } from "../unix-time";
 import { checkAttestation, checkMandate } from "./faults";
 import { verifyBatch, type BatchCheck } from "../batch/verify";
 import {
@@ -422,7 +423,7 @@ export interface AttestationView {
   readonly credentialStatus?: StatusListEntry;
 }
 
-/** A viewer's view of a copy: the claims a verifier sees (attest's `verifySdJwt` report `claims`). */
+/** A viewer's view of a copy: the claims a verifier sees (attest's `verifySdJwt` report `claims`). It takes each member as the view's type says it is, and throws where no date holds the `exp`: `shownOnPage` asks first, and answers. */
 export function viewOfCopy(claims: Readonly<Record<string, unknown>>): AttestationView {
   const head = (claims.attestation ?? {}) as Record<string, unknown>;
   const view: Record<string, unknown> = {
@@ -437,7 +438,7 @@ export function viewOfCopy(claims: Readonly<Record<string, unknown>>): Attestati
   for (const k of ["reference", "statement", "claimedAt", "mandate", "supersedes", "contests", "reasons", "record", "credentialStatus"]) {
     if (claims[k] !== undefined) view[k] = claims[k];
   }
-  if (view.claimedAt === undefined && typeof claims.iat === "number") view.issuedAt = isoOf(claims.iat);
+  if (view.claimedAt === undefined && isDateable(claims.iat)) view.issuedAt = isoOf(claims.iat);
   return view as unknown as AttestationView;
 }
 

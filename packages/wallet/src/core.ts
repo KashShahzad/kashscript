@@ -32,6 +32,8 @@ export interface WalletConfig {
 export interface JsonResponse {
   readonly status: number;
   readonly json: unknown;
+  /** The answer's `Retry-After`, as written, when the transport gave one (KS-W1). A stranger's word. */
+  readonly retryAfter?: string;
 }
 
 /** A copy a send carries: its slot, the key it is bound to, and its digest as the holder's log names it. */
@@ -143,7 +145,7 @@ export class WalletCore {
     } catch {
       json = null;
     }
-    return { status: res.status, json };
+    return { status: res.status, json, ...(typeof res.retryAfter === "string" ? { retryAfter: res.retryAfter } : {}) };
   }
 
   /** The same guarded way out, for an answer that is not JSON (a request object is a JWT). */

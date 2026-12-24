@@ -18,6 +18,7 @@ import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
 import { decodeEnvelopePayload } from "../envelope-payload";
 import { selfCertifyingTypedKey } from "../holder/keys";
+import { isDateable } from "../unix-time";
 
 export const DST_LOG_CHECKPOINT = "application/vnd.kash.log-checkpoint+json" as const;
 export const LOG_CHECKPOINT_FORMAT = "kashscript-log-checkpoint/1" as const;
@@ -78,6 +79,7 @@ export function isCheckpointPayload(p: unknown): p is LogCheckpointPayload {
     HEX64.test(p.rootHash) &&
     isInt(p.timestampUnix) &&
     p.timestampUnix >= 0 &&
+    isDateable(p.timestampUnix) &&
     (p.previous === null || isTreeHeadRef(p.previous)) &&
     Object.keys(p).length === 6
   );

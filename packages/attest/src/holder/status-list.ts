@@ -19,21 +19,31 @@
  * Status lists correlate, so: never a per-record list, at least
  * {@link STATUS_LIST_MIN_ENTRIES} entries (the standard's own floor), indexes
  * assigned at random, and the holder prefetches on its own schedule.
+ *
+ * A list has a greatest size too ({@link STATUS_LIST_MAX_ENTRIES}), since anyone
+ * can sign one and what is packed can hold hundreds of times its own length. That
+ * bound is this reader's, and the standard names none (KS-A1e).
  */
 
 import { AttestError } from "../errors";
-import { base64UrlToBytes, bytesToBase64Url } from "../ed25519";
+import { bytesToBase64Url } from "../ed25519";
 import { isAlgorithmUnsupported } from "@kashscript/identity-core";
-import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
-import { gunzip, gzip, type InflateFunction } from "./gzip";
+import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
+import { STATUS_LIST_MAX_BYTES, gunzip, gzip, type InflateFunction } from "./gzip";
 import { decodeEnvelopePayload } from "../envelope-payload";
 import { heldResolver } from "../check-keys";
+import { partBytes } from "../one-spelling";
 import { keyOfResolved, type KeyResolver, type KeySource } from "./keys";
+import { isDateable, unixText as iso } from "../unix-time";
 
 export const DST_STATUS_LIST = "application/vnd.kash.status-list+json" as const;
 export const STATUS_LIST_FORMAT = "kashscript-status-list/1" as const;
 /** 131,072 entries = 16 KiB uncompressed — W3C Bitstring Status List's minimum. */
 export const STATUS_LIST_MIN_ENTRIES = 131_072;
+/** 8,388,608 entries = 1 MiB uncompressed: the most this reader takes and this writer makes. The standard names no most. */
+export const STATUS_LIST_MAX_ENTRIES = STATUS_LIST_MAX_BYTES * 8;
+/** What is packed has a bound of its own: twice the unpacked one. The greatest list takes about two thirds of it with nothing saved by packing. */
+const MOST_PACKED_CHARACTERS = STATUS_LIST_MAX_BYTES * 2;
 
 /**
  * What a set bit means. `revocation` and `suspension` are W3C Bitstring Status
@@ -152,10 +162,10 @@ export interface CheckStatusOptions {
 
 /* ── the bitstring ─────────────────────────────────────────────────────── */
 
-/** A zeroed bitstring of `entries` bits (a multiple of 8, at least the minimum). */
+/** A zeroed bitstring of `entries` bits (a multiple of 8, from the least size to the greatest). */
 export function createStatusBitstring(entries: number = STATUS_LIST_MIN_ENTRIES): Uint8Array {
-  if (!Number.isInteger(entries) || entries < STATUS_LIST_MIN_ENTRIES || entries % 8 !== 0) {
-    throw new AttestError("INVALID_INPUT", `a status list needs a multiple of 8 entries, at least ${STATUS_LIST_MIN_ENTRIES}`);
+  if (!Number.isInteger(entries) || entries < STATUS_LIST_MIN_ENTRIES || entries > STATUS_LIST_MAX_ENTRIES || entries % 8 !== 0) {
+    throw new AttestError("INVALID_INPUT", `a status list needs a multiple of 8 entries, at least ${STATUS_LIST_MIN_ENTRIES} and at most ${STATUS_LIST_MAX_ENTRIES}`);
   }
   return new Uint8Array(entries / 8);
 }
@@ -180,11 +190,13 @@ export async function encodeStatusList(bits: Uint8Array): Promise<string> {
   return "u" + bytesToBase64Url(await gzip(bits));
 }
 
+/** The bitstring of an `encodedList`. Throws for one that does not decode, and for one past either bound: what is packed, and what it comes to. */
 export async function decodeStatusList(encoded: string, opts?: { inflate?: InflateFunction | undefined }): Promise<Uint8Array> {
   if (typeof encoded !== "string" || !encoded.startsWith("u")) {
     throw new AttestError("MALFORMED_PAYLOAD", "encodedList must be multibase base64url (a leading 'u')");
   }
-  return gunzip(base64UrlToBytes(encoded.slice(1)), opts?.inflate);
+  if (encoded.length > MOST_PACKED_CHARACTERS) throw new AttestError("MALFORMED_PAYLOAD", `longer than ${MOST_PACKED_CHARACTERS} characters while still packed`);
+  return gunzip(partBytes(encoded.slice(1)), opts?.inflate);
 }
 
 /* ── reading a record's pointer ────────────────────────────────────────── */
@@ -270,7 +282,8 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
     typeof p.issuer !== "string" ||
     !isPurpose(p.statusPurpose) ||
     typeof p.encodedList !== "string" ||
-    typeof p.issuedAtUnix !== "number" ||
+    // Every verdict from the list says when the list was made, so it is a time a date can hold (KS-A1d).
+    !isDateable(p.issuedAtUnix) ||
     (p.validUntilUnix !== null && typeof p.validUntilUnix !== "number") ||
     (p.ttl !== undefined && !(typeof p.ttl === "number" && Number.isSafeInteger(p.ttl) && p.ttl >= 0))
   ) {
@@ -301,8 +314,9 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
   let bits: Uint8Array;
   try {
     bits = await decodeStatusList(p.encodedList, { inflate: opts.inflate });
-  } catch {
-    return failedList("STATUS_LIST_UNDECODABLE", "encodedList does not decode as multibase base64url GZIP", source, partial);
+  } catch (err) {
+    const why = err instanceof AttestError ? `: ${err.message.replace(/^\[[A-Z_]+\]\s*/, "")}` : "";
+    return failedList("STATUS_LIST_UNDECODABLE", `encodedList does not decode as multibase base64url GZIP${why}`, source, partial);
   }
   const entries = bits.length * 8;
   if (entries < STATUS_LIST_MIN_ENTRIES) {
@@ -329,8 +343,6 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
     notes,
   } as StatusListReport;
 }
-
-const iso = (unix: number): string => new Date(unix * 1000).toISOString().replace(".000Z", "Z");
 
 /** What a clear bit says, by the list's purpose. */
 const CLEAR_TEXT: Readonly<Record<StatusPurpose, string>> = {
@@ -481,7 +493,8 @@ export async function fetchStatusLists(urls: readonly string[], fetchImpl: Fetch
         out.push({ url, envelope: null, error: `HTTP ${res.status}` });
         continue;
       }
-      out.push({ url, envelope: (await res.json()) as DsseEnvelope, error: null });
+      // What a server adds outside DSSE's own members is signed by nobody, and is not handed on (KS-A1b).
+      out.push({ url, envelope: bareEnvelope((await res.json()) as DsseEnvelope), error: null });
     } catch (e) {
       out.push({ url, envelope: null, error: e instanceof Error ? e.message : String(e) });
     }
@@ -489,7 +502,7 @@ export async function fetchStatusLists(urls: readonly string[], fetchImpl: Fetch
   return out;
 }
 
-/** Sign a status list (the issuer's side). Refuses a list below the size floor. */
+/** Sign a status list (the issuer's side). Refuses a list below the size floor, and one longer than this reader takes. */
 export async function signStatusList(payload: StatusListPayload, signer: DsseSigner): Promise<DsseEnvelope> {
   if (payload.format !== STATUS_LIST_FORMAT || payload.type !== "BitstringStatusList") {
     throw new AttestError("INVALID_INPUT", "format must be kashscript-status-list/1, type BitstringStatusList");

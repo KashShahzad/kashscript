@@ -20,6 +20,7 @@ import type { HolderExportReport, StatusListReport, TrustListReport } from "../h
 import type { SdJwtReport } from "../sd-jwt";
 import type { PageView } from "../attestation/copies";
 import type { RecordCheck } from "../attestation/forms";
+import type { DeclaredDecisionCheck } from "../attestation/declared";
 import type { PredicatePresentationReport, SessionReceiptReport, ThankYouReport } from "../exchange";
 import type { CohortRecordReport } from "../profiles";
 import type { CheckpointReport, LogAuditReport, LogConsistencyReport, LogInclusionReport } from "../log";
@@ -129,6 +130,24 @@ export function plainAttestationRecord(r: RecordCheck, items: { readonly ok: boo
         : (batch.census ? "" : "; that the headers are Bitcoin's own chain; that the asker sealed only this version, and put it to the approver before its draw was public") +
           "; that the items are good — only what the approver saw in the ones checked" +
           (items === null ? "; the items themselves — hand in their file with --batch" : "")),
+  };
+}
+
+/** A declared decision (KS-A1): one organisation's own word on one receipt. */
+export function plainDeclaredDecision(r: DeclaredDecisionCheck): PlainLayer {
+  // The command line reads one only when its payload reads, so with no content address the text was not one envelope (KS-A1b).
+  if (r.contentId === null) {
+    return { signed: [], checked: "whether the text is one envelope — it is not, so nothing in it was read", notProven: "anything: no name, word or signature in it was read" };
+  }
+  const keysGivenFor = uniq([r.declarerShownBy === "did:web" ? r.body?.issuer : null, r.receiptIssuer]).filter((did) => did.startsWith("did:web:"));
+  return {
+    signed: uniq([r.body?.issuer]),
+    checked:
+      "the declarer's signature over a canonical body, and its rules: one organisation's own word on one receipt, with no other party, no codes and the pinned words" +
+      (r.receiptIssuer === null ? "" : "; the receipt handed in: the one it names, a record of truth that checks"),
+    notProven:
+      `${KEY_NOT_PERSON}; that the decision was made as declared; whether the declarer and the receipt's producer are one party; when it was made — the times in it are the declarer's own` +
+      (keysGivenFor.length === 0 ? "" : `; that ${keysGivenFor.length === 1 ? "the" : "each"} key given is the one its domain publishes`),
   };
 }
 

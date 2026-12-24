@@ -106,7 +106,7 @@ describe("the Expo adapter, over a stand-in native module", () => {
     expect(r.missing).toEqual([]);
   });
 
-  test("expoInflate decompresses RFC 1952 gzip data via fflate", () => {
+  test("expoInflate unpacks RFC 1952 gzip (what it refuses is in ks-w1-unzip.test.ts)", () => {
     const orig = new TextEncoder().encode("kashscript status list test bytes");
     const compressed = gzipSync(orig);
     const out = expoInflate(new Uint8Array(compressed));

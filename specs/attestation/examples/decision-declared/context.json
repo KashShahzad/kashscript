@@ -1,0 +1,12 @@
+{
+  "note": "SAMPLE parties, practice only. Public identifiers and the fund's public key; no key material.",
+  "declarer": "did:web:fund.example",
+  "declarerPublicKeyHex": "0aa0c986c94f4ba549d7b1512975b5d0e3ea8128a9bd520bb6aa85d2fc4fdafe",
+  "receipt": "ebb56140b6f1028c4580f196bb206b13897cf1ba6787dcc96f485768e4df92d2",
+  "receiptIssuer": "did:kash:G4o7cGMiATXuEU2K1yudXpD6Twzmr3mDbL22hBbSfep7",
+  "receiptSigners": {
+    "issuer": "did:kash:G4o7cGMiATXuEU2K1yudXpD6Twzmr3mDbL22hBbSfep7",
+    "counterparty": "did:kash:DdKcnuQ2nceoXgCBccTcygMuivqyuk7gLxVVUXayfpVh"
+  },
+  "record": "6dcf3748f062c551fcffbbe6a528bd13115e101d32ed8834f9a225dbb37e6572"
+}

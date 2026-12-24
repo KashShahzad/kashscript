@@ -1,6 +1,6 @@
 {
   "type": "https://kashscript.com/vct/attestation/1",
-  "about": "Conformance cases for the salted reference of a copy (specs/attestation/README.md §2.4a–§2.4b, RW-15). A copy commits to its record under a fresh salt: the issuer signs `_sd`, a list of `b64u(SHA-256(ASCII(disclosure)))`, and the holder keeps the disclosures, each `b64u(JSON([salt, name, value]))`. A reader is given a copy's `_sd` and the disclosures a holder presents, and must report: which disclosures are committed (their digest is in `_sd`) and which are not; the record hash a committed `record` disclosure opens to (64 lowercase hex characters, else nothing); and, when an artefact's hash is offered, whether the opened record names it (`opens`), null when no record was opened or no artefact was offered. Every salt and every decoy preimage is written here, so every digest is recomputable; nothing is signed and nothing here is a key. Reference implementation: @kashscript/attest/attestation's openRecordCommitment.",
+  "about": "Conformance cases for the salted reference of a copy (specs/attestation/README.md §2.4a–§2.4b, RW-15). A copy commits to its record under a fresh salt: the issuer signs `_sd`, a list of `b64u(SHA-256(ASCII(disclosure)))`, and the holder keeps the disclosures, each `b64u(JSON([salt, name, value]))`. A reader is given a copy's `_sd` and the disclosures a holder presents, and must report: which disclosures are committed (their digest is in `_sd`, and an `_sd` that is no list holds none) and which are not; the record hash a committed `record` disclosure opens to (64 lowercase hex characters, else nothing); and, when an artefact's hash is offered, whether the opened record names it (`opens`), null when no record was opened or no artefact was offered. Every salt and every decoy preimage is written here, so every digest is recomputable; nothing is signed and nothing here is a key. Reference implementation: @kashscript/attest/attestation's openRecordCommitment.",
   "copies": {
     "a": {
       "record": "4f0c2e9a7b1d8e3f6a5c0b2d9e8f1a7c3b6d5e0f2a9c8b1d7e4f6a3c5b0d9e2f",
@@ -63,6 +63,14 @@
         "decoys": [
           "decoy-c-1"
         ]
+      }
+    },
+    "d": {
+      "record": "4f0c2e9a7b1d8e3f6a5c0b2d9e8f1a7c3b6d5e0f2a9c8b1d7e4f6a3c5b0d9e2f",
+      "sd": "1zksa_ei6QgYQk6CdJUBMhzmr1x6uqtjqG2xFbbob-s PCxREXWtj4KtquLKMU4z1SFyGsfIY3gQMPrj_c9h948 WHIQ_LE-h4awDHEPrhc248E-SJbai2E6mUGVSzqs9mg YKoTHGifuDC-IU8uv6wj0tEbg0RdcxRH5bCEKPV_xjc gouwXzN49Wdo_febN0tU64VdQZmzwNYljsy9b7M-rhY hcPfXuZn958Ond1J7sSPJuRixkbdDyLl1Ale85e9LMM waNNaEizzns9exuAE-IsdKKt_TJmMQ1yVzsoxDwNcOc yyK4oFcjyl5zc3MYY5EbV3joRMSkh3XLxETdRMiNAZQ",
+      "preimages": {
+        "record": "WyIyR0xDNDJzS1F2ZUNmR2ZyeU5STjl3IiwicmVjb3JkIiwiNGYwYzJlOWE3YjFkOGUzZjZhNWMwYjJkOWU4ZjFhN2MzYjZkNWUwZjJhOWM4YjFkN2U0ZjZhM2M1YjBkOWUyZiJd",
+        "decoys": []
       }
     }
   },
@@ -212,6 +220,22 @@
           "record"
         ],
         "uncommitted": [],
+        "record": null,
+        "opens": null
+      }
+    },
+    {
+      "name": "copy d: its _sd is a text that holds the digest, and no list of digests: nothing is committed",
+      "copy": "d",
+      "disclosures": [
+        "WyIyR0xDNDJzS1F2ZUNmR2ZyeU5STjl3IiwicmVjb3JkIiwiNGYwYzJlOWE3YjFkOGUzZjZhNWMwYjJkOWU4ZjFhN2MzYjZkNWUwZjJhOWM4YjFkN2U0ZjZhM2M1YjBkOWUyZiJd"
+      ],
+      "artefactSha256": "4f0c2e9a7b1d8e3f6a5c0b2d9e8f1a7c3b6d5e0f2a9c8b1d7e4f6a3c5b0d9e2f",
+      "expect": {
+        "committed": [],
+        "uncommitted": [
+          "record"
+        ],
         "record": null,
         "opens": null
       }

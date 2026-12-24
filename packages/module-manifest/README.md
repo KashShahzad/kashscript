@@ -46,3 +46,9 @@ bun run typecheck
 bun run test       # the tests' typecheck, then every suite, the conformance cases included
 bun run build      # dist/, with declarations
 ```
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.1.0-alpha.5** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.12` (from `0.3.0-alpha.11`) and `@kashscript/predicate` `0.3.0-alpha.14` (from `0.3.0-alpha.12`). No source change here, and none to the format or to what a publisher signs. What a caller can meet: a condition that moves a date by a duration too long for any date gives null. |

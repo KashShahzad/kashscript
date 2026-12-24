@@ -26,7 +26,7 @@
  *     types what a decision is about.
  */
 
-import { canonicalize } from "@kashscript/identity-core";
+import { canonicalize, isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { base64ToBytes, bytesToBase64Url } from "@kashscript/attest/ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import { checkMandate, MANDATE_DST, payloadSha256 } from "@kashscript/attest/attestation";
@@ -98,7 +98,7 @@ async function mandateProblems(envelope: DsseEnvelope, d: DecisionBody, decider:
   const db = d.decidedBy;
   if (db.kind !== "person" || db.mandate === undefined) return ["a mandate is cited only by a person's decision"];
   const out: string[] = [];
-  if (envelope.payloadType !== MANDATE_DST) out.push(`it is not a ${MANDATE_DST} envelope`);
+  if (envelope?.payloadType !== MANDATE_DST) out.push(`it is not a ${MANDATE_DST} envelope`);
   let json: unknown = null;
   try {
     json = JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.payload)));
@@ -110,8 +110,14 @@ async function mandateProblems(envelope: DsseEnvelope, d: DecisionBody, decider:
   const mb = m.body;
   if (mb.id !== db.mandate.id || (await payloadSha256(envelope)) !== db.mandate.hash) out.push("it is not the mandate the decision cites — its id or its hash differs");
   if (mb.principal !== decider) out.push(`its principal is not the deciding organisation, ${decider}`);
-  const v = await verifyEnvelope(envelope, resolveVerificationKey);
-  if (!v.verifiedKeyids.some((k) => k.split("#")[0] === decider)) out.push("the deciding organisation's signature on it does not check");
+  let signers: readonly string[] = [];
+  try {
+    signers = (await verifyEnvelope(envelope, resolveVerificationKey)).verifiedKeyids;
+  } catch (err) {
+    // An envelope that does not read carries nobody's signature (KS-A1d). An engine that cannot run the key's algorithm has judged nothing.
+    if (isAlgorithmUnsupported(err)) throw err;
+  }
+  if (!signers.some((k) => k.split("#")[0] === decider)) out.push("the deciding organisation's signature on it does not check");
   if (mb.delegate.key !== db.seat) out.push("its delegate is not the deciding seat");
   if (mb.delegate.kind !== "seat") out.push("a decision is a person's: its mandate is a seat's (d91(f): a refusal carries a person-role signature, never a machine mandate)");
   if (mb.scope.kinds !== undefined && !mb.scope.kinds.includes("decision")) out.push("its scope does not cover decisions");

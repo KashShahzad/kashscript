@@ -16,6 +16,7 @@
 
 import { signEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import type { WalletCore } from "./core";
+import { utf8 } from "./crypto/bytes";
 import { WalletError } from "./errors";
 
 /**
@@ -61,7 +62,7 @@ export class Signing {
     if (!isPlainObject(payload)) throw new WalletError("SIGN_REFUSED", "the payload must be a plain JSON object");
     let size: number;
     try {
-      size = new TextEncoder().encode(JSON.stringify(payload)).length;
+      size = utf8(JSON.stringify(payload)).length;
     } catch {
       throw new WalletError("SIGN_REFUSED", "the payload is not JSON");
     }

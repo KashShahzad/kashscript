@@ -15,6 +15,8 @@ A door is anywhere someone decides on evidence (ECOSYSTEM d84). It publishes a *
 | `@kashscript/predicate/feel` | the FEEL subset — DMN literal expressions for counts, dates, sums and thresholds; exact decimals; refuses what it does not hold. 867 DMN TCK cases claimed, 1,006 refused, none wrong |
 | `@kashscript/predicate/fixtures` | practice rules: hiring, internship credit, a CPD cycle, income — and one planted violation per refusal |
 
+**One record counts once,** however many copies of it a person shows, on the checklist and at the desk. A rule that takes several receipts of one type reads each one's record id, or `validateRule` says `COUNTS_COPIES` ([`specs/rule.md`](../../specs/rule.md) §2.1 and §7; KS-A1e).
+
 ```ts
 import { readRule, signRuleRequest, openRuleRequest, checklist, buildPacket, checkPacket, route, decisionFromRoute } from "@kashscript/predicate";
 

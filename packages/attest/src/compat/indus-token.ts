@@ -9,11 +9,16 @@
  * header with `JSON.stringify` (not JCS) and some encode the body with JCS, so
  * re-encoding would break verification. Indusland ships no IVFC1 verifier; this
  * is written from the issuers (`issue-footfall-certificate` / `verify-attendance-scan`).
+ *
+ * Each segment is read in base64url's one spelling (KS-A1e): a token is named by its text, and the signature's own
+ * text is held by nothing else.
  */
 
 import { bytesHeldToName } from "../check-keys";
 import { AttestError } from "../errors";
 import { base64UrlToBytes, bytesToBase64Url, verifyRaw } from "../ed25519";
+import { partBytes, partText } from "../one-spelling";
+import { utf8 } from "../utf8";
 
 /** prefix → DST (no trailing `\n` — the Indus family does not newline-terminate). */
 export const INDUS_PREFIX_DST: Readonly<Record<string, string>> = {
@@ -33,6 +38,10 @@ export interface ParsedIndusToken {
   readonly body: Record<string, unknown>;
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 export function parseIndusToken(token: string): ParsedIndusToken {
   const parts = token.trim().split(".");
   if (parts.length !== 4) {
@@ -42,18 +51,21 @@ export function parseIndusToken(token: string): ParsedIndusToken {
   const headerB64u = parts[1]!;
   const bodyB64u = parts[2]!;
   const sigB64u = parts[3]!;
-  const dst = INDUS_PREFIX_DST[prefix];
+  // Its own prefixes only: every object also has a toString and a constructor, and neither is one (KS-A1d).
+  const dst = Object.prototype.hasOwnProperty.call(INDUS_PREFIX_DST, prefix) ? INDUS_PREFIX_DST[prefix] : undefined;
   if (dst === undefined) {
     throw new AttestError("MALFORMED_TOKEN", `unknown indus token prefix: ${JSON.stringify(prefix)}`);
   }
-  let header: Record<string, unknown>;
-  let body: Record<string, unknown>;
+  let header: unknown;
+  let body: unknown;
   try {
-    header = JSON.parse(new TextDecoder().decode(base64UrlToBytes(headerB64u))) as Record<string, unknown>;
-    body = JSON.parse(new TextDecoder().decode(base64UrlToBytes(bodyB64u))) as Record<string, unknown>;
+    header = JSON.parse(partText(headerB64u));
+    body = JSON.parse(partText(bodyB64u));
+    partBytes(sigB64u);
   } catch {
-    throw new AttestError("MALFORMED_TOKEN", "header/body are not valid base64url JSON");
+    throw new AttestError("MALFORMED_TOKEN", "header/body are not valid base64url JSON, or a segment is not in base64url's one spelling");
   }
+  if (!isPlainObject(header) || !isPlainObject(body)) throw new AttestError("MALFORMED_TOKEN", "header/body are not JSON objects");
   return { prefix, dst, headerB64u, bodyB64u, sigB64u, header, body };
 }
 
@@ -85,11 +97,16 @@ export interface Jwks {
   readonly keys: ReadonlyArray<Jwk>;
 }
 
-/** Resolve a JWKS entry (by `kid`, or the first key) to a raw 32-byte pubkey. */
+/** Resolve a JWKS entry (by `kid`, or the first key) to a raw 32-byte pubkey. Null where the set, or the entry, is none. Never throws. */
 export function publicKeyFromJwks(jwks: Jwks, kid?: string): Uint8Array | null {
-  const key = kid !== undefined ? jwks.keys.find((k) => k.kid === kid) : jwks.keys[0];
-  if (key === undefined || typeof key.x !== "string") return null;
-  return base64UrlToBytes(key.x);
+  const keys: readonly unknown[] = isPlainObject(jwks) && Array.isArray(jwks.keys) ? jwks.keys : [];
+  const key = kid !== undefined ? keys.find((k) => isPlainObject(k) && k.kid === kid) : keys[0];
+  if (!isPlainObject(key) || typeof key.x !== "string") return null;
+  try {
+    return base64UrlToBytes(key.x);
+  } catch {
+    return null;
+  }
 }
 
 export interface IndusVerifyOptions {
@@ -120,7 +137,7 @@ export async function verifyIndusToken(
 ): Promise<IndusVerifyResult> {
   const p = parseIndusToken(token);
   const signatureOk = await verifyRaw(
-    base64UrlToBytes(p.sigB64u),
+    partBytes(p.sigB64u),
     signingInput(p.dst, p.headerB64u, p.bodyB64u),
     publicKey,
   );
@@ -185,7 +202,7 @@ async function checkVfcCertId(body: Record<string, unknown>): Promise<boolean | 
   const period = body.period as Record<string, unknown> | undefined;
   const label = period?.label;
   if (typeof org !== "string" || typeof certId !== "string" || typeof label !== "string") return null;
-  const pre = new TextEncoder().encode(`indus.vfc.v1:${org}:${label}`);
+  const pre = utf8(`indus.vfc.v1:${org}:${label}`);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", pre as unknown as BufferSource));
   return bytesToBase64Url(digest.slice(0, 16)) === certId;
 }

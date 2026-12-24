@@ -50,3 +50,9 @@ await verifyMandateCredential(vc, operatorPub);                    // proof = th
 `0.x`. A consumer that builds `SegmentPolicy` records must stop setting the two removed profiles, and one that stores grants field by field must also store `arrival`, or it cannot re-verify a 0.2.0 grant from its own database. Duedale's `toWhiffinProgram` cast can then be deleted.
 
 Apache-2.0; see `LICENSE`. Versions 0.1.0 and 0.2.0 were published under SSLA Schedule B and keep those terms; the licence changed because the package no longer moves money (`docs/legal/license-matrix.md`, footnote 5).
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.2.2** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.12` (from `0.2.0-alpha.10`), and with it `@kashscript/identity-core` `0.5.0-alpha.0` (from `0.4.0-alpha.2`: a key service can sign an Ed25519 event, and `did:key` and `did:web` helpers are added; nothing removed). No source change. This package takes one thing from attest, its SHA-256, which gives what it gave: nothing attest's readers now refuse reaches a caller through it. `@kashscript/identity-zkp` `0.2.4` still names `identity-core` `0.4.0-alpha.2`, so an install holds both. |

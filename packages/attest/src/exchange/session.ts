@@ -23,10 +23,13 @@
 import { canonicalizeBytes, isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes, sha256Hex } from "../chain";
 import { base64ToBytes, bytesToBase64 } from "../ed25519";
-import { pae, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
+import { bareEnvelope, pae, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { AttestError } from "../errors";
 import { selfCertifyingTypedKey } from "../holder/keys";
+import { artifactNestsTooDeep } from "../holder/record-id";
+import { NESTS_TOO_DEEP } from "../json-depth";
 import { canonicalSignerOf, signBytes } from "../signing";
+import { utf8 } from "../utf8";
 import type { AnchorWitness } from "../witness";
 import { rfc6962LeafHash, rfc6962Tree, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { SESSION_EVENT_DST, SESSION_HEAD_LEAF_DST } from "./constants";
@@ -113,7 +116,7 @@ export interface SessionReceipt {
 /* ── building (both parties' side) ─────────────────────────────────────── */
 
 export function sessionGenesisSha256(sessionId: string): Promise<string> {
-  return sha256Hex(new TextEncoder().encode(`indorania-session-genesis\u0000${sessionId}`));
+  return sha256Hex(utf8(`indorania-session-genesis\u0000${sessionId}`));
 }
 
 export async function sessionEventSha256(event: DsseEnvelope): Promise<string> {
@@ -126,10 +129,12 @@ export function signSessionEvent(payload: SessionEventPayload, author: DsseSigne
 }
 
 /** The other party signs the same PAE bytes — the line becomes complete. Either
- *  party's key may be Ed25519 or P-256 (a phone's secure chip); each verifies by its own type. */
+ *  party's key may be Ed25519 or P-256 (a phone's secure chip); each verifies by its own type.
+ *  What it gives back is the line and its signatures: a member DSSE does not define is not carried on (KS-A1b). */
 export async function cosignSessionEvent(event: DsseEnvelope, cosigner: DsseSigner): Promise<DsseEnvelope> {
-  const sig = await signBytes(cosigner, pae(event.payloadType, base64ToBytes(event.payload)), "der");
-  return { ...event, signatures: [...event.signatures, { keyid: cosigner.keyid, sig: bytesToBase64(sig) }] };
+  const line = bareEnvelope(event);
+  const sig = await signBytes(cosigner, pae(line.payloadType, base64ToBytes(line.payload)), "der");
+  return { ...line, signatures: [...line.signatures, { keyid: cosigner.keyid, sig: bytesToBase64(sig) }] };
 }
 
 /** A line item as a salted commitment: SHA-256(salt ‖ JCS(item)). The person keeps salt and item. */
@@ -409,9 +414,11 @@ async function verifySessionReceiptInner(receipt: unknown, opts: { readonly nowS
     total: null, lineItemCount: 0, expiresAtUnix: null, expired: false, anchor: null,
     faults: [{ seq: null, fault: "MALFORMED_RECEIPT" }], notes: ["not a kashscript-session-receipt/1"],
   };
-  if (!isSessionReceipt(receipt) || typeof receipt.sessionId !== "string" || !Array.isArray(receipt.events) || !isPlainObject(receipt.parties)) return empty;
+  if (artifactNestsTooDeep({ kind: "session-receipt", value: receipt })) return { ...empty, notes: [`the receipt ${NESTS_TOO_DEEP}`] };
+  if (!isSessionReceipt(receipt) || typeof receipt.sessionId !== "string" || typeof receipt.profile !== "string" || !Array.isArray(receipt.events) || !isPlainObject(receipt.parties)) return empty;
   const profile = receipt.profile;
-  if (!(profile in SESSION_PROFILES)) return { ...empty, faults: [{ seq: null, fault: "PROFILE_VIOLATION" }], notes: ["unknown profile"] };
+  // Its own members only: every object also has a toString and a constructor, and neither is a profile (KS-A1d).
+  if (!Object.prototype.hasOwnProperty.call(SESSION_PROFILES, profile)) return { ...empty, faults: [{ seq: null, fault: "PROFILE_VIOLATION" }], notes: ["unknown profile"] };
   const { establishment, person } = receipt.parties;
   const partyKeys = new Map<string, SessionParty>();
   // Each party is the key it names, never the string it is written as (AU-3, A7-02): two parties are two keys (KS-H1).

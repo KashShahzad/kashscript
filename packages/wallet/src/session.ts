@@ -49,7 +49,7 @@ export class Sessions {
     const r = await this.core.relationships.ensureKey(await this.core.relationships.ensure(counterparty));
 
     const payload = decodeEnvelopePayload(line);
-    if (line?.payloadType !== SESSION_EVENT_DST || !isPlainObject(payload) || payload.spec !== SESSION_EVENT_SPEC || payload.by !== "establishment") {
+    if (line?.payloadType !== SESSION_EVENT_DST || !Array.isArray(line.signatures) || !isPlainObject(payload) || payload.spec !== SESSION_EVENT_SPEC || payload.by !== "establishment") {
       throw new WalletError("LINE_REFUSED", "not a session line written by the place");
     }
     // The place's session name: from the opening line the first time, then held to it.

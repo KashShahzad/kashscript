@@ -28,6 +28,8 @@ import { jwkOf } from "../sd-jwt/jws";
 import { decodeDisclosure, verifySdJwt } from "../sd-jwt/sd-jwt";
 import { canonicalSignerOf, type VerifyKey } from "../signing";
 import { statementProblem } from "./faults";
+import { bareArtefact } from "./artefact";
+import { whyNoCopy } from "./copy-shape";
 import { ATTESTATION_DST, ATTESTATION_VCT, COPY_LIFETIME_DAYS, COPY_SD_SLOTS, payloadSha256, verifyAttestationRecord, viewOfCopy, type AttestationView, type CopyClaims } from "./forms";
 import { PROFILE_PATTERN, type Reference } from "./lexicon";
 
@@ -224,10 +226,12 @@ export async function openRecordCommitment(input: CommitmentInput): Promise<Comm
   const committed: string[] = [];
   const uncommitted: string[] = [];
   let record: string | null = null;
-  for (const d of input.disclosures) {
+  // A list or nothing: a text that holds a digest is no list of digests (KS-A1d).
+  const [sd, disclosures] = [input.sd, input.disclosures].map((list): readonly string[] => (Array.isArray(list) ? list : [])) as [readonly string[], readonly string[]];
+  for (const d of disclosures) {
     const decoded = await decodeDisclosure(d);
     const label = decoded === null ? "(unreadable)" : (decoded.name ?? "(array element)");
-    if (decoded === null || !input.sd.includes(decoded.digest)) {
+    if (decoded === null || !sd.includes(decoded.digest)) {
       uncommitted.push(label);
       continue;
     }
@@ -250,7 +254,7 @@ export interface PageView {
   readonly ok: boolean;
   readonly reason: string | null;
   readonly view: AttestationView | null;
-  /** The one artefact the disclosed record names, when it checks. */
+  /** The one artefact the disclosed record names, when it checks: its envelope as DSSE defines one, and nothing outside it (KS-A1b). */
   readonly shown: { readonly index: number; readonly artefact: unknown } | null;
   /** One sentence: shown, or why not. */
   readonly why: string;
@@ -286,13 +290,15 @@ export async function shownOnPage(copy: string, artefacts: readonly unknown[], o
   const sd = await verifySdJwt(copy, { resolveKey, requireKeyBinding: false, ...(opts.nowSec !== undefined ? { nowSec: opts.nowSec } : {}) });
   if (!sd.ok || sd.claims === null) return { ok: false, reason: sd.reason ?? "MALFORMED_SD_JWT", view: null, shown: null, why: `the copy does not check (${sd.reason ?? "malformed"})` };
   if (sd.vct !== ATTESTATION_VCT) return { ok: false, reason: "NOT_AN_ATTESTATION_COPY", view: null, shown: null, why: `not an attestation copy (${sd.vct ?? "no vct"})` };
+  const none = whyNoCopy(sd.claims);
+  if (none !== null) return { ok: false, reason: "NOT_AN_ATTESTATION_COPY", view: null, shown: null, why: `not an attestation copy (${none})` };
   const view = viewOfCopy(sd.claims);
   if (view.record === undefined) return { ok: true, reason: null, view, shown: null, why: NOT_DISCLOSED };
   let why = "the disclosed record names no artefact here";
   for (const [index, artefact] of artefacts.entries()) {
     if ((await recordHashOf(artefact)) !== view.record) continue;
     const problem = await artefactProblem(artefact, view.issuer);
-    if (problem === null) return { ok: true, reason: null, view, shown: { index, artefact }, why: "shown — the disclosed record names this artefact, and it checks" };
+    if (problem === null) return { ok: true, reason: null, view, shown: { index, artefact: bareArtefact(artefact) }, why: "shown — the disclosed record names this artefact, and it checks" };
     why = problem;
   }
   return { ok: true, reason: null, view, shown: null, why };

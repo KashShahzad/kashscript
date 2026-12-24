@@ -13,8 +13,10 @@ import { fill, type Copy } from "./copy";
 import type { WalletCore } from "./core";
 import { WalletError } from "./errors";
 import { detectKind, hardFailures, probeArtifact, signedPayloadOf } from "./records";
+import { timeState } from "./times";
 
-export type CheckState = "signed-by-both" | "one-signature" | "signed" | "device-only" | "doesnt-match" | "expired";
+/** `not-yet` since KS-W1: a credential whose issuer wrote a beginning (`nbf`) that has not come. */
+export type CheckState = "signed-by-both" | "one-signature" | "signed" | "device-only" | "doesnt-match" | "expired" | "not-yet";
 
 export interface CheckResult {
   readonly state: CheckState;
@@ -53,8 +55,8 @@ export function isPractice(artifact: HeldArtifact, payload: unknown): boolean {
   if (!isPlainObject(payload)) return false;
   if (payload.practice === true) return true;
   const p = isPlainObject(payload.predicate) ? payload.predicate : null;
-  if (p !== null && (PRACTICE.test(String(p.kind)) || (isPlainObject(p.rule) && PRACTICE.test(String(p.rule.id))))) return true;
-  return typeof payload.value === "string" && PRACTICE.test(payload.value);
+  const named = (v: unknown): boolean => typeof v === "string" && PRACTICE.test(v);
+  return named(p?.kind) || (isPlainObject(p?.rule) && named(p.rule.id)) || named(payload.value);
 }
 
 export async function checkArtifact(core: WalletCore, value: unknown): Promise<CheckResult> {
@@ -72,13 +74,19 @@ export async function checkArtifact(core: WalletCore, value: unknown): Promise<C
   const name = report.listing.label ?? report.issuer ?? "";
   const payload = signedPayloadOf(artifact);
 
+  // Its own times, as attest judges them at a door (KS-W1): only a credential has an exp and an nbf that say so.
+  const time = kind === "sd-jwt" && isPlainObject(payload) ? timeState(payload, core.now()) : "good";
+
   let state: CheckState;
   let notProven: string;
   if (hardFailures(report).length > 0) {
     state = "doesnt-match";
     notProven = c.notProvenOneSignature;
-  } else if (report.retention.pastNow || (isPlainObject(payload) && typeof payload.exp === "number" && payload.exp <= core.now())) {
+  } else if (report.retention.pastNow || time === "over" || (kind !== "sd-jwt" && isPlainObject(payload) && typeof payload.exp === "number" && payload.exp <= core.now())) {
     state = "expired";
+    notProven = c.notProvenSigned;
+  } else if (time === "not-yet") {
+    state = "not-yet";
     notProven = c.notProvenSigned;
   } else if (report.attestation === "countersigned") {
     state = "signed-by-both";
@@ -100,6 +108,7 @@ export async function checkArtifact(core: WalletCore, value: unknown): Promise<C
     "device-only": c.checkDeviceOnly,
     "doesnt-match": c.checkDoesntMatch,
     expired: c.checkExpired,
+    "not-yet": c.checkNotYet,
   };
   const refused = report.listing.refused;
   const words = [stateWords[state]];

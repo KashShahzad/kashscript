@@ -41,6 +41,7 @@ import { isWalletError, WalletError } from "./errors";
 import { beginHandoff, dropHandoff, endHandoff, type BegunHandoff } from "./handoff";
 import { detectKind, type RecordLocal } from "./records";
 import { counterpartyOf, type ProofChoice } from "./relationships";
+import { said } from "./said";
 import { PREFIX } from "./vault";
 
 export const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
@@ -243,7 +244,7 @@ export class Receive {
     const issuer = offer.credential_issuer;
     const origin = counterpartyOf(issuer);
     const sameOrigin = (url: unknown): string => {
-      if (httpsOrigin(url) !== origin) throw new WalletError("OFFER_ORIGIN", `endpoint ${String(url)} is not on ${origin}`);
+      if (httpsOrigin(url) !== origin) throw new WalletError("OFFER_ORIGIN", `endpoint ${said(url)} is not on ${origin}`);
       return url as string;
     };
 
@@ -278,7 +279,7 @@ export class Receive {
     });
     const accessToken = isPlainObject(token.json) ? token.json.access_token : undefined;
     if (token.status !== 200 || typeof accessToken !== "string") {
-      throw new WalletError("ISSUER_REFUSED", `token endpoint answered ${token.status}${isPlainObject(token.json) ? ` ${String(token.json.error)}` : ""}`);
+      throw new WalletError("ISSUER_REFUSED", `token endpoint answered ${token.status}${isPlainObject(token.json) ? ` ${said(token.json.error)}` : ""}`);
     }
 
     // What each record asked for is, read before any key is made: a configuration the metadata lacks refuses here.
@@ -364,7 +365,7 @@ export class Receive {
             boundKey = relationship.keyId;
             artifact = { kind, value };
           } else {
-            throw new WalletError("RECORD_REFUSED", `format ${String(format)} is not supported`);
+            throw new WalletError("RECORD_REFUSED", `format ${said(format)} is not supported`);
           }
           const built = await this.core.records.build(artifact, { relationship: boundKey, declaredRetention: declared, keepUnlisted: opts.keepUnlisted === true });
           if (built.status === "refused") throw new WalletError("RECORD_REFUSED", built.reasons.join(", "));
@@ -519,6 +520,10 @@ export class Receive {
  * holds nothing, so no copy is ever held and marked with no line saying whose it is, which an export and an import
  * would make no one's. A line already in the log, by its text, is not written again, so a keep tried again after a
  * hold that failed does not double it. A stop between the two leaves a true line about a copy not held.
+ *
+ * All of the records or none (KS-W1): when one is not held, those this call held before it are taken back, and what is
+ * thrown is that hold's own refusal. One the wallet held already is not this call's to take back. An app stopped part way
+ * keeps those held so far, each whole and on its key.
  */
 export async function holdPending(core: WalletCore, pending: PendingRecords): Promise<readonly string[]> {
   if (pending.log !== undefined && pending.log.length > 0) {
@@ -526,19 +531,25 @@ export async function holdPending(core: WalletCore, pending: PendingRecords): Pr
     const fresh = pending.log.filter((e) => !have.has(JSON.stringify(e)));
     if (fresh.length > 0) await core.log.append(...fresh);
   }
+  const before = new Set(await core.vault.recordSlots());
   const slots: string[] = [];
-  for (const item of pending.items) {
-    let record = item.record;
-    if (item.needsKeep) {
-      const rebuilt = await core.records.build(record.artifact, {
-        relationship: record.manifest.relationship,
-        declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
-        keepUnlisted: true,
-      });
-      if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
-      record = rebuilt.record;
+  try {
+    for (const item of pending.items) {
+      let record = item.record;
+      if (item.needsKeep) {
+        const rebuilt = await core.records.build(record.artifact, {
+          relationship: record.manifest.relationship,
+          declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
+          keepUnlisted: true,
+        });
+        if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
+        record = rebuilt.record;
+      }
+      slots.push(await core.records.hold(record, item.local));
     }
-    slots.push(await core.records.hold(record, item.local));
+  } catch (e) {
+    for (const slot of slots) if (!before.has(slot)) await core.records.remove(slot).catch(() => undefined);
+    throw e;
   }
   return slots;
 }

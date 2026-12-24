@@ -122,6 +122,13 @@ function voucherStatus(v: StatusVerdict): StatusVerdict {
   return v;
 }
 
+/** The act a voucher is for: one of the two, by its id. Null for anything else, which a report then does not name (KS-A1d). */
+function actOf(v: unknown): ThankYouFor | null {
+  if (!isPlainObject(v)) return null;
+  const one = (v.act === "answered-ask" && typeof v.ask === "string") || (v.act === "confirmed-session" && typeof v.session === "string");
+  return one ? (v as unknown as ThankYouFor) : null;
+}
+
 async function check(input: string, opts: VerifyThankYouOptions, presented: { readonly audience: string; readonly nonce: string } | null): Promise<ThankYouReport> {
   const common = {
     resolveKey: opts.resolveKey,
@@ -134,19 +141,14 @@ async function check(input: string, opts: VerifyThankYouOptions, presented: { re
       : await verifySdJwt(input, { ...common, requireKeyBinding: true, audience: presented.audience, nonce: presented.nonce });
   const c = sd.claims;
   const status = voucherStatus(checkStatus(statusEntryOf(c), opts.statusLists ?? [], opts.nowSec !== undefined ? { nowSec: opts.nowSec } : {}));
-  const f = c !== null && isPlainObject(c.for) ? (c.for as unknown as ThankYouFor) : null;
+  const f = c === null ? null : actOf(c.for);
   let reason: ThankYouFailureReason | null = null;
   if (!sd.ok) reason = "SD_JWT_INVALID";
   else if (sd.vct !== THANK_YOU_VCT) reason = "NOT_A_THANK_YOU";
   else if (fieldNamed(ANSWER_FIELDS, c, "$") !== null) reason = "ANSWER_CARRIED";
   else if (fieldNamed(FORBIDDEN_VOUCHER_FIELDS, c, "$") !== null) reason = "BALANCE_FIELD";
-  else if (
-    f === null ||
-    !((f.act === "answered-ask" && typeof (f as { ask?: unknown }).ask === "string") || (f.act === "confirmed-session" && typeof (f as { session?: unknown }).session === "string")) ||
-    Object.keys(f).length !== 2
-  ) {
-    reason = "ANSWER_CARRIED";
-  } else if (typeof c?.value !== "string" || typeof c.redeemAt !== "string") reason = "VOUCHER_MALFORMED";
+  else if (f === null || Object.keys(f).length !== 2) reason = "ANSWER_CARRIED";
+  else if (typeof c?.value !== "string" || typeof c.redeemAt !== "string") reason = "VOUCHER_MALFORMED";
   else if (sd.holder === null) reason = "NOT_HOLDER_BOUND";
   return {
     ok: reason === null,

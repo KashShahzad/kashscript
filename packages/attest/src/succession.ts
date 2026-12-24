@@ -40,6 +40,7 @@ import {
 } from "@kashscript/identity-core";
 import { sha256Hex } from "./chain";
 import type { KeyCustody, ReportedKeyCustody } from "./countersign";
+import { NESTS_TOO_DEEP, nestsTooDeep } from "./json-depth";
 
 /** What a claim says about its successor key's custody: the two words a signer may write, or `unknown` for anything else (AU-3, A7-05). */
 function custodyOf(value: unknown): ReportedKeyCustody {
@@ -380,11 +381,14 @@ export async function verifyHelperSet(set: unknown): Promise<HelperSetReport> {
   return { ok: reason === null, ...base, signatureOk, reason, problems };
 }
 
+/** An identifier as a report says it: one that is no string is said as empty, and its claim is malformed. */
+const didText = (v: unknown): string => (typeof v === "string" ? v : "");
+
 function blankReport(claim: unknown, reason: KeyClaimFailure, note: string): CountersignKeyClaimReport {
   const body = isPlainObject(claim) && isPlainObject(claim.body) ? claim.body : {};
   return {
-    priorDid: typeof body.priorDid === "string" ? body.priorDid : "",
-    successorDid: typeof body.successorDid === "string" ? body.successorDid : "",
+    priorDid: didText(body.priorDid),
+    successorDid: didText(body.successorDid),
     successorKeyCustody: custodyOf(body.successorKeyCustody),
     priorSignatureOk: false,
     successorSignatureOk: false,
@@ -415,6 +419,7 @@ export async function verifyKeyClaim(claim: KeyClaim): Promise<CountersignKeyCla
 }
 
 async function verifyKeyClaimInner(claim: KeyClaim): Promise<CountersignKeyClaimReport> {
+  if (nestsTooDeep(claim)) return blankReport(claim, "MALFORMED_CLAIM", `the claim ${NESTS_TOO_DEEP}`);
   if (!isPlainObject(claim) || !isPlainObject(claim.body) || !isPlainObject(claim.signatures) || !isPlainObject(claim.header)) {
     return blankReport(claim, "MALFORMED_CLAIM", "not a key claim");
   }
@@ -436,7 +441,7 @@ async function verifyKeyClaimInner(claim: KeyClaim): Promise<CountersignKeyClaim
     ({ header: claim.header, body: claim.body, signature }) as unknown as SignedKashEvent;
   const successorSignatureOk =
     typeof cb.successorDid === "string" && (await signedBy(asEvent(claim.signatures.successor), cb.successorDid, DST_KEY_CLAIM));
-  const common = { priorDid: String(cb.priorDid ?? ""), successorDid: String(cb.successorDid ?? ""), successorKeyCustody: custody, path, priorKeyType, successorKeyType } as const;
+  const common = { priorDid: didText(cb.priorDid), successorDid: didText(cb.successorDid), successorKeyCustody: custody, path, priorKeyType, successorKeyType } as const;
   const sameKey = cb.priorDid === cb.successorDid;
   const malformedBody = cb.act !== "claim-key" || priorKeyType === null || successorKeyType === null || !isInt(cb.claimedAtUnix);
 
@@ -522,7 +527,7 @@ export async function verifySuccessionSet(
 
   // Every verified set presented, from the list and from the claims themselves.
   const sets: HelperSetBody[] = [];
-  for (const s of [...helperSets, ...claims.flatMap((c) => ("helperSet" in c && isPlainObject(c.helperSet) ? [c.helperSet] : []))]) {
+  for (const s of [...helperSets, ...claims.flatMap((c) => (isPlainObject(c) && isPlainObject(c.helperSet) ? [(c as HelperKeyClaim).helperSet] : []))]) {
     if ((await verifyHelperSet(s)).ok) sets.push(s.body);
   }
   const superseded: SuccessionSetReport["superseded"][number][] = [];

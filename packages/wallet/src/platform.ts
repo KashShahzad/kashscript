@@ -73,6 +73,11 @@ export interface HttpRequest {
 export interface HttpResponse {
   readonly status: number;
   readonly text: string;
+  /**
+   * The answer's `Retry-After` header as it was written, when it has one (RFC 9110 §10.2.3; KS-W1). A transport that
+   * cannot read it leaves it out: a browser shows it only where the answer allows it (`Access-Control-Expose-Headers`).
+   */
+  readonly retryAfter?: string;
 }
 
 export type Transport = (request: HttpRequest) => Promise<HttpResponse>;
