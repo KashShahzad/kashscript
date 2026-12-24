@@ -360,6 +360,10 @@ describe("attest bin — a status list's size, unpacked by Node's own stream", (
       }
     }
     const refused = "STATUS_LIST_UNDECODABLE, for its size, exit 1";
-    expect(answers).toEqual({ "the greatest": `${MOST * 8}, exit 0`, "a byte more": refused, "says it is short": refused, "two members": refused });
+    // Node's own stream differs by version on a second member: one reads on into it, and the bound refuses the whole;
+    // another refuses the member itself. Both refuse, so the reason is held only where every Node gives the same one.
+    const { "two members": two, ...others } = answers;
+    expect(others).toEqual({ "the greatest": `${MOST * 8}, exit 0`, "a byte more": refused, "says it is short": refused });
+    expect([refused, "STATUS_LIST_UNDECODABLE, exit 1"]).toContain(two);
   });
 });

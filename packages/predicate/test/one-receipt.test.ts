@@ -311,8 +311,9 @@ describe("the view of a record", () => {
     const examples = join(import.meta.dir, "..", "..", "..", "specs", "attestation", "examples");
     const read = async (value: unknown) => (await readReceipt({ ref: "", value }, { nowSec: T0 }))!;
     const named: string[] = [];
-    for (const dir of readdirSync(examples)) {
-      const files = readdirSync(join(examples, dir));
+    // Sorted: a folder is listed in the file system's own order, which is by name on Windows and is not on Linux.
+    for (const dir of readdirSync(examples).sort()) {
+      const files = readdirSync(join(examples, dir)).sort();
       const record = files.find((f) => f === "record.dsse.json" || f === "record.countersign.json");
       for (const copied of record === undefined ? [] : files.filter((f) => /^copy.*\.sd-jwt\.txt$/.test(f))) {
         const whole = await read(JSON.parse(readFileSync(join(examples, dir, record!), "utf8")));
