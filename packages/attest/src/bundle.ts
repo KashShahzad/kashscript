@@ -30,6 +30,9 @@ import {
 } from "./ledger";
 import { computeAnchorMerkleRoot, type AnchorRecord } from "./witness";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Format id embedded in every export + DSSE payload — the stable contract. */
 export const AUDIT_EXPORT_FORMAT_VERSION = "oreoasis-audit-export/1" as const;
 
@@ -178,7 +181,7 @@ export async function verifyAuditBundle(
     !Array.isArray((claimedExport as { rows?: unknown }).rows) ||
     !Array.isArray((claimedExport as { dids?: unknown }).dids)
   ) {
-    throw new AttestError("MALFORMED_PAYLOAD", "the audit bundle's payload is not an audit export (a JSON object with rows and dids)");
+    throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the audit bundle's payload is not an audit export (a JSON object with rows and dids)") : "");
   }
   const exp = claimedExport as AuditTrailExport;
   const noneGiven = options.trustedKeysByDid === undefined || options.trustedKeysByDid.size === 0;

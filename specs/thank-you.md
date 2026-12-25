@@ -3,7 +3,7 @@
 **`specs/thank-you.md` — v1 · 2026-09-25 · PL-3 · verification in `@kashscript/attest/exchange` (Apache-2.0) · vct `https://kashscript.com/vct/thank-you/1`, owner `indorania` (d49(c)).**
 Decisions: ECOSYSTEM d41, d49 · builds on [presentation](presentation.md) and [the holder contract](holder-contract.md).
 
-> **What exists, and what does not.** The format and its verifier are built in attest source (`0.2.0-alpha.1`), with vectors, and **unpublished**. No issuer gives one, no wallet holds one, and **the stored-value and gift-card legal reading is owed before any real use** (d49 rule 7).
+> **What exists, and what does not.** The format and its verifier are built in attest, with vectors. **attest has been on npm with them since `0.2.0-alpha.1`, published 2026-09-25** `[v 12-25, npm view]`. `@kashscript/wallet` can hold one and use it with whoever gave it, and its practice harness gives practice ones. No real issuer gives one, and **the stored-value and gift-card legal reading is owed before any real use** (d49 rule 7).
 
 ## 0. What it is
 

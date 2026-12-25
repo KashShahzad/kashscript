@@ -7,7 +7,7 @@
  */
 
 import type { Random } from "../platform";
-import { buf, concat, utf8 } from "./bytes";
+import { buf, concat, ranOut, utf8 } from "./bytes";
 
 async function importAesKey(key: Uint8Array, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
   if (key.length !== 32) throw new Error("an AES-256 key is 32 bytes");
@@ -32,7 +32,7 @@ export async function sealAead(key: Uint8Array, plaintext: Uint8Array, aad: stri
   return concat(iv, new Uint8Array(ct));
 }
 
-/** Null when the key, the name or the bytes are wrong. Never throws for a mismatch. */
+/** Null when the key, the name or the bytes are wrong. Never throws for a mismatch, only for the runtime's own failure. */
 export async function openAead(key: Uint8Array, sealed: Uint8Array, aad: string): Promise<Uint8Array | null> {
   if (sealed.length < 12 + 16) return null;
   try {
@@ -42,7 +42,8 @@ export async function openAead(key: Uint8Array, sealed: Uint8Array, aad: string)
       buf(sealed.slice(12)),
     );
     return new Uint8Array(pt);
-  } catch {
+  } catch (e) {
+    if (ranOut(e)) throw e;
     return null;
   }
 }

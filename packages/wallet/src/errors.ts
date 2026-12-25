@@ -18,6 +18,18 @@ export type WalletErrorCode =
   | "RECORD_REFUSED"
   | "CHOICE_ENDED"
   | "REQUEST_INVALID"
+  | "SUBJECT_INVALID"
+  | "STATEMENT_REFUSED"
+  | "REQUEST_SIGNATURE_INVALID"
+  | "SUBJECT_SIGNATURE_INVALID"
+  | "SUBJECT_NOT_THEIRS"
+  | "SUBJECT_MISMATCH"
+  | "REQUEST_WINDOW_TOO_LONG"
+  | "REQUEST_NOT_YET_VALID"
+  | "REQUEST_EXPIRED"
+  | "ALREADY_COUNTERSIGNED"
+  | "NOWHERE_TO_SEND"
+  | "ACCEPTANCE_UNCONFIRMED"
   | "ASK_REFUSED"
   | "DOOR_REFUSED"
   | "NOT_ANSWERABLE"
@@ -62,6 +74,18 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   RECORD_REFUSED: "What arrived didn't check out, so it wasn't kept.",
   CHOICE_ENDED: "Nothing was changed: this choice ended or was already made, or it isn't one this app has open.",
   REQUEST_INVALID: "This request can't be read.",
+  SUBJECT_INVALID: "The record in this request can't be read, so nothing was signed.",
+  STATEMENT_REFUSED: "The words you would sign for are missing, too long, or hide something, so nothing was signed.",
+  REQUEST_SIGNATURE_INVALID: "This request isn't signed by who it says it's from, so nothing was signed.",
+  SUBJECT_SIGNATURE_INVALID: "A signature on this record doesn't check out, so nothing was signed.",
+  SUBJECT_NOT_THEIRS: "This request is about a record someone else signed, so nothing was signed.",
+  SUBJECT_MISMATCH: "This request is about another record than the one that came with it, so nothing was signed.",
+  REQUEST_WINDOW_TOO_LONG: "This request stays open longer than any may, so nothing was signed.",
+  REQUEST_NOT_YET_VALID: "This request hasn't started yet. Check the time on this device, or open it later.",
+  REQUEST_EXPIRED: "This request has ended. Ask them for a new one.",
+  ALREADY_COUNTERSIGNED: "You have already signed this.",
+  NOWHERE_TO_SEND: "This request doesn't say where to send your answer. What you signed is kept here.",
+  ACCEPTANCE_UNCONFIRMED: "It may not have reached them. What you signed is kept here, and you can send it again.",
   ASK_REFUSED: "This request breaks the rules for asking, so it can't be answered.",
   DOOR_REFUSED: "This request or its rule doesn't check out, or isn't in force, so nothing was shown or sent.",
   NOT_ANSWERABLE: "Nothing was sent. You don't hold what this request needs, or something it needed was just shown to someone else. Open the request again to see what's left.",

@@ -26,6 +26,9 @@ import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { canonicalSignerOf } from "../signing";
 import { selfCertifyingTypedKey, stripFragment, typedKeyOf, type ListedKey, type PublicKeyEntry } from "./keys";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** One name for a self-certifying identifier of either spelling; anything else stays itself. */
 const canonicalOrSelf = (id: string): string => canonicalSignerOf(id) ?? id;
 
@@ -435,8 +438,8 @@ export function trustListKeyMap(lists: readonly TrustListReport[]): ReadonlyMap<
 
 /** Sign a trust list (the publisher's side). Refuses an unregistered tag or a bad key. */
 export async function signTrustList(payload: TrustListPayload, signer: DsseSigner): Promise<DsseEnvelope> {
-  if (payload.format !== TRUST_LIST_FORMAT) throw new AttestError("INVALID_INPUT", "format must be kashscript-trust-list/1");
-  if (signer.keyid !== payload.publisher) throw new AttestError("INVALID_INPUT", "the signer must be the named publisher");
+  if (payload.format !== TRUST_LIST_FORMAT) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("format must be kashscript-trust-list/1") : "");
+  if (signer.keyid !== payload.publisher) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the signer must be the named publisher") : "");
   for (const e of payload.issuers) {
     const fault = issuerFault(e);
     if (fault !== null) throw new AttestError("INVALID_INPUT", `issuer ${JSON.stringify(e.issuerId)}: ${fault}`);

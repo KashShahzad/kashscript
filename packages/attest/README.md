@@ -202,6 +202,17 @@ attest verify countersign-bundle.json
 #   RESULT: PASS
 ```
 
+## In a bundle
+
+A release that bundles this package gets the smaller size by defining `KASH_DIAG` as `false` in its build (`define: { KASH_DIAG: "false" }` in Bun or esbuild): every browser export, minified and gzipped, is then 94,116 bytes. One that does not define it behaves as before and carries a little more than before: 102,400 bytes, from 101,518.
+
+## Changes
+
+| Version | Date | Change |
+|---|---|---|
+| **0.3.0-alpha.13** | 2026-12-24 | **A host's release may fold the developer sentences (KS-B1; ADR-0043, point 4).** One that defines `KASH_DIAG` false gets a coded error as its code with no sentence, a refusal's words empty beside its code, and a report's note that quotes a thrown error ending at its colon. Every verdict, code and field name is the same. **A release that defines nothing meets no change:** no condition, code, format or signature moved. |
+| **0.3.0-alpha.12** | 2026-12-24 | **Not published by itself: `0.3.0-alpha.13` carries it, so what follows is new to a caller of `0.3.0-alpha.11`.** A declared decision (`./attestation`, the profile `decision.declared/1`), and readers that refuse inputs `alpha.11` read: a credential's own `nbf` and `exp`, a member named twice, anything nested past 64 levels, a status list longer than the reader's bound. An envelope member DSSE does not define is ignored, so such a record has a new id. See [`specs/attest.md`](../../specs/attest.md) and [ADR-0050](../../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md). |
+
 ## Status
 
 `0.x` — the API stays `0.x` until each venture consumer swaps onto the published package and stays

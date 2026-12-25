@@ -58,6 +58,8 @@ export class Relationships {
   private onNewKey: ((r: Relationship & { keyId: string }) => Promise<void>) | null = null;
   /** The keys being made now, by relationship: two uses of a place at once make one key. */
   private readonly making = new Map<string, Promise<Relationship & { keyId: string }>>();
+  /** The tail of the writes (KS-W2's fresh read): in memory, so it ends with the run. */
+  private writing: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly vault: Vault,
@@ -89,8 +91,28 @@ export class Relationships {
     return r;
   }
 
+  /**
+   * One read and write of a place at a time (KS-W2's fresh read): each reads what the one before it wrote. So the
+   * person's choice, a place's key and the name learned for it are never written back as an earlier read had them, and
+   * one place is never made twice. Held for the store alone, never while a key is made or a person is asked.
+   */
+  private alone<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.writing.then(step);
+    this.writing = run.catch(() => undefined);
+    return run;
+  }
+
+  /** The place as it is stored now, whatever its caller read before. */
+  private async stored(r: Relationship): Promise<Relationship> {
+    return (await this.vault.get<Relationship>(PREFIX.relationship + r.slot)) ?? r;
+  }
+
   /** The relationship, made (switch unset, no key yet) if this is the first contact. */
-  async ensure(counterparty: string, label?: string): Promise<Relationship> {
+  ensure(counterparty: string, label?: string): Promise<Relationship> {
+    return this.alone(() => this.met(counterparty, label));
+  }
+
+  private async met(counterparty: string, label?: string): Promise<Relationship> {
     const found = await this.find(counterparty);
     if (found !== null) return found;
     const c = counterpartyOf(counterparty);
@@ -123,25 +145,35 @@ export class Relationships {
    */
   private async makeKey(given: Relationship): Promise<Relationship & { keyId: string }> {
     // As stored now: another use of the place may have made its key since the caller read it.
-    let r = (await this.vault.get<Relationship>(PREFIX.relationship + given.slot)) ?? given;
+    let named = false;
+    const r = await this.alone(async () => {
+      const now = await this.stored(given);
+      named = now.keySlot !== undefined;
+      return now.keyId !== null || named ? now : this.save({ ...now, keySlot: await this.vault.newSlot() });
+    });
     if (r.keyId !== null) return r as Relationship & { keyId: string };
-    let key = null;
-    if (r.keySlot === undefined) r = await this.save({ ...r, keySlot: await this.vault.newSlot() });
-    else {
-      key = await this.keys.atSlot(r.keySlot);
-      if (key === null) await this.keys.removeSlot(r.keySlot);
-    }
-    key ??= await this.keys.create("relationship", { slot: r.keySlot! });
-    const { keySlot: _made, ...rest } = r;
-    const saved = (await this.save({ ...rest, keyId: key.keyId })) as Relationship & { keyId: string };
-    if (this.onNewKey !== null) await this.onNewKey(saved);
+    const slot = r.keySlot!;
+    let key = named ? await this.keys.atSlot(slot) : null;
+    if (named && key === null) await this.keys.removeSlot(slot);
+    key ??= await this.keys.create("relationship", { slot });
+    const { keyId } = key;
+    // As stored now, not as it was before the key was made: the person may have changed their choice meanwhile (KS-W2).
+    const saved = (await this.alone(async () => {
+      const { keySlot: _made, ...now } = await this.stored(r);
+      return now.keyId !== null ? now : this.save({ ...now, keyId });
+    })) as Relationship & { keyId: string };
+    // Helpers gave the place its new key meanwhile (PL-2): that one stays, and this one, shown to no one, goes.
+    if (saved.keyId !== keyId) await this.keys.removeSlot(slot);
+    else if (this.onNewKey !== null) await this.onNewKey(saved);
     return saved;
   }
 
   /** A recovered place moves to its successor key (PL-2). The switch is not carried: it stays as it is on this device. */
-  async adoptKey(r: Relationship, keyId: string): Promise<Relationship & { keyId: string }> {
-    const { keySlot: _named, ...rest } = r;
-    return (await this.save({ ...rest, keyId })) as Relationship & { keyId: string };
+  adoptKey(r: Relationship, keyId: string): Promise<Relationship & { keyId: string }> {
+    return this.alone(async () => {
+      const { keySlot: _named, ...rest } = await this.stored(r);
+      return (await this.save({ ...rest, keyId })) as Relationship & { keyId: string };
+    });
   }
 
   async proof(counterparty: string): Promise<ProofChoice> {
@@ -149,13 +181,14 @@ export class Relationships {
   }
 
   /** The holder's answer to "keep a record of this?" — stored on this device and nowhere else. */
-  async setProof(counterparty: string, choice: "on" | "off", label?: string): Promise<Relationship> {
-    const r = await this.ensure(counterparty, label);
-    return this.save({ ...r, proof: choice, ...(label !== undefined ? { label } : {}) });
+  setProof(counterparty: string, choice: "on" | "off", label?: string): Promise<Relationship> {
+    return this.alone(async () => this.save({ ...(await this.met(counterparty, label)), proof: choice, ...(label !== undefined ? { label } : {}) }));
   }
 
-  async learnTheirDid(r: Relationship, theirDid: string): Promise<Relationship> {
-    if (r.theirDid === theirDid) return r;
-    return this.save({ ...r, theirDid });
+  learnTheirDid(r: Relationship, theirDid: string): Promise<Relationship> {
+    return this.alone(async () => {
+      const now = await this.stored(r);
+      return now.theirDid === theirDid ? now : this.save({ ...now, theirDid });
+    });
   }
 }

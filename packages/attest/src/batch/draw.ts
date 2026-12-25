@@ -22,6 +22,9 @@
 import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const DRAW_DOMAIN = "kash-batch-draw-v1\n";
 
 const enc = new TextEncoder();
@@ -33,7 +36,7 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
 
 /** The seed of a batch's draw, as 64 hex characters. */
 export async function drawSeed(sealDigestHex: string, blockHashHex: string): Promise<string> {
-  if (!HEX64.test(sealDigestHex) || !HEX64.test(blockHashHex)) throw new AttestError("INVALID_INPUT", "a seal digest and a block hash are each 64 lowercase hex characters");
+  if (!HEX64.test(sealDigestHex) || !HEX64.test(blockHashHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a seal digest and a block hash are each 64 lowercase hex characters") : "");
   const tag = enc.encode(DRAW_DOMAIN);
   const msg = new Uint8Array(tag.length + 64);
   msg.set(tag, 0);
@@ -49,12 +52,12 @@ export class DrawStream {
   private offset = 32;
 
   constructor(private readonly seed: Uint8Array) {
-    if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new AttestError("INVALID_INPUT", "a seed is 32 bytes");
+    if (!(seed instanceof Uint8Array) || seed.length !== 32) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a seed is 32 bytes") : "");
   }
 
   async next(): Promise<bigint> {
     if (this.offset === 32) {
-      if (this.counter > 0xffffffff) throw new AttestError("INVALID_INPUT", "the stream ran out of counters");
+      if (this.counter > 0xffffffff) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the stream ran out of counters") : "");
       const msg = new Uint8Array(36);
       msg.set(this.seed, 0);
       new DataView(msg.buffer).setUint32(32, this.counter, false);
@@ -78,7 +81,7 @@ export interface WordSource {
 
 /** A whole number below `m` (1 ≤ m ≤ 2^53), every one equally likely. */
 export async function uniformBelow(stream: WordSource, m: number): Promise<number> {
-  if (!Number.isSafeInteger(m) || m < 1) throw new AttestError("INVALID_INPUT", "a range is a whole number of at least 1");
+  if (!Number.isSafeInteger(m) || m < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a range is a whole number of at least 1") : "");
   const range = BigInt(m);
   const limit = TWO_64 - (TWO_64 % range);
   for (;;) {
@@ -89,9 +92,9 @@ export async function uniformBelow(stream: WordSource, m: number): Promise<numbe
 
 /** The `sample` distinct positions of `size` the seed draws, ascending. */
 export async function drawPositions(seedHex: string, size: number, sample: number): Promise<number[]> {
-  if (!HEX64.test(seedHex)) throw new AttestError("INVALID_INPUT", "a seed is 64 lowercase hex characters");
-  if (!Number.isSafeInteger(size) || size < 1) throw new AttestError("INVALID_INPUT", "a batch holds at least one item");
-  if (!Number.isSafeInteger(sample) || sample < 1 || sample > size) throw new AttestError("INVALID_INPUT", "a draw takes from 1 to size items");
+  if (!HEX64.test(seedHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a seed is 64 lowercase hex characters") : "");
+  if (!Number.isSafeInteger(size) || size < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch holds at least one item") : "");
+  if (!Number.isSafeInteger(sample) || sample < 1 || sample > size) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a draw takes from 1 to size items") : "");
   const stream = new DrawStream(hexToBytes(seedHex));
   const moved = new Map<number, number>();
   const at = (i: number): number => moved.get(i) ?? i;

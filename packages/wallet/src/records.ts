@@ -37,6 +37,7 @@ import {
 import { base64ToBytes, utf8Decode } from "./crypto/bytes";
 import { isWalletError } from "./errors";
 import type { Clock } from "./platform";
+import { again } from "./readings";
 import { endOf } from "./times";
 import type { TrustStore } from "./trust";
 import type { Vault } from "./vault";
@@ -51,6 +52,11 @@ export interface RecordLocal {
   readonly copyGroup: string | null;
   /** The one verifier this copy has been shown to (presentation §4). */
   readonly assignedVerifier: string | null;
+  /**
+   * An acceptance this wallet sent to its issuer (KS-W2): `unconfirmed` from the moment the transport had it, `confirmed`
+   * once they answered with a yes. Absent: the wallet has not sent it.
+   */
+  readonly sent?: "unconfirmed" | "confirmed";
 }
 
 export interface HeldEntry {
@@ -92,8 +98,13 @@ export function detectKind(value: unknown): ArtifactKind | null {
   return null;
 }
 
-/** The payload the issuer signed, as attest reads it for each kind. */
-export function signedPayloadOf(artifact: HeldArtifact): unknown {
+/**
+ * The payload the issuer signed, as attest reads it for each kind, or null. Read as nothing it is read once more, for an
+ * error may be the runtime's own (KS-W2's fresh read): a practice record would be shown without the word.
+ */
+export const signedPayloadOf = (artifact: HeldArtifact): unknown => payloadOf(artifact) ?? again(() => payloadOf(artifact));
+
+function payloadOf(artifact: HeldArtifact): unknown {
   const v = artifact.value;
   try {
     switch (artifact.kind) {

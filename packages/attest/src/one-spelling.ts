@@ -12,10 +12,13 @@
 import { base64UrlToBytes, bytesToBase64Url } from "./ed25519";
 import { AttestError } from "./errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The bytes of one part. Throws for a text that is no base64url, and for any spelling of those bytes but the one. */
 export function partBytes(part: string): Uint8Array {
   const bytes = base64UrlToBytes(part);
-  if (bytesToBase64Url(bytes) !== part) throw new AttestError("MALFORMED_PAYLOAD", "value is base64url, but not in the one spelling RFC 7515 gives: no padding, no other alphabet, no white space, no stray bits at the end");
+  if (bytesToBase64Url(bytes) !== part) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("value is base64url, but not in the one spelling RFC 7515 gives: no padding, no other alphabet, no white space, no stray bits at the end") : "");
   return bytes;
 }
 

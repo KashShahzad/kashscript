@@ -32,6 +32,15 @@ if (routed.route !== "to-a-person") decisionFromRoute(routed, rule, { decidedAt:
 
 Specs: [`specs/rule.md`](../../specs/rule.md) · [`specs/decision.md`](../../specs/decision.md) · [`specs/feel-subset.md`](../../specs/feel-subset.md) · [`specs/attestation/README.md`](../../specs/attestation/README.md) (the record algebra; the decision is one of its six types) · [ADR-0021](../../docs/adr/0021-rule-and-decision.md).
 
+**Changes.**
+
+| Version | Date | Change |
+|---|---|---|
+| **0.3.0-alpha.15** | 2026-12-24 | **A host's release may fold the conditions' messages (KS-B1; ADR-0043, point 4).** One that defines `KASH_DIAG` false gets the FEEL parser's, checker's and evaluator's messages empty; a rule's refusal keeps its code and path, and every verdict is the same. **A release that defines nothing meets no change:** no condition, code, format or signature moved. |
+| **0.3.0-alpha.14** | 2026-12-24 | **Not published by itself: `0.3.0-alpha.15` carries it, so what follows is new to a caller of `0.3.0-alpha.13`.** One receipt counts once: a rule under which one receipt could count twice is refused (`COUNTS_COPIES`, `DISCLOSURE_GAP`), and a yes never rests on two receipts that may be one record. A receipt whose credential's `exp` is a fraction that has passed no longer counts, and a packet an earlier version made over an envelope with extra members no longer matches its binding. See [`specs/rule.md`](../../specs/rule.md), its versions v5.5 and v5.6. |
+
 **Size** (browser, minified): 163.4 KiB, 54.6 KiB gzipped, with attest's verification inside; `/feel` alone 36.2 KiB, 11.9 KiB gzipped.
+
+**In a release.** Define `KASH_DIAG` as `false` in the build (`define: { KASH_DIAG: "false" }` in Bun or esbuild) for the smaller size: the package's own code, every export, minified and gzipped, is then 54,922 bytes. A build that does not define it behaves as before and carries a little more than before: 55,997 bytes, from 55,864.
 
 **Depends on** `@kashscript/attest`, `@kashscript/identity-core` and `@kashscript/lexicons` only. Like the other published packages, it is Bun-first today: the TypeScript sources are what `main` points at.

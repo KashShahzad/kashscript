@@ -34,6 +34,9 @@ import {
 import { AttestError } from "./errors";
 import { signRaw, verifyRaw } from "./ed25519";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export type { KashKeyType, KashPublicKey, ExternalSignature };
 
 /** An Ed25519 key that never leaves where it lives: it signs the exact message and returns the 64-byte signature. */
@@ -171,11 +174,11 @@ export function profileOfKey(type: KashKeyType): SignatureProfile | null {
 async function signEd25519Through(signer: ExternalEd25519Signer, message: Uint8Array): Promise<Uint8Array> {
   // A malformed public key is the caller's mistake, said as such — not a signature that "does not verify".
   if (!(signer.publicKey instanceof Uint8Array) || signer.publicKey.length !== 32) {
-    throw new AttestError("INVALID_INPUT", "an external Ed25519 signer's publicKey is 32 bytes");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an external Ed25519 signer's publicKey is 32 bytes") : "");
   }
   const sig: unknown = await signer.sign(message);
   if (!(sig instanceof Uint8Array) || sig.length !== 64 || !(await verifyRaw(sig, message, signer.publicKey))) {
-    throw new AttestError("MALFORMED_SIGNATURE", "the external Ed25519 signer returned a signature that does not verify under its public key");
+    throw new AttestError("MALFORMED_SIGNATURE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the external Ed25519 signer returned a signature that does not verify under its public key") : "");
   }
   return new Uint8Array(sig);
 }

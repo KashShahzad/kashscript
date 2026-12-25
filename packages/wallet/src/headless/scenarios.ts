@@ -22,6 +22,7 @@ import { fill } from "../copy";
 import type { HelperEnrolment } from "../recovery";
 import { FORBIDDEN_VOUCHER_FIELDS, PREDICATE_VCT, THANK_YOU_VCT, validatePresentationLog, verifySessionReceipt } from "@kashscript/attest/exchange";
 import { HOLDER_EXPORT_FORMAT, makeKeyResolver, verifyHolderExport, verifyStatusList } from "@kashscript/attest/holder";
+import { canonicalize } from "@kashscript/identity-core";
 import { DEFAULT_COPY } from "../copy";
 import { bytesToBase64Url, bytesToHex, utf8Decode } from "../crypto/bytes";
 import { ERROR_MESSAGES, isWalletError } from "../errors";
@@ -90,8 +91,7 @@ async function world(seed: string): Promise<World> {
   const cafe = await PracticeEstablishment.create({ origin: "https://cafe.practice.invalid", name: "A practice café", now });
   const verifierA = await PracticeVerifier.create({ origin: "https://verifier-a.practice.invalid", name: "A practice insurer", now });
   const verifierB = await PracticeVerifier.create({ origin: "https://verifier-b.practice.invalid", name: "A practice buyer", now });
-  for (const x of [issuer, stranger, cafe.issuer]) net.mount(x.origin, x.handler);
-  for (const v of [verifierA, verifierB]) net.mount(v.origin, v.handler);
+  for (const x of [issuer, stranger, cafe, verifierA, verifierB]) net.mount(x.origin, x.handler);
   const person = await createHeadlessWallet({ practice: true, seed, now, transport: net.transport, pinnedPublishers: [publisher.did] });
   await person.wallet.trust.add(
     await publisher.list([
@@ -274,6 +274,44 @@ async function decline(w: World, c: Checks): Promise<void> {
   c.ok("switched off in a session: nothing signed, stored or sent", res.status === "off" && inspect.snapshot() === snap2 && inspect.traffic().length === sent2);
   const report = await verifySessionReceipt(w.cafe.receipt(joined.personDid), { nowSec: w.clock.t });
   c.ok("the café's line stays single-signed: pending, never proof", report.state === "pending" && report.proof === false);
+
+  // A receipt the café asks them to accept, opened and left (KS-W2). There is no call for declining it.
+  const asked = await w.cafe.askToAccept(joined.personDid);
+  const left = await wallet.countersign.open(asked.request, asked.record);
+  w.words.push(left.statement, ...left.words, left.notProven);
+  c.ok("a receipt opened and left: not a byte stored, not a request sent, not a log line", inspect.snapshot() === snap2 && inspect.traffic().length === sent2);
+  const unasked = await wallet.countersign.accept(left);
+  c.ok("and a yes to it waits for the person's own choice about the café: nothing is signed or stored before", unasked.status === "needs-choice" && inspect.snapshot() === snap2);
+}
+
+/** The café asks the person to accept a receipt for the visit: read first, then signed and kept, then sent where the café's own request says (KS-W2). */
+async function acceptReceipt(w: World, c: Checks): Promise<void> {
+  const { wallet, inspect } = w.person;
+  const place = (await wallet.relationships.list()).find((r) => r.counterparty === w.cafe.origin)!;
+  const asked = await w.cafe.askToAccept(place.keyId!);
+  const view = await wallet.countersign.open(asked.request, asked.record);
+  w.words.push(view.statement, ...view.words, view.notProven);
+  c.ok(
+    "a receipt to accept is read before anything is signed: who asks, the words, where the answer goes, and that it is practice",
+    view.relationship?.counterparty === w.cafe.origin && view.statement === asked.request.body.statement && view.sendsTo?.startsWith(`${w.cafe.origin}/`) === true && view.practice && view.words.includes(wallet.copy().checkPractice),
+  );
+
+  const sentBefore = inspect.traffic().length;
+  const yes = await wallet.countersign.accept(view);
+  if (yes.status !== "signed") throw new Error(`accept ended ${yes.status}`);
+  const kept = await wallet.records.get(yes.slot);
+  c.ok("accepted with the key the café knows them by, kept as signed by both, and nothing is sent yet", yes.countersignerDid === place.keyId && kept?.manifest.type.attestation === "countersigned" && inspect.traffic().length === sentBefore);
+
+  const reply = await wallet.countersign.send(yes);
+  c.ok("sent to the café's own address, which checks both signatures itself and keeps the same record", reply.status === "sent" && w.cafe.signedByBoth.length === 1 && canonicalize(w.cafe.signedByBoth[0]) === canonicalize(kept?.artifact.value));
+
+  let again = "";
+  try {
+    await wallet.countersign.open(asked.request, asked.record);
+  } catch (e) {
+    again = isWalletError(e) ? e.code : String(e);
+  }
+  c.ok("one receipt is signed once: asked again, the wallet says so", again === "ALREADY_COUNTERSIGNED", again);
 }
 
 async function exportScenario(w: World, c: Checks): Promise<void> {
@@ -283,6 +321,7 @@ async function exportScenario(w: World, c: Checks): Promise<void> {
   await wallet.proof.set(w.cafe.origin, "on", w.cafe.name);
   await wallet.receive.accept(await wallet.receive.open(w.cafe.issuer.offer(["practice-thank-you"])));
   await completeSession(w);
+  await acceptReceipt(w, c);
   const held = await wallet.records.list();
   c.ok("a session the person signed is kept as signed by both", held.some((e) => e.artifact.kind === "session-receipt" && e.manifest.type.attestation === "countersigned"));
 

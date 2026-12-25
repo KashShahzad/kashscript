@@ -25,6 +25,9 @@ import { AttestError } from "../errors";
 import { ripemd160 } from "./ripemd160";
 import type { WitnessVerdict } from "./verdict";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /* ── the format ────────────────────────────────────────────────────────── */
 
 const enc = new TextEncoder();
@@ -155,29 +158,29 @@ class Meter {
   }
   bytes(n: number): void {
     this.size += n;
-    if (this.size > this.limits.bytes) this.over(`the proof is longer than ${this.limits.bytes} bytes`);
+    if (this.size > this.limits.bytes) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the proof is longer than ${this.limits.bytes} bytes`) : "");
   }
   nest(depth: number): void {
-    if (depth > MAX_DEPTH) this.over("the proof is nested too deep");
+    if (depth > MAX_DEPTH) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the proof is nested too deep") : "");
   }
   mark(): void {
     this.marks += 1;
-    if (this.marks > this.limits.marks) this.over(`the proof carries more than ${this.limits.marks} attestations`);
+    if (this.marks > this.limits.marks) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the proof carries more than ${this.limits.marks} attestations`) : "");
   }
   /** One operation on a message of so many bytes. Returns how long its result is. */
   op(op: OtsOp, length: number): number {
     this.ops += 1;
-    if (this.ops > this.limits.ops) this.over(`the proof has more than ${this.limits.ops} operations`);
+    if (this.ops > this.limits.ops) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the proof has more than ${this.limits.ops} operations`) : "");
     this.work += workOf(op, length);
-    if (this.work > this.limits.work) this.over("the proof asks for too much to be computed");
+    if (this.work > this.limits.work) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the proof asks for too much to be computed") : "");
     const after = lengthAfter(op, length);
-    if (after > MAX_MSG_LENGTH) this.over("a message grew past the format's limit");
+    if (after > MAX_MSG_LENGTH) this.over((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a message grew past the format's limit") : "");
     return after;
   }
 }
 
 function varuintLength(n: number): number {
-  if (!Number.isSafeInteger(n) || n < 0) throw new AttestError("INVALID_INPUT", "a varuint is a non-negative integer");
+  if (!Number.isSafeInteger(n) || n < 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a varuint is a non-negative integer") : "");
   let bytes = 1;
   for (let v = n; v >= 128; v = Math.floor(v / 128)) bytes += 1;
   return bytes;
@@ -228,7 +231,7 @@ class Writer {
     for (let i = 0; i < b.length; i++) this.parts.push(b[i]!);
   }
   varuint(value: number): void {
-    if (!Number.isSafeInteger(value) || value < 0) throw new AttestError("INVALID_INPUT", "a varuint is a non-negative integer");
+    if (!Number.isSafeInteger(value) || value < 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a varuint is a non-negative integer") : "");
     if (value === 0) {
       this.byte(0);
       return;
@@ -265,11 +268,11 @@ class Reader {
     return this.pos >= this.buf.length;
   }
   byte(): number {
-    if (this.pos >= this.buf.length) throw new AttestError("MALFORMED_PAYLOAD", "the proof ends early");
+    if (this.pos >= this.buf.length) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the proof ends early") : "");
     return this.buf[this.pos++]!;
   }
   bytes(n: number): Uint8Array {
-    if (this.pos + n > this.buf.length) throw new AttestError("MALFORMED_PAYLOAD", "the proof ends early");
+    if (this.pos + n > this.buf.length) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the proof ends early") : "");
     const out = this.buf.slice(this.pos, this.pos + n);
     this.pos += n;
     return out;
@@ -282,14 +285,14 @@ class Reader {
       value += (b & 0x7f) * shift;
       if ((b & 0x80) === 0) break;
       shift *= 128;
-      if (shift > 2 ** 56) throw new AttestError("MALFORMED_PAYLOAD", "a varuint is too long");
+      if (shift > 2 ** 56) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a varuint is too long") : "");
     }
-    if (!Number.isSafeInteger(value)) throw new AttestError("MALFORMED_PAYLOAD", "a varuint is too large");
+    if (!Number.isSafeInteger(value)) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a varuint is too large") : "");
     return value;
   }
   varbytes(max: number): Uint8Array {
     const n = this.varuint();
-    if (n > max) throw new AttestError("MALFORMED_PAYLOAD", `a length of ${n} exceeds ${max}`);
+    if (n > max) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a length of ${n} exceeds ${max}`) : "");
     return this.bytes(n);
   }
 }
@@ -317,7 +320,7 @@ function opFromTag(tag: number, r: Reader): OtsOp {
     case TAG_HEXLIFY: return { op: "hexlify" };
     case TAG_APPEND: return { op: "append", arg: r.varbytes(MAX_MSG_LENGTH) };
     case TAG_PREPEND: return { op: "prepend", arg: r.varbytes(MAX_MSG_LENGTH) };
-    default: throw new AttestError("MALFORMED_PAYLOAD", `unknown operation tag 0x${tag.toString(16)}`);
+    default: throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`unknown operation tag 0x${tag.toString(16)}`) : "");
   }
 }
 
@@ -371,13 +374,13 @@ function readAttestation(r: Reader): OtsAttestation {
   const p = new Reader(payload);
   if (tagHex === ATTESTATION_TAG_PENDING) {
     const uri = dec.decode(p.varbytes(MAX_URI_LENGTH));
-    if (!p.eof()) throw new AttestError("MALFORMED_PAYLOAD", "a pending attestation carries only its URI");
-    if (!/^[A-Za-z0-9._/:-]+$/.test(uri)) throw new AttestError("MALFORMED_PAYLOAD", "a calendar URI holds only letters, digits and ._/:-");
+    if (!p.eof()) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a pending attestation carries only its URI") : "");
+    if (!/^[A-Za-z0-9._/:-]+$/.test(uri)) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a calendar URI holds only letters, digits and ._/:-") : "");
     return { kind: "pending", uri };
   }
   if (tagHex === ATTESTATION_TAG_BITCOIN || tagHex === ATTESTATION_TAG_LITECOIN) {
     const height = p.varuint();
-    if (!p.eof()) throw new AttestError("MALFORMED_PAYLOAD", "a block attestation carries only its height");
+    if (!p.eof()) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a block attestation carries only its height") : "");
     return { kind: tagHex === ATTESTATION_TAG_BITCOIN ? "bitcoin" : "litecoin", height };
   }
   if (tagHex === ATTESTATION_TAG_ETHEREUM) return { kind: "ethereum", payload };
@@ -385,7 +388,7 @@ function readAttestation(r: Reader): OtsAttestation {
 }
 
 function writeTimestamp(w: Writer, t: OtsTimestamp): void {
-  if (t.attestations.length === 0 && t.ops.length === 0) throw new AttestError("INVALID_INPUT", "an empty timestamp cannot be written");
+  if (t.attestations.length === 0 && t.ops.length === 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an empty timestamp cannot be written") : "");
   const atts = [...t.attestations].sort(compareAttestations);
   for (const a of atts.slice(0, -1)) {
     w.byte(0xff);
@@ -427,7 +430,7 @@ export async function applyOtsOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array
     case "keccak256": return null;
     case "reverse": return Uint8Array.from(msg).reverse();
     case "hexlify":
-      if (2 * msg.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", "a message grew past the format's limit");
+      if (2 * msg.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a message grew past the format's limit") : "");
       return enc.encode(bytesToHex(msg));
     case "append": return concat(msg, op.arg);
     case "prepend": return concat(op.arg, msg);
@@ -438,7 +441,7 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   const out = new Uint8Array(a.length + b.length);
   out.set(a, 0);
   out.set(b, a.length);
-  if (out.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", "a message grew past the format's limit");
+  if (out.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a message grew past the format's limit") : "");
   return out;
 }
 
@@ -480,12 +483,12 @@ export function serializeOts(file: OtsFile): Uint8Array {
 
 /** What a detached proof is over: its first bytes, read without computing anything. */
 function readHead(r: Reader): Pick<OtsFile, "hashOp" | "digest"> {
-  if (compareBytes(r.bytes(OTS_MAGIC.length), OTS_MAGIC) !== 0) throw new AttestError("MALFORMED_PAYLOAD", "not an OpenTimestamps proof (bad magic)");
+  if (compareBytes(r.bytes(OTS_MAGIC.length), OTS_MAGIC) !== 0) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not an OpenTimestamps proof (bad magic)") : "");
   const version = r.varuint();
-  if (version !== OTS_MAJOR_VERSION) throw new AttestError("MALFORMED_PAYLOAD", `OpenTimestamps major version ${version} is not read here`);
+  if (version !== OTS_MAJOR_VERSION) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`OpenTimestamps major version ${version} is not read here`) : "");
   const tag = r.byte();
   const hashOp = tag === TAG_SHA256 ? "sha256" : tag === TAG_SHA1 ? "sha1" : tag === TAG_RIPEMD160 ? "ripemd160" : tag === TAG_KECCAK256 ? "keccak256" : null;
-  if (hashOp === null) throw new AttestError("MALFORMED_PAYLOAD", "the file hash operation is not a hash");
+  if (hashOp === null) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the file hash operation is not a hash") : "");
   return { hashOp, digest: r.bytes(hashOp === "sha256" || hashOp === "keccak256" ? 32 : 20) };
 }
 
@@ -496,7 +499,7 @@ export async function parseOts(bytes: Uint8Array): Promise<OtsFile> {
   const r = new Reader(bytes);
   const { hashOp, digest } = readHead(r);
   const timestamp = await readTimestamp(r, digest, meter, 0);
-  if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", "trailing bytes after the proof");
+  if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("trailing bytes after the proof") : "");
   return { hashOp, digest, timestamp };
 }
 
@@ -513,7 +516,7 @@ async function readBare(bytes: Uint8Array, msg: Uint8Array, limits: OtsLimits): 
   meter.bytes(bytes.length);
   const r = new Reader(bytes);
   const t = await readTimestamp(r, msg, meter, 0);
-  if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", "trailing bytes after the timestamp");
+  if (!r.eof()) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("trailing bytes after the timestamp") : "");
   assertStandard(t, msg.length);
   return t;
 }
@@ -537,17 +540,17 @@ function heightOf(a: OtsAttestation): number | null {
  */
 function assertStandard(t: OtsTimestamp, length: number): void {
   const refuse = (why: string): never => {
-    throw new AttestError("MALFORMED_PAYLOAD", `the reference client would not read this: ${why}`);
+    throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the reference client would not read this: ${why}`) : "");
   };
-  for (const a of t.attestations) if ((heightOf(a) ?? 0) > MAX_HEIGHT) refuse("an attestation names no block there can be");
+  for (const a of t.attestations) if ((heightOf(a) ?? 0) > MAX_HEIGHT) refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an attestation names no block there can be") : "");
   const seen = new Set<string>();
   for (const { op, next } of t.ops) {
     const key = opKey(op);
-    if (seen.has(key)) refuse("an operation is repeated");
+    if (seen.has(key)) refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an operation is repeated") : "");
     seen.add(key);
-    if ((op.op === "append" || op.op === "prepend") && op.arg.length === 0) refuse("an argument is empty");
+    if ((op.op === "append" || op.op === "prepend") && op.arg.length === 0) refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an argument is empty") : "");
     const after = op.op === "keccak256" ? 32 : lengthAfter(op, length);
-    if (after > MAX_MSG_LENGTH) refuse("a message grew past the format's limit");
+    if (after > MAX_MSG_LENGTH) refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a message grew past the format's limit") : "");
     assertStandard(next, after);
   }
 }
@@ -579,7 +582,7 @@ function graft(into: OtsTimestamp, other: OtsTimestamp, fits: () => void): void 
   const added: { pop(): unknown }[] = [];
   const indexes = new Map<OtsTimestamp, NodeIndex>();
   const unite = (mine: OtsTimestamp, theirs: OtsTimestamp): void => {
-    if (compareBytes(mine.msg, theirs.msg) !== 0) throw new AttestError("INVALID_INPUT", "timestamps over different messages cannot be merged");
+    if (compareBytes(mine.msg, theirs.msg) !== 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("timestamps over different messages cannot be merged") : "");
     let index = indexes.get(mine);
     if (index === undefined) indexes.set(mine, (index = indexOf(mine)));
     for (const a of theirs.attestations) {
@@ -661,19 +664,19 @@ async function sha256d(bytes: Uint8Array): Promise<Uint8Array> {
 
 /** Proof-of-work and field extraction for an 80-byte block header. Throws when the header does not stand on its own. */
 export async function checkBitcoinHeader(headerHex: string, minWorkBits: number = MIN_BLOCK_WORK_BITS): Promise<CheckedBitcoinHeader> {
-  if (typeof headerHex !== "string" || !/^[0-9a-f]{160}$/.test(headerHex)) throw new AttestError("INVALID_INPUT", "a block header is 80 bytes, as 160 lowercase hex characters");
+  if (typeof headerHex !== "string" || !/^[0-9a-f]{160}$/.test(headerHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a block header is 80 bytes, as 160 lowercase hex characters") : "");
   const raw = hexToBytes(headerHex);
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const bits = view.getUint32(72, true);
   const exp = bits >>> 24;
   const mant = bits & 0x7fffff;
-  if ((bits & 0x800000) !== 0 || mant === 0) throw new AttestError("INVALID_INPUT", "invalid difficulty field");
+  if ((bits & 0x800000) !== 0 || mant === 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("invalid difficulty field") : "");
   const target = exp >= 3 ? BigInt(mant) << BigInt(8 * (exp - 3)) : BigInt(mant) >> BigInt(8 * (3 - exp));
   // Judge the work the header CLAIMS (its target), not its hash, which can be lucky.
-  if (target >= 1n << BigInt(256 - minWorkBits)) throw new AttestError("INVALID_INPUT", `the header claims less than ${minWorkBits} bits of work — a forger could mine it cheaply`);
+  if (target >= 1n << BigInt(256 - minWorkBits)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the header claims less than ${minWorkBits} bits of work — a forger could mine it cheaply`) : "");
   const hash = await sha256d(raw);
   const asNumber = BigInt("0x" + bytesToHex(hash.slice().reverse()));
-  if (asNumber > target) throw new AttestError("INVALID_INPUT", "the header does not meet its own proof-of-work target");
+  if (asNumber > target) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the header does not meet its own proof-of-work target") : "");
   return { hashHex: bytesToHex(hash.slice().reverse()), merkleRoot: raw.slice(36, 68), timeUnix: view.getUint32(68, true) };
 }
 
@@ -818,10 +821,10 @@ function leadingTo(t: OtsTimestamp, kind: OtsAttestation["kind"]): OtsTimestamp 
  * to say.
  */
 export async function stampOpenTimestamps(digestHex: string, opts: StampOpenTimestampsOptions): Promise<StampedOpenTimestamps> {
-  if (!/^[0-9a-f]{64}$/.test(digestHex)) throw new AttestError("INVALID_INPUT", "a digest is 64 lowercase hex characters");
+  if (!/^[0-9a-f]{64}$/.test(digestHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a digest is 64 lowercase hex characters") : "");
   const digest = hexToBytes(digestHex);
   const nonce = opts.nonce ?? crypto.getRandomValues(new Uint8Array(16));
-  if (nonce.length !== 16) throw new AttestError("INVALID_INPUT", "the nonce is 16 bytes");
+  if (nonce.length !== 16) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the nonce is 16 bytes") : "");
   const appended: OtsTimestamp = { msg: concat(digest, nonce), attestations: [], ops: [] };
   const commitmentMsg = (await applyOtsOp({ op: "sha256" }, appended.msg))!;
   const commitment: OtsTimestamp = { msg: commitmentMsg, attestations: [], ops: [] };
@@ -863,7 +866,7 @@ export async function stampOpenTimestamps(digestHex: string, opts: StampOpenTime
     }
   }
   const min = opts.minCalendars ?? DEFAULT_MIN_OTS_CALENDARS;
-  if (accepted.length < min) throw new AttestError("IO_ERROR", `only ${accepted.length} calendar(s) accepted the digest, need ${min}: ${problems.join("; ")}`);
+  if (accepted.length < min) throw new AttestError("IO_ERROR", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`only ${accepted.length} calendar(s) accepted the digest, need ${min}: ${problems.join("; ")}`) : "");
   return { ots: serializeOts(file), file, accepted, problems };
 }
 

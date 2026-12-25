@@ -27,11 +27,19 @@ export function partBytes(part: string): Uint8Array | null {
   }
 }
 
+/**
+ * Whether an error is the runtime's own: no memory left for what was asked, or no stack, which it says with a
+ * `RangeError`. That says nothing of what was being read. So a reader that answers any other error with "this is no
+ * text" or "this does not open" throws this one on: taken for an answer, it lost what the wallet keeps (KS-W2's fresh read).
+ */
+export const ranOut = (e: unknown): boolean => e instanceof RangeError;
+
 /** Strict UTF-8 decode; null when the bytes are not text (ciphertext, say). */
 export function utf8Decode(bytes: Uint8Array): string | null {
   try {
     return dec.decode(bytes);
-  } catch {
+  } catch (e) {
+    if (ranOut(e)) throw e;
     return null;
   }
 }

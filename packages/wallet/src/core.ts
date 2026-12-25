@@ -3,11 +3,11 @@
  */
 
 import type { PresentationLogEntry } from "@kashscript/attest/exchange";
-import { decompressP256PublicKey } from "@kashscript/identity-core";
+import { decompressP256PublicKey, deriveDidForKey, deriveDidKey } from "@kashscript/identity-core";
 import type { Copy } from "./copy";
-import { bytesToBase64, bytesToBase64Url, bytesToHex, base64UrlToBytes } from "./crypto/bytes";
+import { bytesToBase64, bytesToBase64Url, bytesToHex } from "./crypto/bytes";
 import { WalletError } from "./errors";
-import type { KeyRegistry } from "./keys";
+import { typedKey, type KeyRegistry } from "./keys";
 import type { PresentationLog } from "./log";
 import type { Clock, HardwareRoot, HttpRequest, Random, Transport } from "./platform";
 import type { HeldEntry, Records } from "./records";
@@ -81,7 +81,7 @@ export class WalletCore {
   async allowed(keyIds: readonly string[], relationship: Relationship | null = null): Promise<readonly string[]> {
     const out: string[] = [];
     for (const id of keyIds) {
-      const k = await this.keys.find(id);
+      const k = await this.keys.named(id);
       if (k !== null) out.push(...keyEncodings(k.keyId, k.publicKey));
     }
     if (relationship?.theirDid) out.push(relationship.theirDid);
@@ -177,13 +177,13 @@ export class WalletCore {
   }
 }
 
-/** A key as it could appear on the wire: its id (and a DID's bare body), its JWK `x` (and,
- *  for P-256, `y` and the uncompressed point), its hex. */
+/** A key as it could appear on the wire: its id, the bare body of its `did:kash` and of its `did:key`, whichever it is
+ *  kept under, its JWK `x` (and, for P-256, `y` and the uncompressed point), its base64 and its hex. */
 export function keyEncodings(keyId: string, publicKeyB64u: string): readonly string[] {
-  const bytes = base64UrlToBytes(publicKeyB64u);
-  const out = [keyId, publicKeyB64u, bytesToHex(bytes)];
-  if (keyId.startsWith("did:kash:")) out.push(keyId.slice("did:kash:".length));
-  if (bytes.length === 33) {
+  const key = typedKey(publicKeyB64u);
+  const bytes = key.publicKey;
+  const out = [keyId, publicKeyB64u, bytesToBase64(bytes), bytesToHex(bytes), deriveDidForKey(key).slice("did:kash:".length), deriveDidKey(key).slice("did:key:z".length)];
+  if (key.type === "P-256") {
     const full = decompressP256PublicKey(bytes);
     out.push(bytesToBase64Url(full.slice(1, 33)), bytesToBase64Url(full.slice(33)), bytesToBase64Url(full), bytesToHex(full));
   }

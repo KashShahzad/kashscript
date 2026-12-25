@@ -46,6 +46,9 @@ import { AttestError } from "./errors";
 import { sha256Hex } from "./chain";
 import { utf8 } from "./utf8";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /**
  * `sha256Hex(bytes)` — SHA-256 → lowercase hex. Re-exported from `./chain`, so
  * this subpath adds a name, never a second implementation.
@@ -90,11 +93,11 @@ export function ulid(nowMs: number = Date.now()): string {
   if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
     throw new AttestError(
       "CRYPTO_UNAVAILABLE",
-      "crypto.getRandomValues is unavailable — refusing to mint a non-cryptographic ULID",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("crypto.getRandomValues is unavailable — refusing to mint a non-cryptographic ULID") : "",
     );
   }
   if (!Number.isFinite(nowMs) || nowMs < 0) {
-    throw new AttestError("INVALID_INPUT", `ulid: nowMs must be a non-negative finite number (got ${nowMs})`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`ulid: nowMs must be a non-negative finite number (got ${nowMs})`) : "");
   }
 
   // 48-bit ms timestamp → 10 Crockford chars (50 bits; the top 2 are zero).
@@ -132,7 +135,7 @@ export function isUlid(value: string): boolean {
  */
 export function ulidTimeMs(value: string): number {
   if (!isUlid(value)) {
-    throw new AttestError("INVALID_INPUT", `ulidTimeMs: not a ULID: ${JSON.stringify(value)}`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`ulidTimeMs: not a ULID: ${JSON.stringify(value)}`) : "");
   }
   let acc = 0n;
   for (let i = 0; i < 10; i++) acc = acc * 32n + BigInt(ULID_ALPHABET.indexOf(value[i]!));

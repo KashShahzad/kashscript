@@ -17,6 +17,7 @@
  *   proof     the switch, per place, on this device only
  *   thankYous single notes, never summed; used only with whoever gave them
  *   sessions  the person's signature on each line of an encounter
+ *   countersign  accepting a receipt: read first, then the person's own half
  *   recovery  the interface only — helpers and succession arrive with PL-2
  *
  * Adapters: `@kashscript/wallet/expo` (the secure chip), `/web` (a browser —
@@ -26,6 +27,7 @@
 import { copyWith } from "./copy";
 import { checkArtifact, type CheckResult } from "./check";
 import { WalletCore, type WalletConfig } from "./core";
+import { Countersign } from "./countersign";
 import { Doors } from "./doors";
 import { WalletError } from "./errors";
 import { KeyRegistry, type RootReference } from "./keys";
@@ -48,7 +50,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.17" as const;
+export const WALLET_VERSION = "0.1.0-alpha.18" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -57,6 +59,8 @@ export class Wallet {
   readonly doors: Doors;
   readonly thankYous: ThankYous;
   readonly sessions: Sessions;
+  /** Accepting a receipt: a request read and checked, then signed with the key for that one place (KS-W2). */
+  readonly countersign: Countersign;
   /** The person's own signature on a record they author, with the key for one place. */
   readonly sign: Signing;
   readonly recovery: Recovery;
@@ -73,6 +77,7 @@ export class Wallet {
     this.doors = new Doors(core);
     this.thankYous = new ThankYous(core);
     this.sessions = new Sessions(core);
+    this.countersign = new Countersign(core);
     this.sign = new Signing(core);
     this.transfer = new Transfer(core);
     this.recovery = new Recovery(core, (text) => this.transfer.importAll(text));
@@ -265,6 +270,8 @@ export type { DoorDecision, EndReason, ResumeResult } from "./door-decision";
 export type { AcceptOptions, OfferGrant, OfferView, PendingRecords, ReceiveResult, CredentialOffer } from "./receive";
 export type { ThankYouNote, RedeemRequest } from "./thank-you";
 export type { CosignResult, JoinResult } from "./session";
+export type { CountersignResult, CountersignSendResult, CountersignView } from "./countersign";
+export { ACCEPTANCE_ADDRESS_LABEL, COUNTERSIGN_LIMITS, COUNTERSIGNABLE_PAYLOAD_TYPES } from "./countersign-read";
 export { HOLDER_SIGNABLE_PAYLOAD_TYPES, MAX_SIGNED_PAYLOAD_BYTES, type SignDsseOptions, type SignDsseResult } from "./sign";
 export type { FinishResult, Helper, HelperEnrolment, HelperInvite, HelperView, Quorum, RecoveryApproval, RecoveryRequest, RecoveryStatus } from "./recovery";
 export { HELPER_POOL_SIZE, recoveryCode } from "./recovery";

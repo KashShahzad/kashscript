@@ -9,7 +9,7 @@
  * same code with a 16-byte key).
  */
 
-import { buf, concat, utf8 } from "./bytes";
+import { buf, concat, ranOut, utf8 } from "./bytes";
 
 const KEM_ID = 0x0010;
 const KDF_ID = 0x0001;
@@ -121,7 +121,7 @@ export async function hpkeSeal(pkR: Uint8Array, info: Uint8Array, aad: Uint8Arra
  * Open a sealed value. `decap` performs the recipient's half of the key
  * agreement — for the wallet, the hardware root's `agree`, so an error from it
  * (the person cancelled, the key is gone) propagates. Null when the sealed
- * bytes are wrong; never throws for a mismatch.
+ * bytes are wrong; never throws for a mismatch, only for the runtime's own failure.
  */
 export async function hpkeOpen(
   sealed: HpkeSealed,
@@ -143,7 +143,8 @@ export async function hpkeOpen(
     sharedSecret.fill(0);
     key.fill(0);
     return new Uint8Array(pt);
-  } catch {
+  } catch (e) {
+    if (ranOut(e)) throw e;
     return null;
   }
 }

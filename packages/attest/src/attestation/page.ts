@@ -23,6 +23,9 @@ import { utf8 } from "../utf8";
 import { bareArtefact } from "./artefact";
 import { shownOnPage, type PageOptions, type PageView } from "./copies";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The HKDF info: the one purpose a disclosure's bytes are stretched for. */
 export const PAGE_SEAL_INFO = "kash-page-artefact-v1" as const;
 /** The JWE protected header, exactly: a direct key, AES-256-GCM. */
@@ -110,10 +113,10 @@ export async function recordDisclosureOf(copy: string): Promise<string | null> {
 /** Make a page from a held copy (every disclosure, no key binding) and the artefact it is a copy of. */
 export async function pageOf(heldCopy: string, artefact: unknown): Promise<PageParts> {
   const parsed = parseSdJwt(heldCopy);
-  if (parsed === null) throw new AttestError("INVALID_INPUT", "a page is made from an SD-JWT copy");
-  if (parsed.kbJwt !== null) throw new AttestError("INVALID_INPUT", "a page is made from the held copy, never from a presentation");
+  if (parsed === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a page is made from an SD-JWT copy") : "");
+  if (parsed.kbJwt !== null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a page is made from the held copy, never from a presentation") : "");
   const disclosure = await recordDisclosureOf(heldCopy);
-  if (disclosure === null) throw new AttestError("INVALID_INPUT", "the copy discloses no record — there is nothing to seal the artefact under");
+  if (disclosure === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the copy discloses no record — there is nothing to seal the artefact under") : "");
   return {
     copy: `${parsed.issuerJwt}~`,
     fragment: parsed.disclosures.map((d) => `${d}~`).join(""),

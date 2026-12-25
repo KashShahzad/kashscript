@@ -22,7 +22,7 @@
  */
 
 import { openAead, sealAead } from "./crypto/aead";
-import { base64UrlToBytes, bytesToBase64Url, bytesToHex, utf8, utf8Decode, wipe } from "./crypto/bytes";
+import { base64UrlToBytes, bytesToBase64Url, bytesToHex, ranOut, utf8, utf8Decode, wipe } from "./crypto/bytes";
 import { hpkeOpen, hpkeSeal } from "./crypto/hpke";
 import { WalletError } from "./errors";
 import type { BlobStore, HardwareRoot, Random } from "./platform";
@@ -117,7 +117,8 @@ export class Vault {
     let meta: unknown = null;
     try {
       meta = raw === null ? null : JSON.parse(utf8Decode(raw) ?? "");
-    } catch {
+    } catch (e) {
+      if (ranOut(e)) throw e;
       meta = null;
     }
     if (!isMeta(meta)) throw new WalletError("VAULT_CORRUPT", "the vault header is missing or malformed");
@@ -184,12 +185,14 @@ export class Vault {
     await this.putBytes(name, utf8(JSON.stringify(value)));
   }
 
+  /** Null: nothing is kept under this name. What is kept and cannot be read is never that, or it would be written over. */
   async get<T>(name: string): Promise<T | null> {
     const bytes = await this.getBytes(name);
     if (bytes === null) return null;
     const text = utf8Decode(bytes);
     wipe(bytes);
-    return text === null ? null : (JSON.parse(text) as T);
+    if (text === null) throw new WalletError("VAULT_CORRUPT", `${name} is not text`);
+    return JSON.parse(text) as T;
   }
 
   async remove(name: string): Promise<void> {

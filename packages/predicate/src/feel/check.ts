@@ -10,6 +10,9 @@ import { FeelSyntaxError } from "./lexer";
 import { parseFeel, type Node, type Test } from "./parser";
 import { parseDate, parseDateTime, parseDuration } from "./temporal";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export type StaticType =
   | { readonly t: "number" | "string" | "boolean" | "date" | "date and time" | "days and time duration" | "years and months duration" | "null" | "any" }
   | { readonly t: "list"; readonly of: StaticType }
@@ -97,7 +100,7 @@ class Checker {
         return this.durationType(n.text);
       case "name": {
         const t = lookup(env, n.name, (f) => this.fields.add(f), (v) => this.names.add(v));
-        return t ?? this.fail(`the name ${JSON.stringify(n.name)} is not bound — a condition reads only its claims, its parameters and asOf`, n.pos);
+        return t ?? this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the name ${JSON.stringify(n.name)} is not bound — a condition reads only its claims, its parameters and asOf`) : "", n.pos);
       }
       case "path": {
         const t = this.type(n.target, env);
@@ -106,7 +109,7 @@ class Checker {
       case "filter": {
         const t = this.type(n.target, env);
         const el = t.t === "list" ? t.of : t;
-        if (el.t === "any") return this.fail("a filter over a list whose items are not known — the names inside it cannot be checked");
+        if (el.t === "any") return this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a filter over a list whose items are not known — the names inside it cannot be checked") : "");
         this.type(n.test, { vars: new Map(), item: el, parent: env });
         return T.list(el);
       }
@@ -169,16 +172,16 @@ class Checker {
   private pathType(t: StaticType, name: string): StaticType {
     if (t.t === "list") return T.list(this.pathType(t.of, name));
     if (t.t === "context") {
-      if (!Object.prototype.hasOwnProperty.call(t.fields, name)) return this.fail(`there is no field ${JSON.stringify(name)} here`);
+      if (!Object.prototype.hasOwnProperty.call(t.fields, name)) return this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`there is no field ${JSON.stringify(name)} here`) : "");
       this.fields.add(name);
       return t.fields[name]!;
     }
     if (t.t === "date" || t.t === "date and time") {
       if (["year", "month", "day"].includes(name) || (t.t === "date and time" && ["hour", "minute", "second"].includes(name))) return T.number;
-      return this.fail(`a ${t.t} has no property ${JSON.stringify(name)}`);
+      return this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a ${t.t} has no property ${JSON.stringify(name)}`) : "");
     }
-    if (t.t === "years and months duration") return ["years", "months"].includes(name) ? T.number : this.fail(`a duration has no property ${JSON.stringify(name)}`);
-    if (t.t === "days and time duration") return ["days", "hours", "minutes", "seconds"].includes(name) ? T.number : this.fail(`a duration has no property ${JSON.stringify(name)}`);
+    if (t.t === "years and months duration") return ["years", "months"].includes(name) ? T.number : this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a duration has no property ${JSON.stringify(name)}`) : "");
+    if (t.t === "days and time duration") return ["days", "hours", "minutes", "seconds"].includes(name) ? T.number : this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a duration has no property ${JSON.stringify(name)}`) : "");
     return T.any;
   }
 
@@ -252,13 +255,13 @@ class Checker {
     const hit = table[k];
     if (hit !== undefined) return hit;
     const known = (x: StaticType) => SCALARS_COMPARED.has(x.t);
-    if (known(l) && known(r)) return this.fail(`${l.t} ${op} ${r.t} is always null`);
+    if (known(l) && known(r)) return this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${l.t} ${op} ${r.t} is always null`) : "");
     return T.any;
   }
 
   private comparable(l: StaticType, r: StaticType, op: string): void {
     if (SCALARS_COMPARED.has(l.t) && SCALARS_COMPARED.has(r.t) && l.t !== r.t) {
-      this.fail(`comparing a ${l.t} with a ${r.t} (${op}) is always null — convert one, for example date(asOf)`);
+      this.fail((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`comparing a ${l.t} with a ${r.t} (${op}) is always null — convert one, for example date(asOf)`) : "");
     }
   }
 
@@ -297,7 +300,7 @@ export function checkFeel(src: string, names: Readonly<Record<string, StaticType
   const c = new Checker();
   const top = c.type(ast, { vars: new Map(Object.entries(names)), item: null, parent: null });
   if ((opts.yesNo ?? true) && top.t !== "boolean") {
-    c.problems.push({ message: `a condition answers yes or no; this one answers a ${top.t === "any" ? "value of unknown type" : top.t} — a condition is never a number or a score`, pos: null, outsideSubset: false });
+    c.problems.push({ message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a condition answers yes or no; this one answers a ${top.t === "any" ? "value of unknown type" : top.t} — a condition is never a number or a score`) : "", pos: null, outsideSubset: false });
   }
   return { ok: c.problems.length === 0, problems: c.problems, ast, names: [...c.names], fields: [...c.fields] };
 }

@@ -207,6 +207,9 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 /* ── the component ─────────────────────────────────────────────────────── */
 
 export class Recovery {
+  /** The tail of the writes of the person's helpers (KS-W2's fresh read): in memory, so it ends with the run. */
+  private writing: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly core: WalletCore,
     private readonly importFile: (text: string) => Promise<unknown>,
@@ -218,12 +221,25 @@ export class Recovery {
     return this.core.vault.get<HolderState>(RECOVERY);
   }
 
-  private async circle(): Promise<string> {
-    const s = await this.state();
-    if (s !== null) return s.circle;
-    const circle = bytesToHex(await this.core.random(16));
-    await this.core.vault.put(RECOVERY, { circle, need: 0, helpers: [], nextSlot: 0, sequence: 0, sets: [] } satisfies HolderState);
-    return circle;
+  /**
+   * One read and write of the person's helpers at a time (KS-W2's fresh read): two new places never take the same keys of
+   * the helpers' and lose one's set, and helpers chosen again are never written back to those before. A place's own
+   * signature stands between the read and the write, so a step waits while the person is asked for it.
+   */
+  private alone<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.writing.then(step);
+    this.writing = run.catch(() => undefined);
+    return run;
+  }
+
+  private circle(): Promise<string> {
+    return this.alone(async () => {
+      const s = await this.state();
+      if (s !== null) return s.circle;
+      const circle = bytesToHex(await this.core.random(16));
+      await this.core.vault.put(RECOVERY, { circle, need: 0, helpers: [], nextSlot: 0, sequence: 0, sets: [] } satisfies HolderState);
+      return circle;
+    });
   }
 
   /** Where things stand, in words a screen can show as they are. */
@@ -282,31 +298,35 @@ export class Recovery {
       }
     }
     if (problems.length > 0) throw new WalletError("RECOVERY_HELPERS_INVALID", [...new Set(problems)].join("; "));
-    const before = await this.state();
-    const state: HolderState = {
-      circle,
-      need,
-      helpers: chosen.map((c) => ({ label: c.label, keys: [...c.enrolment.keys] })),
-      nextSlot: 0,
-      sequence: (before?.sequence ?? 0) + 1,
-      sets: [],
-    };
-    await this.core.vault.put(RECOVERY, state);
+    await this.alone(async () => {
+      const before = await this.state();
+      const state: HolderState = {
+        circle,
+        need,
+        helpers: chosen.map((c) => ({ label: c.label, keys: [...c.enrolment.keys] })),
+        nextSlot: 0,
+        sequence: (before?.sequence ?? 0) + 1,
+        sets: [],
+      };
+      await this.core.vault.put(RECOVERY, state);
+    });
     for (const r of await this.core.relationships.list()) if (r.keyId !== null) await this.cover(r as Relationship & { keyId: string });
     return this.status();
   }
 
   /** Name helpers for one place's key, from the next unused key in every helper's pool. */
-  private async cover(r: Relationship & { keyId: string }): Promise<void> {
-    const s = await this.state();
-    if (s === null || s.helpers.length < HELPERS_MIN_NEED) return;
-    if (s.sets.some((x) => x.keyId === r.keyId)) return;
-    const slot = s.nextSlot;
-    if (s.helpers.some((h) => h.keys.length <= slot)) return; // a pool is used up: the place waits, uncovered — a key is never reused
-    const helperSet = await this.core.keys.withEventSigner(r.keyId, (signer) =>
-      signHelperSet({ subject: signer, helpers: s.helpers.map((h) => h.keys[slot]!), need: s.need, sequence: s.sequence, issuedAtUnix: this.core.now() }),
-    );
-    await this.core.vault.put(RECOVERY, { ...s, nextSlot: slot + 1, sets: [...s.sets, { keyId: r.keyId, counterparty: r.counterparty, helperSet }] } satisfies HolderState);
+  private cover(r: Relationship & { keyId: string }): Promise<void> {
+    return this.alone(async () => {
+      const s = await this.state();
+      if (s === null || s.helpers.length < HELPERS_MIN_NEED) return;
+      if (s.sets.some((x) => x.keyId === r.keyId)) return;
+      const slot = s.nextSlot;
+      if (s.helpers.some((h) => h.keys.length <= slot)) return; // a pool is used up: the place waits, uncovered — a key is never reused
+      const helperSet = await this.core.keys.withEventSigner(r.keyId, (signer) =>
+        signHelperSet({ subject: signer, helpers: s.helpers.map((h) => h.keys[slot]!), need: s.need, sequence: s.sequence, issuedAtUnix: this.core.now() }),
+      );
+      await this.core.vault.put(RECOVERY, { ...s, nextSlot: slot + 1, sets: [...s.sets, { keyId: r.keyId, counterparty: r.counterparty, helperSet }] } satisfies HolderState);
+    });
   }
 
   /** The claims that show a place this is still you — oldest first. Showing them is your act, never automatic. */

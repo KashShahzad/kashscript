@@ -18,6 +18,9 @@ import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
 import type { WitnessVerdict } from "./verdict";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /* ── DER, just enough ──────────────────────────────────────────────────── */
 
 function derLength(n: number): number[] {
@@ -58,7 +61,7 @@ function derUnsignedInteger(bytes: Uint8Array): Uint8Array {
 
 function derOid(dotted: string): Uint8Array {
   const arcs = dotted.split(".").map((a) => Number(a));
-  if (arcs.length < 2 || arcs.some((a) => !Number.isSafeInteger(a) || a < 0)) throw new AttestError("INVALID_INPUT", `not an OID: ${dotted}`);
+  if (arcs.length < 2 || arcs.some((a) => !Number.isSafeInteger(a) || a < 0)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`not an OID: ${dotted}`) : "");
   const out: number[] = [arcs[0]! * 40 + arcs[1]!];
   for (const arc of arcs.slice(2)) {
     const bytes: number[] = [];
@@ -102,20 +105,20 @@ interface Tlv {
 }
 
 function readTlv(b: Uint8Array, at: number): Tlv {
-  if (at >= b.length) throw new AttestError("MALFORMED_TOKEN", "DER ends early");
+  if (at >= b.length) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("DER ends early") : "");
   const tag = b[at]!;
-  if ((tag & 0x1f) === 0x1f) throw new AttestError("MALFORMED_TOKEN", "multi-byte DER tags are not read here");
+  if ((tag & 0x1f) === 0x1f) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("multi-byte DER tags are not read here") : "");
   let pos = at + 1;
-  if (pos >= b.length) throw new AttestError("MALFORMED_TOKEN", "DER ends early");
+  if (pos >= b.length) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("DER ends early") : "");
   let length = b[pos++]!;
-  if (length === 0x80) throw new AttestError("MALFORMED_TOKEN", "indefinite lengths are not DER");
+  if (length === 0x80) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("indefinite lengths are not DER") : "");
   if (length & 0x80) {
     const n = length & 0x7f;
-    if (n > 4 || pos + n > b.length) throw new AttestError("MALFORMED_TOKEN", "a DER length is malformed");
+    if (n > 4 || pos + n > b.length) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a DER length is malformed") : "");
     length = 0;
     for (let i = 0; i < n; i++) length = length * 256 + b[pos++]!;
   }
-  if (pos + length > b.length) throw new AttestError("MALFORMED_TOKEN", "a DER element runs past the end");
+  if (pos + length > b.length) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a DER element runs past the end") : "");
   return { tag, start: pos, end: pos + length, from: at };
 }
 
@@ -133,7 +136,7 @@ function children(b: Uint8Array, t: Tlv): Tlv[] {
 const content = (b: Uint8Array, t: Tlv): Uint8Array => b.slice(t.start, t.end);
 const whole = (b: Uint8Array, t: Tlv): Uint8Array => b.slice(t.from, t.end);
 const expect = (t: Tlv | undefined, tag: number, what: string): Tlv => {
-  if (t === undefined || t.tag !== tag) throw new AttestError("MALFORMED_TOKEN", `${what}: expected tag 0x${tag.toString(16)}, found ${t === undefined ? "nothing" : "0x" + t.tag.toString(16)}`);
+  if (t === undefined || t.tag !== tag) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${what}: expected tag 0x${tag.toString(16)}, found ${t === undefined ? "nothing" : "0x" + t.tag.toString(16)}`) : "");
   return t;
 };
 
@@ -149,7 +152,7 @@ function readInteger(b: Uint8Array, t: Tlv): { readonly hex: string; readonly sm
 /** `YYYYMMDDHHMMSS[.fff]Z` → unix seconds. */
 function readGeneralizedTime(text: string): number {
   const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?Z$/.exec(text);
-  if (m === null) throw new AttestError("MALFORMED_TOKEN", `genTime is not a UTC GeneralizedTime: ${text}`);
+  if (m === null) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`genTime is not a UTC GeneralizedTime: ${text}`) : "");
   const [, y, mo, d, h, mi, s] = m;
   return Math.floor(Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)) / 1000);
 }
@@ -158,8 +161,8 @@ function readGeneralizedTime(text: string): number {
 
 /** A `TimeStampReq` for a SHA-256 digest: version 1, the imprint, a nonce, and the certificate asked for. */
 export function rfc3161Request(digestHex: string, nonceHex: string): Uint8Array {
-  if (!/^[0-9a-f]{64}$/.test(digestHex)) throw new AttestError("INVALID_INPUT", "a digest is 64 lowercase hex characters");
-  if (!/^[0-9a-f]{2,32}$/.test(nonceHex) || nonceHex.length % 2 !== 0) throw new AttestError("INVALID_INPUT", "a nonce is 1 to 16 bytes, hex");
+  if (!/^[0-9a-f]{64}$/.test(digestHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a digest is 64 lowercase hex characters") : "");
+  if (!/^[0-9a-f]{2,32}$/.test(nonceHex) || nonceHex.length % 2 !== 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a nonce is 1 to 16 bytes, hex") : "");
   return derSequence(
     derUnsignedInteger(Uint8Array.of(1)),
     derSequence(derSequence(derOid(OID_SHA256), derNull()), derOctetString(hexToBytes(digestHex))),
@@ -217,7 +220,7 @@ function readName(b: Uint8Array, name: Tlv): string | null {
 /** Read a `TimeStampResp`. Throws `AttestError("MALFORMED_TOKEN")` for anything that is not one. Verifies no signature. */
 export async function readRfc3161Token(tsr: Uint8Array): Promise<Rfc3161Token> {
   const resp = expect(readTlv(tsr, 0), 0x30, "TimeStampResp");
-  if (resp.end !== tsr.length) throw new AttestError("MALFORMED_TOKEN", "trailing bytes after the response");
+  if (resp.end !== tsr.length) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("trailing bytes after the response") : "");
   const [statusInfo, contentInfo] = children(tsr, resp);
   const statusParts = children(tsr, expect(statusInfo, 0x30, "PKIStatusInfo"));
   const status = readInteger(tsr, expect(statusParts[0], 0x02, "PKIStatus")).small ?? -1;
@@ -229,17 +232,17 @@ export async function readRfc3161Token(tsr: Uint8Array): Promise<Rfc3161Token> {
   }
   const granted = status === 0 || status === 1;
   if (!granted || contentInfo === undefined) {
-    throw new AttestError("MALFORMED_TOKEN", `the authority did not grant a token (status ${status}${statusText !== null ? `: ${statusText}` : ""})`);
+    throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the authority did not grant a token (status ${status}${statusText !== null ? `: ${statusText}` : ""})`) : "");
   }
 
   const ci = children(tsr, expect(contentInfo, 0x30, "ContentInfo"));
-  if (oidToDotted(content(tsr, expect(ci[0], 0x06, "contentType"))) !== OID_SIGNED_DATA) throw new AttestError("MALFORMED_TOKEN", "the token is not CMS SignedData");
+  if (oidToDotted(content(tsr, expect(ci[0], 0x06, "contentType"))) !== OID_SIGNED_DATA) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the token is not CMS SignedData") : "");
   const signedData = expect(children(tsr, expect(ci[1], 0xa0, "content"))[0], 0x30, "SignedData");
   const sd = children(tsr, signedData);
   // version, digestAlgorithms, encapContentInfo, [certificates], [crls], signerInfos
   const encap = expect(sd[2], 0x30, "EncapsulatedContentInfo");
   const encapParts = children(tsr, encap);
-  if (oidToDotted(content(tsr, expect(encapParts[0], 0x06, "eContentType"))) !== OID_TST_INFO) throw new AttestError("MALFORMED_TOKEN", "the signed content is not a TSTInfo");
+  if (oidToDotted(content(tsr, expect(encapParts[0], 0x06, "eContentType"))) !== OID_TST_INFO) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the signed content is not a TSTInfo") : "");
   const eContent = expect(children(tsr, expect(encapParts[1], 0xa0, "eContent"))[0], 0x04, "eContent OCTET STRING");
   const certificateFingerprints: string[] = [];
   let signerInfos = 0;
@@ -256,7 +259,7 @@ export async function readRfc3161Token(tsr: Uint8Array): Promise<Rfc3161Token> {
   const tst = content(tsr, eContent);
   const info = children(tst, expect(readTlv(tst, 0), 0x30, "TSTInfo"));
   const version = readInteger(tst, expect(info[0], 0x02, "TSTInfo.version")).small;
-  if (version !== 1) throw new AttestError("MALFORMED_TOKEN", `TSTInfo version ${String(version)} is not read here`);
+  if (version !== 1) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`TSTInfo version ${String(version)} is not read here`) : "");
   const policy = info[1]?.tag === 0x06 ? oidToDotted(content(tst, info[1])) : null;
   const imprint = children(tst, expect(info[2], 0x30, "messageImprint"));
   const alg = children(tst, expect(imprint[0], 0x30, "hashAlgorithm"));
@@ -352,10 +355,10 @@ export async function rfc3161Stamp(digestHex: string, opts: { readonly fetch: Fe
     body: rfc3161Request(digestHex, nonceHex),
     headers: { "Content-Type": "application/timestamp-query", Accept: "application/timestamp-reply" },
   });
-  if (!res.ok) throw new AttestError("IO_ERROR", `the authority answered HTTP ${res.status}`);
+  if (!res.ok) throw new AttestError("IO_ERROR", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the authority answered HTTP ${res.status}`) : "");
   const tsr = await res.bytes();
   const token = await readRfc3161Token(tsr);
-  if (token.digestHex !== digestHex) throw new AttestError("MALFORMED_TOKEN", "the token stamps another digest");
-  if (token.nonceHex === null || integerHex(token.nonceHex) !== integerHex(nonceHex)) throw new AttestError("MALFORMED_TOKEN", "the token does not echo the nonce");
+  if (token.digestHex !== digestHex) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the token stamps another digest") : "");
+  if (token.nonceHex === null || integerHex(token.nonceHex) !== integerHex(nonceHex)) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the token does not echo the nonce") : "");
   return { tsr, token, nonceHex };
 }

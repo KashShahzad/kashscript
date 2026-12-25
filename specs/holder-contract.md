@@ -3,7 +3,7 @@
 **`specs/holder-contract.md` — v1 · 2026-09-24 · PL-1 · verification in `@kashscript/attest/holder` (Apache-2.0).**
 Decisions: ECOSYSTEM d27, d28, d41, d42 §2, d44, d47 (a, e, f, g), d49 · related: [countersign](countersign.md), [ADR-0018](../docs/adr/0018-countersign-primitive.md).
 
-> **What exists, and what does not.** The formats and every verification step below are built in attest source (`0.2.0-alpha.0`), with conformance vectors, and **unpublished** — a prerelease publish is founder-terminal. No wallet (PL-6), issuer offer endpoint, trust-list publisher (PL-7) or status-list host exists. Nothing here has run with a person.
+> **What exists, and what does not.** The formats and every verification step below are built in attest, with conformance vectors. **attest has been on npm with the holder contract since `0.2.0-alpha.1`, published 2026-09-25** `[v 12-25, npm view]`; the changelog says what each later version of this contract changed, and `npm view @kashscript/attest versions` says which releases are there. When v1 was written (2026-09-24), no wallet (PL-6), issuer offer endpoint, trust-list publisher (PL-7) or status-list host existed. A wallet, `@kashscript/wallet`, has been on npm since 2026-09-26. Nothing here has run with a person.
 
 This contract is written so that **a stranger can build a competing wallet** from it (d42 §2, rule 3). Everything a wallet must *check* is in attest, free and offline. Everything a wallet or issuer must *do* is stated here.
 

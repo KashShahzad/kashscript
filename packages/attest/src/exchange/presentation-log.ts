@@ -14,6 +14,9 @@ import { sha256Hex } from "../chain";
 import { parseSdJwt } from "../sd-jwt/sd-jwt";
 import type { AskRule } from "./ask";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const PRESENTATION_LOG_FORMAT = "kashscript-presentation-log/1" as const;
 
 export interface AskRef {
@@ -88,21 +91,21 @@ export function validatePresentationLog(entries: unknown): {
   readonly violations: readonly { readonly index: number; readonly code: PresentationLogViolation; readonly message: string }[];
 } {
   const v: { index: number; code: PresentationLogViolation; message: string }[] = [];
-  if (!Array.isArray(entries)) return { ok: false, violations: [{ index: -1, code: "NOT_A_LIST", message: "the log is a list" }] };
+  if (!Array.isArray(entries)) return { ok: false, violations: [{ index: -1, code: "NOT_A_LIST", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the log is a list") : "" }] };
   const copyVerifier = new Map<string, string>();
   const relVerifier = new Map<string, string>();
   entries.forEach((e, index) => {
     if (!isPlainObject(e)) {
-      v.push({ index, code: "MALFORMED_ENTRY", message: "an entry is an object" });
+      v.push({ index, code: "MALFORMED_ENTRY", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an entry is an object") : "" });
       return;
     }
     const kind = e.kind;
     if (typeof kind === "string" && /declin|refus|reject|no-answer/i.test(kind)) {
-      v.push({ index, code: "DECLINE_HAS_NO_FORMAT", message: "a decline emits nothing, and the log records nothing for it" });
+      v.push({ index, code: "DECLINE_HAS_NO_FORMAT", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a decline emits nothing, and the log records nothing for it") : "" });
       return;
     }
     if (kind === "presentation") {
-      for (const k of Object.keys(e)) if (!PRESENTATION_KEYS.includes(k)) v.push({ index, code: "UNKNOWN_FIELD", message: `"${k}" is not part of a log entry` });
+      for (const k of Object.keys(e)) if (!PRESENTATION_KEYS.includes(k)) v.push({ index, code: "UNKNOWN_FIELD", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`"${k}" is not part of a log entry`) : "" });
       if (
         !isInt(e.atUnix) ||
         typeof e.verifier !== "string" ||
@@ -114,32 +117,32 @@ export function validatePresentationLog(entries: unknown): {
         !isStrList(e.attachedRecordIds) ||
         typeof e.linkedByHolder !== "boolean"
       ) {
-        v.push({ index, code: "MALFORMED_ENTRY", message: "a presentation entry is malformed" });
+        v.push({ index, code: "MALFORMED_ENTRY", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a presentation entry is malformed") : "" });
         return;
       }
       const verifier = e.verifier;
       for (const c of e.credentials as { copySha256: string }[]) {
         const first = copyVerifier.get(c.copySha256);
         if (first !== undefined && first !== verifier && !e.linkedByHolder) {
-          v.push({ index, code: "COPY_REUSED_ACROSS_VERIFIERS", message: "one issued copy shown to two verifiers links them — use a fresh copy per verifier" });
+          v.push({ index, code: "COPY_REUSED_ACROSS_VERIFIERS", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("one issued copy shown to two verifiers links them — use a fresh copy per verifier") : "" });
         }
         if (first === undefined) copyVerifier.set(c.copySha256, verifier);
       }
       const firstRel = relVerifier.get(e.relationship);
       if (firstRel !== undefined && firstRel !== verifier && !e.linkedByHolder) {
-        v.push({ index, code: "RELATIONSHIP_REUSED_ACROSS_VERIFIERS", message: "one relationship key shown to two verifiers links them" });
+        v.push({ index, code: "RELATIONSHIP_REUSED_ACROSS_VERIFIERS", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("one relationship key shown to two verifiers links them") : "" });
       }
       if (firstRel === undefined) relVerifier.set(e.relationship, verifier);
       return;
     }
     if (kind === "excessive-ask") {
-      for (const k of Object.keys(e)) if (!NOTE_KEYS.includes(k)) v.push({ index, code: "UNKNOWN_FIELD", message: `"${k}" is not part of a note` });
+      for (const k of Object.keys(e)) if (!NOTE_KEYS.includes(k)) v.push({ index, code: "UNKNOWN_FIELD", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`"${k}" is not part of a note`) : "" });
       if (!isInt(e.atUnix) || !isAskRef(e.ask) || !isStrList(e.rules) || !(e.note === null || typeof e.note === "string")) {
-        v.push({ index, code: "MALFORMED_ENTRY", message: "an excessive-ask note is malformed" });
+        v.push({ index, code: "MALFORMED_ENTRY", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an excessive-ask note is malformed") : "" });
       }
       return;
     }
-    v.push({ index, code: "UNKNOWN_KIND", message: "a log holds presentations and excessive-ask notes only" });
+    v.push({ index, code: "UNKNOWN_KIND", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log holds presentations and excessive-ask notes only") : "" });
   });
   return { ok: v.length === 0, violations: v };
 }

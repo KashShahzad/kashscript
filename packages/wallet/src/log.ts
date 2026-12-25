@@ -6,7 +6,7 @@
  * emits nothing and writes nothing (d49(a)).
  */
 
-import { validatePresentationLog, type PresentationLogEntry } from "@kashscript/attest/exchange";
+import { validatePresentationLog, type PresentationEntry, type PresentationLogEntry } from "@kashscript/attest/exchange";
 import { WalletError } from "./errors";
 import { LOG, type Vault } from "./vault";
 
@@ -26,8 +26,26 @@ export class PresentationLog {
    * a send, a door's decision, a thank-you, a note, an import — drops another's line.
    */
   append(...entries: readonly PresentationLogEntry[]): Promise<void> {
+    return this.add(() => entries);
+  }
+
+  /**
+   * Append a line for what was shown under a place's own key, which says that it links two names where the log has that
+   * key under another one already (KS-W2). A place asks for a receipt with the key it signs with, and takes a thank-you
+   * back under its address, so the one key it knows the person by is shown to both; the log refuses that unless the line
+   * says so. Read and written in one step, like every append.
+   */
+  appendUnderPlaceKey(entry: Omit<PresentationEntry, "linkedByHolder">): Promise<void> {
+    return this.add((so) => {
+      const first = so.find((e): e is PresentationEntry => e.kind === "presentation" && e.relationship === entry.relationship);
+      return [{ ...entry, linkedByHolder: first !== undefined && first.verifier !== entry.verifier }];
+    });
+  }
+
+  private add(lines: (so: readonly PresentationLogEntry[]) => readonly PresentationLogEntry[]): Promise<void> {
     const run = this.appending.then(async () => {
-      const next = [...(await this.list()), ...entries];
+      const so = await this.list();
+      const next = [...so, ...lines(so)];
       const check = validatePresentationLog(next);
       if (!check.ok) throw new WalletError("VAULT_CORRUPT", check.violations.map((v) => v.code).join(", "));
       await this.vault.put(LOG, next);

@@ -32,6 +32,9 @@ import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
 import { checkBitcoinHeader, otsLeaves, parseOts } from "../witness/ots";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /**
  * The least work a draw's header may claim. Blocks of November 2026 claim 79.1 bits (blocks 974281 to 974322,
  * measured `[v 11-26]`); 76 leaves room for an eight-fold fall in difficulty, while a forged header still costs
@@ -65,7 +68,7 @@ export interface DrawCoinbase {
 
 /** BIP34: what a block's first input script begins with at this height — Bitcoin Core's `CScript() << height`. */
 export function heightPush(height: number): Uint8Array {
-  if (!Number.isSafeInteger(height) || height < 0 || height > 0x7fffffff) throw new AttestError("INVALID_INPUT", "a block height is a whole number below 2^31");
+  if (!Number.isSafeInteger(height) || height < 0 || height > 0x7fffffff) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a block height is a whole number below 2^31") : "");
   if (height === 0) return Uint8Array.of(0x00);
   if (height <= 16) return Uint8Array.of(0x50 + height);
   const le: number[] = [];
@@ -112,7 +115,7 @@ class TxReader {
     return this.b[this.pos];
   }
   take(n: number): Uint8Array {
-    if (!Number.isSafeInteger(n) || n < 0 || this.pos + n > this.b.length) throw new AttestError("MALFORMED_PAYLOAD", "the transaction ends early");
+    if (!Number.isSafeInteger(n) || n < 0 || this.pos + n > this.b.length) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the transaction ends early") : "");
     const out = this.b.subarray(this.pos, this.pos + n);
     this.pos += n;
     return out;
@@ -130,7 +133,7 @@ class TxReader {
     let v = 0;
     for (let k = n - 1; k >= 0; k--) v = v * 256 + x[k]!;
     const least = first === 0xfd ? 0xfd : first === 0xfe ? 0x1_0000 : 2 ** 32;
-    if (!Number.isSafeInteger(v) || v < least) throw new AttestError("MALFORMED_PAYLOAD", "a length is written in more bytes than it needs");
+    if (!Number.isSafeInteger(v) || v < least) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a length is written in more bytes than it needs") : "");
     return v;
   }
 }
@@ -142,19 +145,19 @@ async function readCoinbase(raw: Uint8Array): Promise<{ readonly txid: Uint8Arra
   let witness = false;
   if (r.peek() === 0x00) {
     r.take(1);
-    if (r.take(1)[0] !== 0x01) throw new AttestError("MALFORMED_PAYLOAD", "the transaction's witness flag is not 1");
+    if (r.take(1)[0] !== 0x01) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the transaction's witness flag is not 1") : "");
     witness = true;
   }
   const from = r.at;
-  if (r.compact() !== 1) throw new AttestError("MALFORMED_PAYLOAD", "a block's first transaction has one input");
+  if (r.compact() !== 1) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a block's first transaction has one input") : "");
   const prev = r.take(32);
-  if (prev.some((x) => x !== 0) || r.u32() !== 0xffffffff) throw new AttestError("MALFORMED_PAYLOAD", "it spends an earlier output — a block's first transaction spends nothing");
+  if (prev.some((x) => x !== 0) || r.u32() !== 0xffffffff) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("it spends an earlier output — a block's first transaction spends nothing") : "");
   const length = r.compact();
-  if (length < 2 || length > 100) throw new AttestError("MALFORMED_PAYLOAD", "a block's first input script is 2 to 100 bytes");
+  if (length < 2 || length > 100) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a block's first input script is 2 to 100 bytes") : "");
   const script = r.take(length).slice();
   r.take(4); // sequence
   const outputs = r.compact();
-  if (outputs < 1) throw new AttestError("MALFORMED_PAYLOAD", "a transaction has at least one output");
+  if (outputs < 1) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a transaction has at least one output") : "");
   for (let k = 0; k < outputs; k++) {
     r.take(8);
     r.take(r.compact());
@@ -162,13 +165,13 @@ async function readCoinbase(raw: Uint8Array): Promise<{ readonly txid: Uint8Arra
   const to = r.at;
   if (witness) for (let items = r.compact(); items > 0; items--) r.take(r.compact());
   r.take(4); // lock time
-  if (!r.done()) throw new AttestError("MALFORMED_PAYLOAD", "bytes follow the transaction");
+  if (!r.done()) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("bytes follow the transaction") : "");
   // The id is over the transaction without its witness: version ‖ inputs and outputs ‖ lock time.
   const stripped = new Uint8Array(8 + (to - from));
   stripped.set(raw.subarray(0, 4), 0);
   stripped.set(raw.subarray(from, to), 4);
   stripped.set(raw.subarray(raw.length - 4), 4 + (to - from));
-  if (stripped.length === 64) throw new AttestError("MALFORMED_PAYLOAD", "a 64-byte transaction can pass for a node of the Merkle tree");
+  if (stripped.length === 64) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a 64-byte transaction can pass for a node of the Merkle tree") : "");
   return { txid: await sha256d(stripped), script };
 }
 

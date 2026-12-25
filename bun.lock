@@ -11,7 +11,7 @@
     },
     "packages/attest": {
       "name": "@kashscript/attest",
-      "version": "0.3.0-alpha.12",
+      "version": "0.3.0-alpha.13",
       "bin": {
         "attest": "./src/bin/attest.ts",
       },
@@ -162,7 +162,7 @@
     },
     "packages/predicate": {
       "name": "@kashscript/predicate",
-      "version": "0.3.0-alpha.14",
+      "version": "0.3.0-alpha.15",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",
@@ -199,7 +199,7 @@
     },
     "packages/wallet": {
       "name": "@kashscript/wallet",
-      "version": "0.1.0-alpha.17",
+      "version": "0.1.0-alpha.18",
       "dependencies": {
         "@kashscript/attest": "workspace:*",
         "@kashscript/identity-core": "workspace:*",

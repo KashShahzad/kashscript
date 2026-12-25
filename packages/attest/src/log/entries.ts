@@ -20,6 +20,9 @@ import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
 import { rfc6962LeafHash } from "../witness/rfc6962";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The leaf's tag. Registered in `../dst` (family `merkle-leaf`). */
 export const LOG_ENTRY_LEAF_DST = "kash-log-entry-v1\n" as const;
 /** The domain of a salted record hash: `SHA-256(tag ‖ salt ‖ record hash)`. */
@@ -201,7 +204,7 @@ const enc = new TextEncoder();
 /** The bytes under the leaf prefix: the tag, then the entry in RFC 8785 canonical form. */
 export function logLeafData(entry: LogEntry): Uint8Array {
   const faults = logEntryFaults(entry);
-  if (faults.length > 0) throw new AttestError("INVALID_INPUT", `not a log entry: ${faults.map((f) => f.message).join("; ")}`);
+  if (faults.length > 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`not a log entry: ${faults.map((f) => f.message).join("; ")}`) : "");
   const tag = enc.encode(LOG_ENTRY_LEAF_DST);
   const body = canonicalizeBytes(entry);
   const out = new Uint8Array(tag.length + body.length);
@@ -226,8 +229,8 @@ export function newLogSalt(): string {
  * the log entry names no record; with it, the holder proves which record was logged.
  */
 export async function saltedRecordHash(saltHex: string, recordHashHex: string): Promise<string> {
-  if (typeof saltHex !== "string" || !HEX64.test(saltHex)) throw new AttestError("INVALID_INPUT", "a log salt is 32 bytes, as 64 lowercase hex characters");
-  if (typeof recordHashHex !== "string" || !HEX64.test(recordHashHex)) throw new AttestError("INVALID_INPUT", "a record hash is 64 lowercase hex characters");
+  if (typeof saltHex !== "string" || !HEX64.test(saltHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log salt is 32 bytes, as 64 lowercase hex characters") : "");
+  if (typeof recordHashHex !== "string" || !HEX64.test(recordHashHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a record hash is 64 lowercase hex characters") : "");
   const tag = enc.encode(LOG_SALT_DST);
   const buf = new Uint8Array(tag.length + 64);
   buf.set(tag, 0);

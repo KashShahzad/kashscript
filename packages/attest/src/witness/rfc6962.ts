@@ -14,6 +14,9 @@
 
 import { AttestError } from "../errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** No real path is longer: a tree of 2^53 leaves has 53 levels. Anything longer is refused unread. */
 const MAX_PATH = 64;
 /** How many hashes of one level are in flight at once. */
@@ -60,9 +63,9 @@ export interface Rfc6962Tree {
 
 /** Build the tree over these leaf hashes, in this order. A batch has at least one leaf. */
 export async function rfc6962Tree(leafHashes: readonly Uint8Array[]): Promise<Rfc6962Tree> {
-  if (leafHashes.length === 0) throw new AttestError("INVALID_INPUT", "an RFC 6962 batch has at least one leaf");
+  if (leafHashes.length === 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an RFC 6962 batch has at least one leaf") : "");
   for (const h of leafHashes) {
-    if (!(h instanceof Uint8Array) || h.length !== 32) throw new AttestError("INVALID_INPUT", "a leaf hash is 32 bytes");
+    if (!(h instanceof Uint8Array) || h.length !== 32) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a leaf hash is 32 bytes") : "");
   }
   const levels: Uint8Array[][] = [[...leafHashes]];
   for (let below = levels[0]!; below.length > 1; below = levels[levels.length - 1]!) {
@@ -87,7 +90,7 @@ export async function rfc6962Tree(leafHashes: readonly Uint8Array[]): Promise<Rf
     root: levels[levels.length - 1]![0]!,
     path(index: number): Uint8Array[] {
       if (!Number.isSafeInteger(index) || index < 0 || index >= size) {
-        throw new AttestError("INVALID_INPUT", `no leaf ${String(index)} in a tree of ${size}`);
+        throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no leaf ${String(index)} in a tree of ${size}`) : "");
       }
       const out: Uint8Array[] = [];
       let i = index;
@@ -169,10 +172,10 @@ export async function rfc6962ConsistencyProof(
   second: number,
 ): Promise<Uint8Array[]> {
   if (!Number.isSafeInteger(first) || !Number.isSafeInteger(second) || first < 1 || first > second || second > leafHashes.length) {
-    throw new AttestError("INVALID_INPUT", `a consistency proof needs 1 <= first (${String(first)}) <= second (${String(second)}) <= leaves (${leafHashes.length})`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a consistency proof needs 1 <= first (${String(first)}) <= second (${String(second)}) <= leaves (${leafHashes.length})`) : "");
   }
   for (const h of leafHashes) {
-    if (!(h instanceof Uint8Array) || h.length !== 32) throw new AttestError("INVALID_INPUT", "a leaf hash is 32 bytes");
+    if (!(h instanceof Uint8Array) || h.length !== 32) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a leaf hash is 32 bytes") : "");
   }
   // MTH over the half-open range [lo, hi), from the RFC's recursive definition; memoised by range.
   const memo = new Map<string, Uint8Array>();

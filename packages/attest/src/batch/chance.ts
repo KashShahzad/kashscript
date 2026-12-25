@@ -36,6 +36,9 @@
 
 import { AttestError } from "../errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The chance a plan accepts as its risk, as a fraction of whole numbers: `{num: 1, den: 20}` is 1 time in 20. */
 export interface Alpha {
   readonly num: number;
@@ -63,7 +66,7 @@ export function alphaProblem(a: Alpha): string | null {
 }
 
 function whole(name: string, v: number, min: number, max: number): void {
-  if (!Number.isSafeInteger(v) || v < min || v > max) throw new AttestError("INVALID_INPUT", `${name} is a whole number from ${min} to ${max}`);
+  if (!Number.isSafeInteger(v) || v < min || v > max) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${name} is a whole number from ${min} to ${max}`) : "");
 }
 
 function checkAlpha(a: Alpha): void {
@@ -85,7 +88,7 @@ function productRange(a: bigint, b: bigint): bigint {
 
 /** C(n, k), exactly: 0 outside 0 ≤ k ≤ n. */
 export function binomial(n: number, k: number): bigint {
-  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(k)) throw new AttestError("INVALID_INPUT", "a binomial coefficient takes whole numbers");
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(k)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a binomial coefficient takes whole numbers") : "");
   if (n < 0 || k < 0 || k > n) return 0n;
   const j = Math.min(k, n - k);
   if (j === 0) return 1n;
@@ -206,7 +209,7 @@ export type BoundVerdict = "exact" | "too high" | "too low";
  */
 export function boundVerdict(i: BoundInput & { readonly bound: number }): BoundVerdict {
   checkBoundInput(i);
-  if (!Number.isSafeInteger(i.bound)) throw new AttestError("INVALID_INPUT", "a bound is a whole number");
+  if (!Number.isSafeInteger(i.bound)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a bound is a whole number") : "");
   if (i.bound < i.found) return "too low";
   const ceiling = boundCeiling(i);
   if (i.bound > ceiling) return "too high";
@@ -264,7 +267,7 @@ export function planFor(w: PlanWanted): { readonly sample: number; readonly limi
   // A draw of `accept` or fewer items can never find more than `accept`: lo never passes. A census finds all
   // `limit + 1 > accept` short items: the full size always passes. A larger draw finds more, so `ok` only turns on.
   const cap = Math.min(w.size, BATCH_MAX_SAMPLE);
-  if (!ok(cap)) throw new AttestError("INVALID_INPUT", `this plan needs more than ${cap} items checked — accept a wider limit, a larger chance or more found`);
+  if (!ok(cap)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`this plan needs more than ${cap} items checked — accept a wider limit, a larger chance or more found`) : "");
   let lo = w.accept;
   let hi = cap;
   while (hi - lo > 1) {

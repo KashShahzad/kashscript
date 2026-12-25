@@ -190,10 +190,10 @@ A time finding (§6.2) is reported beside the faults. **The log can be whole whi
 **2026-12-24 (KS-A1e): a log written with a version before attest `0.3.0-alpha.12` is audited again, once.** Until then the guard let through a field named as every JavaScript object names one of its own (§1). Whoever holds the log runs one command, on the log's folder or on a copy of it. It writes nothing and fetches nothing:
 
 ```
-npx @kashscript/attest@0.3.0-alpha.12 log verify <dir>
+npx @kashscript/attest@0.3.0-alpha.13 log verify <dir>
 ```
 
-(That version is not published yet. From this repository: `bun packages/attest/src/bin/attest.ts log verify <dir>`.) **What it shows:** an entry with a field its kind does not list is `ENTRY_REFUSED`, with the entry's place and the field's name, and the result is `FAIL`, exit 1. A log is append-only, so an entry like that cannot be taken out of it, and what to do about one is for whoever keeps the log to decide.
+(`0.3.0-alpha.12`, where this changed, was not published by itself; `0.3.0-alpha.13` is the first version on npm with it. Until it is there, from this repository: `bun packages/attest/src/bin/attest.ts log verify <dir>`.) **What it shows:** an entry with a field its kind does not list is `ENTRY_REFUSED`, with the entry's place and the field's name, and the result is `FAIL`, exit 1. A log is append-only, so an entry like that cannot be taken out of it, and what to do about one is for whoever keeps the log to decide.
 
 ## 11. What this version cannot catch, said plainly
 

@@ -7,6 +7,8 @@
  */
 
 import { describe, it, expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { deriveDid, generateKeyPair } from "@kashscript/identity-core";
 import { base64ToBytes, bytesToBase64, signRaw } from "@kashscript/attest";
 
@@ -98,6 +100,11 @@ describe("M2 coverage — kernel runtime + error + diagnostic surface is present
     expect(probe.reason).toBe("READY");
     expect(probe.cryptoBackend).toBe("WEB_CRYPTO");
     expect(probe.version).toBe(ident.IDENTITY_SERVER_VERSION);
+  });
+
+  it("IDENTITY_SERVER_VERSION is the package's own version (package.json)", () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as { version: string };
+    expect(ident.IDENTITY_SERVER_VERSION as string).toBe(pkg.version);
   });
 });
 

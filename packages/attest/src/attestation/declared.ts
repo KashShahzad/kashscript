@@ -33,6 +33,9 @@ import { ATTESTATION_DST, payloadSha256, verifyAttestationRecord, type RecordPro
 import { KASH_ATTESTATION_1_1_BODY_SCHEMA, type AttestationBody, type AttestationOutcome } from "./lexicon";
 import { validate } from "@kashscript/lexicons/schema";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The profile's name: given by RW-22's note, written by the kernel lane before any real one is made. */
 export const DECLARED_DECISION_PROFILE = "decision.declared/1" as const;
 /** The statement, pinned: version 1 cites no rule, and says so in these words alone (ADR-0050 §2.4). */
@@ -66,42 +69,42 @@ export function declaredDecisionFaults(body: AttestationBody, opts: { readonly l
     out.push({ code, message });
   };
   if (body.profile !== DECLARED_DECISION_PROFILE) {
-    add("DECLARED_PROFILE", `a declared decision's profile is ${DECLARED_DECISION_PROFILE}${body.profile === undefined ? ", and this body names none" : `, not ${body.profile}`}`);
+    add("DECLARED_PROFILE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a declared decision's profile is ${DECLARED_DECISION_PROFILE}${body.profile === undefined ? ", and this body names none" : `, not ${body.profile}`}`) : "");
   }
   if (body.kind !== "assurance") {
-    add("DECLARED_KIND", "a declared decision is an assurance — one organisation's own word, with its own liability, against another attestation — never a receipt, a finding or a contest (d91(a))");
+    add("DECLARED_KIND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a declared decision is an assurance — one organisation's own word, with its own liability, against another attestation — never a receipt, a finding or a contest (d91(a))") : "");
   }
   if (body.outcome !== "accepted") {
     add(
       "DECLARED_OUTCOME",
-      "version 1 declares accepted alone: refused is a person's no or a contest's (d84 P3; d91(a)), a finding is countersigned by the doer (d43), and a not yet would need reasons and keep a trace of someone's not being accepted (d49)",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("version 1 declares accepted alone: refused is a person's no or a contest's (d84 P3; d91(a)), a finding is countersigned by the doer (d43), and a not yet would need reasons and keep a trace of someone's not being accepted (d49)") : "",
     );
   }
   const ref = body.reference;
   if (ref.kind !== "attestation" || ref.id !== undefined || ref.version !== undefined) {
-    add("DECLARED_REFERENCE", "a declared decision names one receipt and nothing else — {kind: attestation, sha256}, with no id and no version — and version 1 cites no rule (ADR-0050 §2.4)");
+    add("DECLARED_REFERENCE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a declared decision names one receipt and nothing else — {kind: attestation, sha256}, with no id and no version — and version 1 cites no rule (ADR-0050 §2.4)") : "");
   }
   if (body.statement !== DECLARED_DECISION_STATEMENT) {
-    add("DECLARED_STATEMENT", `its statement is the pinned words, exactly: "${DECLARED_DECISION_STATEMENT}" — free words could name or describe a person, and a format cannot read a name`);
+    add("DECLARED_STATEMENT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`its statement is the pinned words, exactly: "${DECLARED_DECISION_STATEMENT}" — free words could name or describe a person, and a format cannot read a name`) : "");
   }
   if (body.reasons !== undefined) {
-    add("DECLARED_REASONS", "a declared decision carries no reasons: a code can describe a person without naming one, and the format cannot tell which");
+    add("DECLARED_REASONS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a declared decision carries no reasons: a code can describe a person without naming one, and the format cannot tell which") : "");
   }
   if (body.counterparty !== undefined || body.counterpartyMandate !== undefined || body.grade !== undefined) {
-    add("DECLARED_SUBJECT", "a declared decision names no party but its declarer: a counterparty, its mandate or its grade would name someone the decision is about");
+    add("DECLARED_SUBJECT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a declared decision names no party but its declarer: a counterparty, its mandate or its grade would name someone the decision is about") : "");
   }
   if (body.mandate !== undefined) {
-    add("DECLARED_MANDATE", "an organisation signs its declaration as itself, under no mandate: a delegate's key may be a person's, as a seat's is");
+    add("DECLARED_MANDATE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an organisation signs its declaration as itself, under no mandate: a delegate's key may be a person's, as a seat's is") : "");
   }
   if (body.credentialStatus !== undefined) {
     // A URL is read for an email address only, as everywhere in the kernel (findPersonIdentity).
     const hit = findPersonIdentity(body.credentialStatus.statusListCredential);
-    if (hit !== null) add("DECLARED_PERSON_IDENTITY", `its status list's address holds ${hit.what} — the list is the declarer's own, and no address of it names a person`);
+    if (hit !== null) add("DECLARED_PERSON_IDENTITY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`its status list's address holds ${hit.what} — the list is the declarer's own, and no address of it names a person`) : "");
   }
   if (!isDidWeb(body.issuer) && opts.listed !== true) {
     add(
       "DECLARER_NOT_AN_ORGANISATION",
-      "nothing shows this declarer is an organisation: a did:kash is a key, which anyone can make — a declarer is a did:web, or a did:kash that a pinned, current trust list lists for the attestation tag (d91(f))",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("nothing shows this declarer is an organisation: a did:kash is a key, which anyone can make — a declarer is a did:web, or a did:kash that a pinned, current trust list lists for the attestation tag (d91(f))") : "",
     );
   }
   return out;
@@ -206,10 +209,10 @@ export interface DeclaredDecisionCheck {
 }
 
 const NOT_A_RECORD_OF_TRUTH =
-  "what was presented as the receipt is not a record of truth under application/vnd.kash.attestation+json — version 1 reads no countersigned record as the receipt (ADR-0050 §2.5)";
+  (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("what was presented as the receipt is not a record of truth under application/vnd.kash.attestation+json — version 1 reads no countersigned record as the receipt (ADR-0050 §2.5)") : "";
 
 /** Why a text is not one envelope, in `parseEnvelope`'s words, which repeat nothing the text holds. */
-const whyNotOneEnvelope = (err: unknown): string => (err instanceof AttestError ? err.message.replace(/^\[[A-Z_]+\]\s*/, "") : "the text does not read as an envelope");
+const whyNotOneEnvelope = (err: unknown): string => (err instanceof AttestError ? err.message.replace(/^\[[A-Z_]+\]\s*/, "") : (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the text does not read as an envelope") : "");
 
 /** A caller's keys, and a self-certifying keyid as itself wherever they have no answer for it. */
 const orItself =
@@ -234,7 +237,7 @@ async function readReceipt(
     try {
       r = parseEnvelope(r);
     } catch (err) {
-      problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: `${NOT_A_RECORD_OF_TRUTH}; its text is not one envelope — ${whyNotOneEnvelope(err)}` });
+      problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${NOT_A_RECORD_OF_TRUTH}; its text is not one envelope — ${whyNotOneEnvelope(err)}`) : "" });
       return null;
     }
   }
@@ -247,11 +250,11 @@ async function readReceipt(
   try {
     sha = await payloadSha256(envelope);
   } catch {
-    problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: "what was presented as the receipt has a payload that does not read" });
+    problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("what was presented as the receipt has a payload that does not read") : "" });
     return null;
   }
   if (sha !== declaration.reference.sha256) {
-    problems.push({ code: "RECEIPT_MISMATCH", message: "the receipt presented is not the one this declaration names: the SHA-256 of its payload differs" });
+    problems.push({ code: "RECEIPT_MISMATCH", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the receipt presented is not the one this declaration names: the SHA-256 of its payload differs") : "" });
     return null;
   }
   const check = await verifyAttestationRecord(envelope, {
@@ -266,14 +269,14 @@ async function readReceipt(
   if (check.body.kind !== "receipt") {
     problems.push({
       code: "RECEIPT_NOT_A_RECEIPT",
-      message: `the record named is a${check.body.kind === "assurance" ? "n" : ""} ${check.body.kind}, not a receipt: a declaration is made on the other side's acceptance — never on a contest, which is its subject's own word, a finding, or another declaration`,
+      message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the record named is a${check.body.kind === "assurance" ? "n" : ""} ${check.body.kind}, not a receipt: a declaration is made on the other side's acceptance — never on a contest, which is its subject's own word, a finding, or another declaration`) : "",
     });
     return null;
   }
   if (check.body.practice === true && declaration.practice !== true) {
     problems.push({
       code: "DECLARED_ON_PRACTICE",
-      message: "the receipt is marked practice and this declaration is not: a real declaration never stands on a practice receipt — a practice declaration may name any receipt, and reads as practice",
+      message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the receipt is marked practice and this declaration is not: a real declaration never stands on a practice receipt — a practice declaration may name any receipt, and reads as practice") : "",
     });
   }
   if (isDidWeb(check.body.issuer) || (check.body.counterparty !== undefined && isDidWeb(check.body.counterparty))) {
@@ -386,7 +389,7 @@ export async function verifyDeclaredDecision(record: DsseEnvelope | string, opts
     if (others > 0) {
       problems.push({
         code: "DECLARED_SIGNERS",
-        message: `${others === 1 ? "a signature is not the declarer's, or does not check" : `${others} signatures are not the declarer's, or do not check`} — an organisation alone signs its declaration, as itself and under its bare name (a did:web's fragment counts only where the resolver given answers for that exact keyid); a second key may be a person's`,
+        message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${others === 1 ? "a signature is not the declarer's, or does not check" : `${others} signatures are not the declarer's, or do not check`} — an organisation alone signs its declaration, as itself and under its bare name (a did:web's fragment counts only where the resolver given answers for that exact keyid); a second key may be a person's`) : "",
       });
     }
 

@@ -1,14 +1,25 @@
 # @kashscript/wallet
 
-The wallet component: records held on the holder's own device, with **keys first and no account**. It receives records, holds them sealed and deletes them at expiry for real, answers a request with one yes and never the data, keeps the holder's own log, checks anyone's receipt offline, and exports everything as one documented file. Apache-2.0: holding, presenting and checking are free, and a stranger can build a competing wallet from [the spec](../../specs/wallet.md) and [the holder contract](../../specs/holder-contract.md).
+The wallet component: records held on the holder's own device, with **keys first and no account**. It receives records, holds them sealed and deletes them at expiry for real, answers a request with one yes and never the data, accepts a receipt with the person's own signatures, keeps the holder's own log, checks anyone's receipt offline, and exports everything as one documented file. Apache-2.0: holding, presenting and checking are free, and a stranger can build a competing wallet from [the spec](../../specs/wallet.md) and [the holder contract](../../specs/holder-contract.md).
 
-> **On npm, `alpha` is `0.1.0-alpha.16` and `latest` is `0.1.0-alpha.6`; `0.1.0-alpha.12` and `0.1.0-alpha.13` are deprecated** `[v 12-24, npm view]`.
+> **On 2026-12-25, before `0.1.0-alpha.18` was published, npm held `0.1.0-alpha.16` under `alpha` and `0.1.0-alpha.6` under `latest`, with `0.1.0-alpha.12` and `0.1.0-alpha.13` deprecated** `[v 12-25, npm view]`. `npm view @kashscript/wallet dist-tags` says what it holds now.
 >
 > - A door's decision is kept (TM-29i, `0.1.0-alpha.12`).
 > - A door's request is signed (TM-29r, `0.1.0-alpha.13`). So `doors` offers a door's copy only to a request that door signed, and sends it only to the `response_uri` its signature covers. An unsigned request is answered with no copy kept as a door's.
 > - **The ask path holds too** (TM-29w, `0.1.0-alpha.14`). A request object must be typed and name nothing in `crit`, and an ask under `decentralized_identifier:` is refused. A verifier's kept copies go only to a request whose signature was checked under its own identifier. Every other ask gets fresh copies. The yes sends only a view the wallet made, unchanged since. A copy is the door's, or the verifier's, once the send has begun (`SEND_UNCONFIRMED` if no 2xx comes back). A door's decision is waited for 30 days from the yes, the founder's number. A copy's key is named before it is made, and its proof names the key by `jwk`. **In `0.1.0-alpha.14`, two yeses at once can still show one copy to two parties, a keep choice is kept as the app hands it back, two tabs over one store can end each other's waiting decisions, and two wallets made over one phone's store are two runs.** `0.1.0-alpha.16` closes all four.
 >
-> This tree is **`0.1.0-alpha.17`, not published** (KS-W1). It needs `@kashscript/attest` `0.3.0-alpha.12` and `@kashscript/predicate` `0.3.0-alpha.14`. What a caller does differently from `0.1.0-alpha.16`:
+> **`0.1.0-alpha.18`** (KS-W2) carries `0.1.0-alpha.17` (KS-W1), which was not published by itself. It needs `@kashscript/attest` `0.3.0-alpha.13` and `@kashscript/predicate` `0.3.0-alpha.15`. What a caller does differently from `0.1.0-alpha.17`:
+>
+> - **Accept a receipt through the wallet's own call** (KS-W2): `countersign.open`, `accept`, `signed` and `send`, below and in `specs/wallet.md` §6. An app that reached inside the wallet for this gives up its reach, and its own checks of the signatures, the window, the digest and what was signed before: they are in the call. What stays the app's is to decode the link it was given, to show the view whole and each text by itself in its own direction, to see that the requester and the words are the ones it expects, to ask the person about the switch, and to post `body` where the request names no address, which is every request today.
+> - **On an older wallet the call is not there.** An app that may meet one asks `typeof wallet.countersign?.accept === "function"`.
+> - **A list of every error code** gains twelve: `SUBJECT_INVALID`, `STATEMENT_REFUSED`, `REQUEST_SIGNATURE_INVALID`, `SUBJECT_SIGNATURE_INVALID`, `SUBJECT_NOT_THEIRS`, `SUBJECT_MISMATCH`, `REQUEST_WINDOW_TOO_LONG`, `REQUEST_NOT_YET_VALID`, `REQUEST_EXPIRED`, `ALREADY_COUNTERSIGNED`, `NOWHERE_TO_SEND`, `ACCEPTANCE_UNCONFIRMED`. Each has its sentence.
+> - **An app that writes the whole copy itself** adds one line: `notProvenAccept`. One that overrides some of it changes nothing.
+> - **`check` answers `practice: true` in two cases more:** a signer a pinned list puts at grade 0, whose words already said so, and a receipt this wallet's own practice keys accepted.
+> - **A record's local note may hold `sent`** (`unconfirmed` or `confirmed`): an acceptance `countersign.send` posted. It is in no export.
+> - **A call may end in the runtime's own error,** a `RangeError`, where the device had no memory left for a moment. It is no refusal and says nothing of the request or the record: call again.
+> - **Nothing to change, and true now:** a choice turned while a place's key is being made, or while the phone asks for a signature, is kept, and a thank-you can be used with a place whose receipt was accepted · a newer trust or status list is written before the older one goes · what is kept and cannot be read is said to be damaged (`VAULT_CORRUPT`), never taken for nothing.
+>
+> What a caller of `0.1.0-alpha.17` does differently from `0.1.0-alpha.16`:
 >
 > - **An export may leave something out, and says so** (KS-W1). `exportAll()` gives `leftOut`: each record or list that attest refuses today, by its slot or its own id, with attest's reasons. The rest leaves, where before one such record refused the whole file (`EXPORT_INVALID`). Show `copy.exportLeftOut` with the count when it is not empty. What is left out is still in the wallet.
 > - **A record this device can't open no longer stops the others** (KS-W1). `records.list()` gives those that open, and `records.unreadable()` the slots of those that don't. While it names any, show `copy.recordsUnreadable` with the count. Only the person removes one (`records.remove(slot)`); never do it for them.
@@ -52,6 +63,14 @@ const door = await wallet.doors.open(scannedDoorRequest); // a door's rule, chec
 const sent = await wallet.doors.send(door);              // on the person's yes; or wallet.doors.no(door)
 sent.decision;                                           // the door's decision, kept as that door's one copy — or waiting
 await wallet.receive.resume();                           // collects a decision a person made later; never by push
+
+const receipt = await wallet.countersign.open(request, record); // a receipt to accept: checked, nothing signed
+// show receipt.statement, .lines, .record.payload, .words and .notProven; ask about the switch while receipt.proof is "unset"
+const accepted = await wallet.countersign.accept(receipt);      // on the person's yes; declining is not calling it
+if (accepted.status === "signed") {
+  if (accepted.sendsTo !== null) await wallet.countersign.send(accepted); // to the address the request itself signs
+  else await postToTheIssuer(accepted.body);                    // yours: no request names an address yet
+}
 
 const file = await wallet.exportAll({ passphrase });     // keys only when asked, encrypted
 wallet.lock();                                           // when the app goes to the background

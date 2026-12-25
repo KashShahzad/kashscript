@@ -3,7 +3,7 @@
 **`specs/presentation.md` — v1.8 · 2026-12-24 (v1, 2026-09-25, PL-3; the changelog says what each version changed) · verification in `@kashscript/attest/exchange` and `@kashscript/attest/sd-jwt` (Apache-2.0).**
 Decisions: ECOSYSTEM d27.2, d36, d41, d42 §5, d43, d47(d), d49 · builds on [the holder contract](holder-contract.md) · schema: [`schemas/ask.schema.json`](schemas/ask.schema.json).
 
-> **What exists, and what does not.** The formats and every verification step are built in attest source (`0.2.0-alpha.1`), with conformance vectors, and **unpublished** — a prerelease publish is founder-terminal. No wallet (PL-6), ask library (PL-8) or verifier endpoint exists. Nothing here has run with a person.
+> **What exists, and what does not.** The formats and every verification step are built in attest, with conformance vectors. **attest has been on npm with them since `0.2.0-alpha.1`, published 2026-09-25** `[v 12-25, npm view]`; the changelog says what each later version of this specification changed, and `npm view @kashscript/attest versions` says which releases are there. When v1 was written (2026-09-25), no wallet (PL-6), ask library (PL-8) or verifier endpoint existed. A wallet, `@kashscript/wallet`, has been on npm since 2026-09-26. Nothing here has run with a person.
 
 ## 0. The rule
 

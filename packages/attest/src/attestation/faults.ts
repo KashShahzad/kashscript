@@ -27,6 +27,9 @@ import {
   type ScopedKind,
 } from "./lexicon";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export type AttestationFaultCode =
   | "SHAPE"
   | "OUTCOME_FOR_KIND"
@@ -136,52 +139,52 @@ export function attestationFaults(body: AttestationBody): readonly Fault<Attesta
   if (!OUTCOMES_BY_KIND[body.kind].includes(body.outcome)) {
     add(
       "OUTCOME_FOR_KIND",
-      body.kind === "receipt" && body.outcome === "refused"
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (body.kind === "receipt" && body.outcome === "refused"
         ? "a receipt is accepted or not yet, never refused — a decline leaves no trace (d49); a refusal is a person's decision under a rule (kash.decision, d84 P3)"
-        : `a ${body.kind} carries ${OUTCOMES_BY_KIND[body.kind].join(" or ")}, not ${body.outcome} (d91(a))`,
+        : `a ${body.kind} carries ${OUTCOMES_BY_KIND[body.kind].join(" or ")}, not ${body.outcome} (d91(a))`) : "",
     );
   }
   if (!REFERENCES_BY_KIND[body.kind].includes(body.reference.kind)) {
-    add("REFERENCE_FOR_KIND", `a ${body.kind} is made against ${REFERENCES_BY_KIND[body.kind].join(", ")} — not a ${body.reference.kind} (d91(a))`);
+    add("REFERENCE_FOR_KIND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a ${body.kind} is made against ${REFERENCES_BY_KIND[body.kind].join(", ")} — not a ${body.reference.kind} (d91(a))`) : "");
   }
   if (isPublicReference(body.reference.kind)) {
-    if (body.reference.id === undefined || body.reference.version === undefined) add("PUBLIC_REFERENCE", "a rule or a standard is cited by its library id, its version and its hash (d91(a))");
+    if (body.reference.id === undefined || body.reference.version === undefined) add("PUBLIC_REFERENCE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a rule or a standard is cited by its library id, its version and its hash (d91(a))") : "");
   } else if (body.reference.id !== undefined) {
-    add("PRIVATE_REFERENCE_ID", "a private reference is cited by its hash, and its version when it has one — a book's own id would be a second string to join on and a key to look up by (d41)");
+    add("PRIVATE_REFERENCE_ID", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a private reference is cited by its hash, and its version when it has one — a book's own id would be a second string to join on and a key to look up by (d41)") : "");
   }
   if ((body.outcome === "not-yet" || body.kind === "contest") && (body.reasons === undefined || body.reasons.length === 0)) {
-    add("REASONS", body.kind === "contest" ? "a contest gives its grounds" : "a not yet says what is missing (d85(e))");
+    add("REASONS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (body.kind === "contest" ? "a contest gives its grounds" : "a not yet says what is missing (d85(e))") : "");
   }
-  if (body.kind === "contest" && body.contests === undefined) add("CONTESTS", "a contest names the decision it contests, by the content id of the copy its subject holds");
-  if (body.kind !== "contest" && body.contests !== undefined) add("CONTESTS", "only a contest names a decision it contests");
+  if (body.kind === "contest" && body.contests === undefined) add("CONTESTS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a contest names the decision it contests, by the content id of the copy its subject holds") : "");
+  if (body.kind !== "contest" && body.contests !== undefined) add("CONTESTS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only a contest names a decision it contests") : "");
 
   const cp = COUNTERPARTY_BY_KIND[body.kind];
   if (cp === "required" && body.counterparty === undefined) {
-    add("COUNTERPARTY_FOR_KIND", body.kind === "receipt" ? "a receipt is the other side's acceptance: it names the counterparty whose signature completes it (d91(a); d41: two signatures or it is not proof)" : "a finding is countersigned by the doer: it names them (d43)");
+    add("COUNTERPARTY_FOR_KIND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (body.kind === "receipt" ? "a receipt is the other side's acceptance: it names the counterparty whose signature completes it (d91(a); d41: two signatures or it is not proof)" : "a finding is countersigned by the doer: it names them (d43)") : "");
   }
-  if (cp === "never" && body.counterparty !== undefined) add("COUNTERPARTY_FOR_KIND", "a contest is the subject's own word, signed by the subject alone (d91(a))");
-  if (body.counterparty !== undefined && body.counterparty === body.issuer) add("COUNTERPARTY_IS_ISSUER", "the counterparty is the other side — one party signing twice is one signature (d26)");
+  if (cp === "never" && body.counterparty !== undefined) add("COUNTERPARTY_FOR_KIND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a contest is the subject's own word, signed by the subject alone (d91(a))") : "");
+  if (body.counterparty !== undefined && body.counterparty === body.issuer) add("COUNTERPARTY_IS_ISSUER", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the counterparty is the other side — one party signing twice is one signature (d26)") : "");
   if (body.counterparty !== undefined && !KEY_DID_PATTERN.test(body.counterparty) && body.grade !== 3) {
-    add("COUNTERPARTY_WEB", "a did:web counterparty is an organisation signing as itself, at grade 3; a person signs with a key made for this one relationship (d41; d62(d)2–3)");
+    add("COUNTERPARTY_WEB", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a did:web counterparty is an organisation signing as itself, at grade 3; a person signs with a key made for this one relationship (d41; d62(d)2–3)") : "");
   }
   if (body.counterpartyMandate !== undefined) {
-    if (body.counterparty === undefined) add("COUNTERPARTY_MANDATE", "a counterparty's mandate needs the counterparty it was granted by");
-    else if (principalOfMandateId(body.counterpartyMandate.id) !== body.counterparty) add("COUNTERPARTY_MANDATE", "the counterparty's mandate is one the counterparty granted — its id is under the counterparty's DID (d91(a))");
+    if (body.counterparty === undefined) add("COUNTERPARTY_MANDATE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a counterparty's mandate needs the counterparty it was granted by") : "");
+    else if (principalOfMandateId(body.counterpartyMandate.id) !== body.counterparty) add("COUNTERPARTY_MANDATE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the counterparty's mandate is one the counterparty granted — its id is under the counterparty's DID (d91(a))") : "");
   }
   if ((body.kind === "receipt" || body.kind === "finding") && body.practice !== true && body.grade === undefined) {
-    add("GRADE_REQUIRED", "outside practice, a receipt or a finding states its counterparty's grade — grade 1 is the minimum for a customer (d91(d))");
+    add("GRADE_REQUIRED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("outside practice, a receipt or a finding states its counterparty's grade — grade 1 is the minimum for a customer (d91(d))") : "");
   }
-  if (body.grade !== undefined && body.counterparty === undefined) add("GRADE_WITHOUT_COUNTERPARTY", "the grade is the counterparty's signing ceremony's (d91(d)) — with no counterparty there is nothing to grade");
-  if (body.grade === 0 && body.practice !== true) add("GRADE_ZERO_PRACTICE", "grade 0 — a one-time browser key — is practice only, never a customer's record (d91(d))");
-  if (!(Date.parse(body.expiresAt) > Date.parse(body.claimedAt))) add("DATES", "an attestation expires after it is made (d27.5)");
+  if (body.grade !== undefined && body.counterparty === undefined) add("GRADE_WITHOUT_COUNTERPARTY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the grade is the counterparty's signing ceremony's (d91(d)) — with no counterparty there is nothing to grade") : "");
+  if (body.grade === 0 && body.practice !== true) add("GRADE_ZERO_PRACTICE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("grade 0 — a one-time browser key — is practice only, never a customer's record (d91(d))") : "");
+  if (!(Date.parse(body.expiresAt) > Date.parse(body.claimedAt))) add("DATES", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an attestation expires after it is made (d27.5)") : "");
   if (body.mandate !== undefined && principalOfMandateId(body.mandate.id) !== body.issuer) {
-    add("MANDATE_PRINCIPAL", "a cited mandate is one the issuer granted — its id is under the issuer's DID (d91(a))");
+    add("MANDATE_PRINCIPAL", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a cited mandate is one the issuer granted — its id is under the issuer's DID (d91(a))") : "");
   }
   const said = statementProblem(body.statement);
-  if (said !== null) add("PERSON_IDENTITY", `the statement holds ${said} — it is plain words about the work, never a person's contact, link or identifier`);
+  if (said !== null) add("PERSON_IDENTITY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the statement holds ${said} — it is plain words about the work, never a person's contact, link or identifier`) : "");
   if (body.reference.id !== undefined) {
     const hit = findPersonIdentity(body.reference.id);
-    if (hit !== null) add("PERSON_IDENTITY", `the reference's id holds ${hit.what} — a library id names a rule or a standard, never a person`);
+    if (hit !== null) add("PERSON_IDENTITY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the reference's id holds ${hit.what} — a library id names a rule or a standard, never a person`) : "");
   }
   if (body.batch !== undefined) batchFaults(body, add);
   return out;
@@ -196,30 +199,30 @@ function batchFaults(body: AttestationBody, add: (code: AttestationFaultCode, me
   const b = body.batch!;
   const seal = b.seal;
   const plan = seal.plan;
-  if (body.kind !== "receipt") add("BATCH_KIND", "a batch rides only on a receipt: the other side's acceptance of the items (d91(a))");
-  if (body.reference.kind !== "artefact") add("BATCH_REFERENCE", "a batch's receipt is made against the batch itself: an artefact reference naming the seal's digest");
+  if (body.kind !== "receipt") add("BATCH_KIND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch rides only on a receipt: the other side's acceptance of the items (d91(a))") : "");
+  if (body.reference.kind !== "artefact") add("BATCH_REFERENCE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch's receipt is made against the batch itself: an artefact reference naming the seal's digest") : "");
   if (body.counterparty !== undefined && !KEY_DID_PATTERN.test(body.counterparty)) {
-    add("BATCH_BY_A_PERSON", "a person answers for a batch, with a key made for this relationship — never an organisation's own key, which a machine can hold (d84 P3; d88)");
+    add("BATCH_BY_A_PERSON", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a person answers for a batch, with a key made for this relationship — never an organisation's own key, which a machine can hold (d84 P3; d88)") : "");
   }
-  if (body.grade === 3) add("BATCH_BY_A_PERSON", "grade 3 is the organisation signing as itself, which a machine can do — a person answers for a batch (d84 P3; d88)");
+  if (body.grade === 3) add("BATCH_BY_A_PERSON", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("grade 3 is the organisation signing as itself, which a machine can do — a person answers for a batch (d84 P3; d88)") : "");
 
   let sane = true;
   const limit = (message: string): void => {
     sane = false;
     add("BATCH_LIMITS", message);
   };
-  if (plan.sample > seal.size) limit("a draw takes at most every item in the batch");
-  if (plan.accept >= plan.sample) limit("a plan accepts fewer short items than it draws — one that accepts as many passes anything, and bounds nothing");
+  if (plan.sample > seal.size) limit((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a draw takes at most every item in the batch") : "");
+  if (plan.accept >= plan.sample) limit((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a plan accepts fewer short items than it draws — one that accepts as many passes anything, and bounds nothing") : "");
   const a = alphaProblem(plan.alpha);
   if (a !== null) limit(a);
 
   const census = plan.sample === seal.size;
   if (census && (seal.draw !== undefined || b.stamp !== undefined || b.blocks !== undefined || b.coinbase !== undefined)) {
-    add("BATCH_CENSUS", "a census checks every item: it carries no draw, stamp, blocks or coinbase");
+    add("BATCH_CENSUS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a census checks every item: it carries no draw, stamp, blocks or coinbase") : "");
   }
   // The coinbase is the draw block's own word for its height (BIP34; PY-5r): without it, the headers could end at any block.
   if (!census && (seal.draw === undefined || b.stamp === undefined || b.blocks === undefined || b.coinbase === undefined)) {
-    add("BATCH_CENSUS", "a sampled batch names its draw block in the seal and carries the stamp, the blocks, and the draw block's coinbase that names its height");
+    add("BATCH_CENSUS", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a sampled batch names its draw block in the seal and carries the stamp, the blocks, and the draw block's coinbase that names its height") : "");
   }
 
   let foundSane = true;
@@ -227,18 +230,18 @@ function batchFaults(body: AttestationBody, add: (code: AttestationFaultCode, me
     const pos = b.found[k]!;
     if (pos >= seal.size || (k > 0 && pos <= b.found[k - 1]!)) {
       foundSane = false;
-      add("BATCH_FOUND", "the positions found short are listed once each, ascending, each inside the batch");
+      add("BATCH_FOUND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the positions found short are listed once each, ascending, each inside the batch") : "");
       break;
     }
   }
   if (b.found.length > plan.sample) {
     foundSane = false;
-    add("BATCH_FOUND", "more positions are found short than the plan draws");
+    add("BATCH_FOUND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("more positions are found short than the plan draws") : "");
   }
 
   if (b.found.length > plan.accept) {
     if (body.outcome === "accepted") {
-      add("BATCH_OVER_PLAN", `${b.found.length} were found short and the plan accepts at most ${plan.accept}: the batch can only be answered not yet — never accepted, and never an automatic no (d84 P3)`);
+      add("BATCH_OVER_PLAN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${b.found.length} were found short and the plan accepts at most ${plan.accept}: the batch can only be answered not yet — never accepted, and never an automatic no (d84 P3)`) : "");
     } else if (!(body.reasons ?? []).includes(OVER_PLAN_REASON)) {
       add("BATCH_OVER_PLAN", `a not yet over the plan says so: its reasons include ${OVER_PLAN_REASON}`);
     }
@@ -251,15 +254,15 @@ function batchFaults(body: AttestationBody, add: (code: AttestationFaultCode, me
   // Two evaluations each, never a search (batch.md §4): a fault says which way a figure is off; the maker's
   // limitOf and boundOf find the exact one. A search here let a record shaped to be wrong hold a checker for
   // minutes (PY-5r).
-  const chance = `a chance of ${plan.alpha.num} in ${plan.alpha.den}`;
+  const chance = (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a chance of ${plan.alpha.num} in ${plan.alpha.den}`) : "";
   const lv = limitVerdict({ size: seal.size, sample: plan.sample, accept: plan.accept, alpha: plan.alpha, limit: plan.limit });
   if (lv !== "exact") {
-    add("BATCH_PLAN", `the plan's limit, ${plan.limit}, is ${lv}: with ${plan.sample} drawn, ${plan.accept} accepted and ${chance}, the exact limit is ${lv === "too high" ? "lower" : "higher"} — limitOf finds it; a checker never searches`);
+    add("BATCH_PLAN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the plan's limit, ${plan.limit}, is ${lv}: with ${plan.sample} drawn, ${plan.accept} accepted and ${chance}, the exact limit is ${lv === "too high" ? "lower" : "higher"} — limitOf finds it; a checker never searches`) : "");
   }
   if (!foundSane) return;
   const bv = boundVerdict({ size: seal.size, sample: plan.sample, found: b.found.length, alpha: plan.alpha, bound: b.bound });
   if (bv !== "exact") {
-    add("BATCH_BOUND", `the bound, ${b.bound}, is ${bv}: with ${b.found.length} found short among ${plan.sample} drawn and ${chance}, the exact bound is ${bv === "too high" ? "lower" : "higher"} — boundOf finds it; a checker never searches`);
+    add("BATCH_BOUND", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the bound, ${b.bound}, is ${bv}: with ${b.found.length} found short among ${plan.sample} drawn and ${chance}, the exact bound is ${bv === "too high" ? "lower" : "higher"} — boundOf finds it; a checker never searches`) : "");
   }
 }
 
@@ -272,27 +275,27 @@ export function mandateFaults(body: MandateBody): readonly Fault<MandateFaultCod
   const s = body.scope;
   const kind = body.delegate.kind;
 
-  if (principalOfMandateId(body.id) !== body.principal) add("ID_PRINCIPAL", "a mandate's id is under its principal's DID");
-  if (body.delegate.key === body.principal) add("DELEGATE_IS_PRINCIPAL", "a principal signing as itself needs no mandate (d91(a))");
+  if (principalOfMandateId(body.id) !== body.principal) add("ID_PRINCIPAL", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a mandate's id is under its principal's DID") : "");
+  if (body.delegate.key === body.principal) add("DELEGATE_IS_PRINCIPAL", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a principal signing as itself needs no mandate (d91(a))") : "");
   if ([s.kinds, s.outcomes, s.dsts, s.profiles, s.references].every((x) => x === undefined || x.length === 0)) {
-    add("SCOPE_EMPTY", "a mandate is bounded: it names the kinds, outcomes, tags, profiles or references it covers (d91(a): with scope and expiry)");
+    add("SCOPE_EMPTY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a mandate is bounded: it names the kinds, outcomes, tags, profiles or references it covers (d91(a): with scope and expiry)") : "");
   }
   // A refusal carries a person-role signature: only a seat or a representative may carry one (d91(f)).
   if ((kind === "agent" || kind === "desk" || kind === "organisation") && (s.outcomes === undefined || s.outcomes.includes("refused"))) {
-    add("MACHINE_REFUSAL", `a${kind === "agent" ? "n agent" : kind === "desk" ? " desk" : "nother organisation"}'s mandate names its outcomes, and refused is never one — a refusal carries a person-role signature and never a machine mandate (d91(f); d84 P3)`);
+    add("MACHINE_REFUSAL", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a${kind === "agent" ? "n agent" : kind === "desk" ? " desk" : "nother organisation"}'s mandate names its outcomes, and refused is never one — a refusal carries a person-role signature and never a machine mandate (d91(f); d84 P3)`) : "");
   }
   if (kind === "agent" && (s.kinds === undefined || s.kinds.some((k) => !AGENT_KINDS.includes(k)))) {
-    add("AGENT_SCOPE", "an agent's mandate names its kinds, and they are receipts only — agents prepare and carry; they never decide, judge a deviation, assure or contest (d88; d84 F; d43)");
+    add("AGENT_SCOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an agent's mandate names its kinds, and they are receipts only — agents prepare and carry; they never decide, judge a deviation, assure or contest (d88; d84 F; d43)") : "");
   }
   if (kind === "desk" && (s.kinds === undefined || s.kinds.some((k) => k !== "decision"))) {
-    add("DESK_DECIDES_ONLY", "a desk's mandate is to apply a rule author's standing yes: decisions only (d91(a); d84 P3)");
+    add("DESK_DECIDES_ONLY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a desk's mandate is to apply a rule author's standing yes: decisions only (d91(a); d84 P3)") : "");
   }
   const from = Date.parse(body.dates.from);
   const until = Date.parse(body.dates.until);
-  if (!(until > from) || until - from > MAX_MANDATE_DAYS * DAY_MS) add("DATES", `a mandate ends after it starts, and within ${MAX_MANDATE_DAYS} days (d43: everything renews)`);
+  if (!(until > from) || until - from > MAX_MANDATE_DAYS * DAY_MS) add("DATES", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a mandate ends after it starts, and within ${MAX_MANDATE_DAYS} days (d43: everything renews)`) : "");
   if (body.delegate.role !== undefined) {
     const said = statementProblem(body.delegate.role);
-    if (said !== null) add("PERSON_IDENTITY", `the role holds ${said} — a mandate names a role and a key, never a person (d97: a seat is a sign-in with a mandate, never a file on a person)`);
+    if (said !== null) add("PERSON_IDENTITY", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the role holds ${said} — a mandate names a role and a key, never a person (d97: a seat is a sign-in with a mandate, never a file on a person)`) : "");
   }
   return out;
 }

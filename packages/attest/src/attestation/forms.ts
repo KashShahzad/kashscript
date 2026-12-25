@@ -48,6 +48,9 @@ import {
   type Reference,
 } from "./lexicon";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** The record of truth's payloadType. Registered in `../dst`. */
 export const ATTESTATION_DST = "application/vnd.kash.attestation+json" as const;
 /** A mandate's payloadType. Registered in `../dst`. */
@@ -233,14 +236,14 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
     "whether the counterparty is independent of the issuer — a signature shows a key, not who holds it (d26; d91(d))",
   ];
   const fail = (code: RecordProblemCode, message: string): RecordCheck => ({ ok: false, body: null, contentId: null, problems: [...problems, { code, message }], notChecked });
-  if (record === null || typeof record !== "object" || typeof record.payload !== "string" || !Array.isArray(record.signatures)) return fail("MALFORMED", "not a DSSE envelope");
-  if (record.payloadType !== ATTESTATION_DST) return fail("WRONG_TYPE", `the payloadType is not ${ATTESTATION_DST}`);
+  if (record === null || typeof record !== "object" || typeof record.payload !== "string" || !Array.isArray(record.signatures)) return fail("MALFORMED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a DSSE envelope") : "");
+  if (record.payloadType !== ATTESTATION_DST) return fail("WRONG_TYPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the payloadType is not ${ATTESTATION_DST}`) : "");
   const p = readPayload(record);
-  if (p === null) return fail("MALFORMED", "the payload is not JSON");
+  if (p === null) return fail("MALFORMED", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the payload is not JSON") : "");
   const checked = checkAttestation(p.json);
   if (!checked.ok || checked.body === null) return fail("ATTESTATION_INVALID", checked.faults.map((f) => `${f.code}: ${f.message}`).join("; "));
   const body = checked.body;
-  if (!sameBytes(p.bytes, canonicalizeBytes(body))) problems.push({ code: "NOT_CANONICAL", message: "the payload is not the body's RFC 8785 canonical form" });
+  if (!sameBytes(p.bytes, canonicalizeBytes(body))) problems.push({ code: "NOT_CANONICAL", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the payload is not the body's RFC 8785 canonical form") : "" });
   const contentId = await payloadSha256(record);
 
   let verified: readonly string[] = [];
@@ -255,7 +258,7 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
   const issuerNames = [nameOf(body.issuer)];
   let issuerMandateKeyids: readonly string[] = [];
   if (body.mandate === undefined) {
-    if (!signers.has(nameOf(body.issuer))) problems.push({ code: "ISSUER_SIGNATURE", message: "the issuer's signature does not check" });
+    if (!signers.has(nameOf(body.issuer))) problems.push({ code: "ISSUER_SIGNATURE", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the issuer's signature does not check") : "" });
   } else {
     const m = await mandateProblems(opts.mandate, body.mandate, body.issuer, body, signers, resolveKey);
     if (m.delegate !== null) issuerNames.push(m.delegate);
@@ -266,7 +269,7 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
     const counterpartyNames = [nameOf(body.counterparty)];
     let counterpartyMandateKeyids: readonly string[] = [];
     if (body.counterpartyMandate === undefined) {
-      if (!signers.has(nameOf(body.counterparty))) problems.push({ code: "COUNTERPARTY_SIGNATURE", message: "the counterparty's signature does not check — one signature is a request, not a record (d41)" });
+      if (!signers.has(nameOf(body.counterparty))) problems.push({ code: "COUNTERPARTY_SIGNATURE", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the counterparty's signature does not check — one signature is a request, not a record (d41)") : "" });
     } else {
       const m = await mandateProblems(opts.counterpartyMandate, body.counterpartyMandate, body.counterparty, body, signers, resolveKey);
       if (m.delegate !== null) counterpartyNames.push(m.delegate);
@@ -279,7 +282,7 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
     const issuerSide = sideOf(issuerNames, verified, issuerMandateKeyids, keys);
     const counterpartySide = sideOf(counterpartyNames, verified, counterpartyMandateKeyids, keys);
     if ([...issuerSide].some((x) => counterpartySide.has(x))) {
-      problems.push({ code: "COUNTERPARTY_SIGNATURE", message: "one key answers for both the issuer and the counterparty — one key signing is one signature, not two (d26; d41)" });
+      problems.push({ code: "COUNTERPARTY_SIGNATURE", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("one key answers for both the issuer and the counterparty — one key signing is one signature, not two (d26; d41)") : "" });
     }
   }
   if (body.supersedes !== undefined) {
@@ -287,9 +290,9 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
     else {
       const old = readPayload(opts.superseded);
       const ob = old === null ? null : (old.json as Partial<AttestationBody>);
-      if ((await payloadSha256(opts.superseded)) !== body.supersedes) problems.push({ code: "SUPERSESSION", message: "the presented record is not the one `supersedes` cites" });
+      if ((await payloadSha256(opts.superseded)) !== body.supersedes) problems.push({ code: "SUPERSESSION", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the presented record is not the one `supersedes` cites") : "" });
       else if (ob === null || ob.issuer !== body.issuer || ob.kind !== body.kind || ob.counterparty !== body.counterparty) {
-        problems.push({ code: "SUPERSESSION", message: "only the same issuer, about the same kind, with the same counterparty, supersedes a record (d91(a))" });
+        problems.push({ code: "SUPERSESSION", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only the same issuer, about the same kind, with the same counterparty, supersedes a record (d91(a))") : "" });
       }
     }
   }
@@ -301,7 +304,7 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
     const cm = readPayload(opts.counterpartyMandate);
     const mb = cm === null ? null : checkMandate(cm.json).body;
     if (mb !== null && mb.delegate.kind !== "seat" && mb.delegate.kind !== "representative") {
-      problems.push({ code: "BATCH_BY_A_PERSON", message: `the counterparty's mandate is to ${mb.delegate.kind === "agent" ? "an agent" : `a ${mb.delegate.kind}`} — a person answers for a batch, never a rule or a model (d84 P3; d88)` });
+      problems.push({ code: "BATCH_BY_A_PERSON", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the counterparty's mandate is to ${mb.delegate.kind === "agent" ? "an agent" : `a ${mb.delegate.kind}`} — a person answers for a batch, never a rule or a model (d84 P3; d88)`) : "" });
     }
   }
   const batch = await verifyBatch(body, opts.batchMinWorkBits === undefined ? {} : { minWorkBits: opts.batchMinWorkBits });
@@ -368,13 +371,13 @@ export async function copyClaimsOf(record: DsseEnvelope, copy: CopyInput, opts: 
   if (body.batch !== undefined) {
     throw new AttestError(
       "INVALID_INPUT",
-      "a batch acceptance has no copy in this version: its holder is its issuer, so a copy would be the issuer's own word (§2.4), and its size and bound would make a class of one — a door reads the record of truth (batch.md §6)",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch acceptance has no copy in this version: its holder is its issuer, so a copy would be the issuer's own word (§2.4), and its size and bound would make a class of one — a door reads the record of truth (batch.md §6)") : "",
     );
   }
   const iat = dayOf(copy.iatUnix);
   const exp = iat + (copy.lifetimeDays ?? COPY_LIFETIME_DAYS) * DAY;
-  if (!(exp > iat)) throw new AttestError("INVALID_INPUT", "a copy lives at least a day");
-  if (unixOf(body.expiresAt) < exp) throw new AttestError("INVALID_INPUT", "the record ends before a copy's lifetime would: a shorter copy would carry the record's end, so none is made");
+  if (!(exp > iat)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a copy lives at least a day") : "");
+  if (unixOf(body.expiresAt) < exp) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the record ends before a copy's lifetime would: a shorter copy would carry the record's end, so none is made") : "");
 
   const head: Record<string, unknown> = { kind: body.kind, outcome: body.outcome };
   if (body.profile !== undefined) head.profile = body.profile;

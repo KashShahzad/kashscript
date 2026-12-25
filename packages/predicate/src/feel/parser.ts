@@ -25,6 +25,9 @@ import { FeelSyntaxError, lex, type Token } from "./lexer";
 import { LOCAL_OR_ZONED_DT_RE } from "./temporal";
 import { utf8 } from "../utf8";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export type CmpOp = "=" | "!=" | "<" | "<=" | ">" | ">=";
 export type ArithOp = "+" | "-" | "*" | "/";
 
@@ -72,17 +75,17 @@ export type Builtin = keyof typeof BUILTINS;
 
 /** Words FEEL has that the subset does not, each refused with its own message. */
 const REFUSED_WORDS: Readonly<Record<string, string>> = {
-  for: "`for` loops are not in the subset",
-  return: "`for` loops are not in the subset",
-  if: "`if … then … else` is not in the subset — a condition is one yes-or-no expression",
-  then: "`if … then … else` is not in the subset",
-  else: "`if … then … else` is not in the subset",
-  function: "function definitions are not in the subset",
-  external: "function definitions are not in the subset",
-  instance: "`instance of` is not in the subset",
-  time: "the `time` type is not in the subset",
-  now: "`now()` is not in the subset — it reads a clock; a rule reads `asOf`",
-  today: "`today()` is not in the subset — it reads a clock; a rule reads `asOf`",
+  for: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`for` loops are not in the subset") : "",
+  return: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`for` loops are not in the subset") : "",
+  if: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`if … then … else` is not in the subset — a condition is one yes-or-no expression") : "",
+  then: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`if … then … else` is not in the subset") : "",
+  else: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`if … then … else` is not in the subset") : "",
+  function: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("function definitions are not in the subset") : "",
+  external: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("function definitions are not in the subset") : "",
+  instance: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`instance of` is not in the subset") : "",
+  time: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the `time` type is not in the subset") : "",
+  now: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`now()` is not in the subset — it reads a clock; a rule reads `asOf`") : "",
+  today: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("`today()` is not in the subset — it reads a clock; a rule reads `asOf`") : "",
 };
 
 const KEYWORDS = new Set(["and", "or", "between", "in", "some", "every", "satisfies", "true", "false", "null", "not", ...Object.keys(REFUSED_WORDS)]);
@@ -125,14 +128,14 @@ class Parser {
   private expect(kind: Token["kind"], text: string): Token {
     if (!this.is(kind, text)) {
       const t = this.peek();
-      throw new FeelSyntaxError(`expected ${JSON.stringify(text)} but found ${t.kind === "eof" ? "the end" : JSON.stringify(t.text)}`, t.pos);
+      throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`expected ${JSON.stringify(text)} but found ${t.kind === "eof" ? "the end" : JSON.stringify(t.text)}`) : "", t.pos);
     }
     return this.next();
   }
 
   private enter(): void {
     this.depth += 1;
-    if (this.depth > MAX_DEPTH) throw new FeelSyntaxError(`nested more than ${MAX_DEPTH} deep`, this.peek().pos, true);
+    if (this.depth > MAX_DEPTH) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`nested more than ${MAX_DEPTH} deep`) : "", this.peek().pos, true);
   }
 
   private leave(): void {
@@ -143,7 +146,7 @@ class Parser {
     const e = this.expr();
     if (!this.is("eof")) {
       const t = this.peek();
-      throw new FeelSyntaxError(`unexpected ${JSON.stringify(t.text)}`, t.pos);
+      throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`unexpected ${JSON.stringify(t.text)}`) : "", t.pos);
     }
     return e;
   }
@@ -163,7 +166,7 @@ class Parser {
     const iters: { name: string; list: Node }[] = [];
     do {
       const name = this.next();
-      if (name.kind !== "name" || KEYWORDS.has(name.text)) throw new FeelSyntaxError("a quantifier needs a variable name", name.pos);
+      if (name.kind !== "name" || KEYWORDS.has(name.text)) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a quantifier needs a variable name") : "", name.pos);
       this.expect("name", "in");
       iters.push({ name: name.text, list: this.disjunction() });
     } while (this.is("punct", ",") && this.next());
@@ -253,7 +256,7 @@ class Parser {
       this.next();
       return false;
     }
-    throw new FeelSyntaxError("an interval ends with ] or ) or [", pos);
+    throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an interval ends with ] or ) or [") : "", pos);
   }
 
   /** One positive unary test: a comparison, an interval, or an expression. */
@@ -319,7 +322,7 @@ class Parser {
       if (this.is("punct", ".")) {
         this.next();
         const name = this.next();
-        if (name.kind !== "name") throw new FeelSyntaxError("a path needs a name after the dot", name.pos);
+        if (name.kind !== "name") throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a path needs a name after the dot") : "", name.pos);
         n = { k: "path", target: n, name: name.text };
         continue;
       }
@@ -332,7 +335,7 @@ class Parser {
         continue;
       }
       if (this.is("punct", "(")) {
-        throw new FeelSyntaxError("only the subset's builtins can be called", this.peek().pos, true);
+        throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only the subset's builtins can be called") : "", this.peek().pos, true);
       }
       return n;
     }
@@ -355,19 +358,19 @@ class Parser {
         if (t.text === "(") {
           this.next();
           const e = this.expr();
-          if (this.is("punct", "..")) throw new FeelSyntaxError("ranges as values are not in the subset — use one inside `in`", this.peek().pos, true);
+          if (this.is("punct", "..")) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("ranges as values are not in the subset — use one inside `in`") : "", this.peek().pos, true);
           this.expect("punct", ")");
           return e;
         }
         if (t.text === "[") return this.listLiteral();
-        if (t.text === "]") throw new FeelSyntaxError("ranges as values are not in the subset — use one inside `in`", t.pos, true);
+        if (t.text === "]") throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("ranges as values are not in the subset — use one inside `in`") : "", t.pos, true);
         break;
       case "name":
         return this.namePrimary();
       default:
         break;
     }
-    throw new FeelSyntaxError(t.kind === "eof" ? "the expression ends too soon" : `unexpected ${JSON.stringify(t.text)}`, t.pos);
+    throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (t.kind === "eof" ? "the expression ends too soon" : `unexpected ${JSON.stringify(t.text)}`) : "", t.pos);
   }
 
   private listLiteral(): Node {
@@ -378,7 +381,7 @@ class Parser {
       return { k: "list", items };
     }
     items.push(this.expr());
-    if (this.is("punct", "..")) throw new FeelSyntaxError("ranges as values are not in the subset — use one inside `in`", open.pos, true);
+    if (this.is("punct", "..")) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("ranges as values are not in the subset — use one inside `in`") : "", open.pos, true);
     while (this.is("punct", ",") && this.next()) items.push(this.expr());
     this.expect("punct", "]");
     return { k: "list", items };
@@ -412,7 +415,7 @@ class Parser {
       this.next();
       return { k: "null" };
     }
-    if (KEYWORDS.has(t.text) && t.text !== "not") throw new FeelSyntaxError(`unexpected ${JSON.stringify(t.text)}`, t.pos);
+    if (KEYWORDS.has(t.text) && t.text !== "not") throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`unexpected ${JSON.stringify(t.text)}`) : "", t.pos);
     // A run of names before "(" is a multi-word function FEEL has and the subset does not.
     let j = 0;
     const words: string[] = [];
@@ -422,14 +425,14 @@ class Parser {
     }
     const builtin = Object.prototype.hasOwnProperty.call(BUILTINS, t.text);
     if (this.is("punct", "(", j) && (j > 1 || !builtin)) {
-      throw new FeelSyntaxError(`the function ${JSON.stringify(words.join(" "))} is not in the subset`, t.pos, true);
+      throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the function ${JSON.stringify(words.join(" "))} is not in the subset`) : "", t.pos, true);
     }
     if (this.is("punct", "(", 1) && builtin) {
       this.next();
       return this.call(t.text as Builtin, t.pos);
     }
-    if (t.text === "not") throw new FeelSyntaxError("not is a function: not(…)", t.pos);
-    if (j > 1) throw new FeelSyntaxError(`names with spaces are not in the subset (${JSON.stringify(words.join(" "))})`, t.pos, true);
+    if (t.text === "not") throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not is a function: not(…)") : "", t.pos);
+    if (j > 1) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`names with spaces are not in the subset (${JSON.stringify(words.join(" "))})`) : "", t.pos, true);
     this.next();
     return { k: "name", name: t.text, pos: t.pos };
   }
@@ -444,26 +447,26 @@ class Parser {
           const n = this.next().text;
           this.next();
           named ??= {};
-          if (n in named) throw new FeelSyntaxError(`the argument ${n} is named twice`, pos);
+          if (n in named) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the argument ${n} is named twice`) : "", pos);
           named[n] = this.expr();
         } else {
-          if (named !== null) throw new FeelSyntaxError("positional arguments cannot follow named ones", pos);
+          if (named !== null) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("positional arguments cannot follow named ones") : "", pos);
           args.push(this.expr());
         }
       } while (this.is("punct", ",") && this.next());
     }
     this.expect("punct", ")");
-    if (named !== null && args.length > 0) throw new FeelSyntaxError("arguments are all named or all positional", pos);
+    if (named !== null && args.length > 0) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("arguments are all named or all positional") : "", pos);
     const sigs = BUILTINS[fn] as readonly (readonly string[] | "variadic")[];
     const fits =
       named === null
         ? (sigs.includes("variadic") && args.length >= 1) || sigs.some((s) => s !== "variadic" && s.length === args.length)
         : sigs.some((s) => s !== "variadic" && s.length === Object.keys(named!).length && s.every((p) => Object.prototype.hasOwnProperty.call(named, p)));
-    if (!fits) throw new FeelSyntaxError(`${fn}(…) with these arguments is not in the subset`, pos, true);
+    if (!fits) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${fn}(…) with these arguments is not in the subset`) : "", pos, true);
     if (fn === "date and time") {
       const a = args[0] ?? named?.from;
       if (a?.k === "str" && !isZonedFreeDateTime(a.v)) {
-        throw new FeelSyntaxError("a date and time in the subset carries an offset or Z — never local, never a zone id", pos, true);
+        throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a date and time in the subset carries an offset or Z — never local, never a zone id") : "", pos, true);
       }
     }
     return { k: "call", fn, args, named };
@@ -480,16 +483,16 @@ function isZonedFreeDateTime(text: string): boolean {
 
 /** Refuse an @-literal outside the subset: a time, or a local or zoned date-time. A malformed one stays and reads as null. */
 function checkAtLiteral(text: string, pos: number): void {
-  if (TIME_RE.test(text)) throw new FeelSyntaxError("the `time` type is not in the subset", pos, true);
+  if (TIME_RE.test(text)) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the `time` type is not in the subset") : "", pos, true);
   if (LOCAL_OR_ZONED_DT_RE.test(text) || (/T/.test(text) && /@/.test(text))) {
-    throw new FeelSyntaxError("a date and time in the subset carries an offset or Z — never local, never a zone id", pos, true);
+    throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a date and time in the subset carries an offset or Z — never local, never a zone id") : "", pos, true);
   }
 }
 
 /** Parse a FEEL expression in the subset. Throws `FeelSyntaxError`. */
 export function parseFeel(src: string): Node {
   if (utf8(src).length > MAX_SOURCE_BYTES) {
-    throw new FeelSyntaxError(`a condition is at most ${MAX_SOURCE_BYTES} bytes`, 0, true);
+    throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a condition is at most ${MAX_SOURCE_BYTES} bytes`) : "", 0, true);
   }
   return new Parser(lex(src)).parseAll();
 }

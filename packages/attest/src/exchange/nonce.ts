@@ -15,6 +15,9 @@ import { bytesToBase64Url } from "../ed25519";
 import { AttestError } from "../errors";
 import { verifySdJwt, type SdJwtReport, type VerifyPresentedSdJwtOptions } from "../sd-jwt/sd-jwt";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Five minutes: long enough to scan a code and answer, short enough that an unused nonce soon means nothing. */
 export const DEFAULT_NONCE_TTL_SEC = 300;
 /** The most nonces held at once; past it the oldest is forgotten, so a flood of requests costs its own requests, never memory. */
@@ -40,8 +43,8 @@ export interface NonceRegistryOptions {
 export function createNonceRegistry(opts: NonceRegistryOptions = {}): NonceRegistry {
   const ttl = opts.ttlSec ?? DEFAULT_NONCE_TTL_SEC;
   const max = opts.max ?? DEFAULT_NONCE_MAX;
-  if (!Number.isSafeInteger(ttl) || ttl < 1) throw new AttestError("INVALID_INPUT", "a nonce lives at least one second");
-  if (!Number.isSafeInteger(max) || max < 1) throw new AttestError("INVALID_INPUT", "a registry holds at least one nonce");
+  if (!Number.isSafeInteger(ttl) || ttl < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a nonce lives at least one second") : "");
+  if (!Number.isSafeInteger(max) || max < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a registry holds at least one nonce") : "");
   const clock = opts.now ?? (() => Math.floor(Date.now() / 1000));
   /** nonce → expiry; a used nonce is kept, marked, until its expiry, so a replay inside the lifetime reads `used`. */
   const live = new Map<string, { exp: number; used: boolean }>();

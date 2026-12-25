@@ -11,6 +11,9 @@
 import { ed25519Precheck, rethrowIfUnavailable } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /* ── base64 (standard) + base64url ─────────────────────────────────────── */
 
 export function bytesToBase64(bytes: Uint8Array): string {
@@ -24,7 +27,7 @@ export function base64ToBytes(b64: string): Uint8Array {
   try {
     bin = atob(b64);
   } catch {
-    throw new AttestError("MALFORMED_PAYLOAD", "value is not valid base64");
+    throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("value is not valid base64") : "");
   }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);

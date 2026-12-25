@@ -44,9 +44,8 @@ export * from "./agent";
 export * from "./pkce";
 export * from "./metadata";
 
-/** Bumped whenever a wire-level behaviour (token shape, JWKS wire form, guest
- *  DID recipe, handshake construction) changes. */
-export const IDENTITY_SERVER_VERSION = "0.2.0" as const;
+/** The package's own version, which `probeAvailability()` reports. A test holds it equal to package.json. */
+export const IDENTITY_SERVER_VERSION = "0.3.0-alpha.1" as const;
 
 /**
  * Health probe for the identity surface. Unlike the @duedale/identity-kernel

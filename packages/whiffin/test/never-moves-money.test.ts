@@ -47,8 +47,9 @@ describe("whiffin never moves money", () => {
     expect(names.filter((n) => /pay|settle|refund|transfer|send|disburse|mark.*(paid|done|complete)/i.test(n))).toEqual([]);
   });
 
-  it("the package version and the lifecycle moved together (0.2.0)", () => {
-    expect(whiffin.WHIFFIN_VERSION).toBe("0.2.0");
+  it("WHIFFIN_VERSION is the package's own version (package.json), and the lifecycle is the four states", () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as { version: string };
+    expect(whiffin.WHIFFIN_VERSION as string).toBe(pkg.version);
     expect([...whiffin.GRANT_LIFECYCLE_STATES]).toEqual(["ISSUED", "DELIVERED", "REDEEMED", "EXPIRED"]);
   });
 });

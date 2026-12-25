@@ -33,6 +33,9 @@ import { whyNoCopy } from "./copy-shape";
 import { ATTESTATION_DST, ATTESTATION_VCT, COPY_LIFETIME_DAYS, COPY_SD_SLOTS, payloadSha256, verifyAttestationRecord, viewOfCopy, type AttestationView, type CopyClaims } from "./forms";
 import { PROFILE_PATTERN, type Reference } from "./lexicon";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 const DAY = 86_400;
 const HEX64 = /^[0-9a-f]{64}$/;
 const dayOf = (unix: number): number => unix - (unix % DAY);
@@ -142,27 +145,27 @@ function statementOf(payload: Record<string, unknown> | null, bundle: Countersig
  * counterparty, its key or its custody.
  */
 export async function copyClaimsOfCountersigned(bundle: CountersignBundle, copy: CountersignedCopyInput): Promise<CopyClaims> {
-  if (!isCountersignBundle(bundle)) throw new AttestError("INVALID_INPUT", "a copy of a countersigned record is made from a kashscript-countersign/1 bundle");
+  if (!isCountersignBundle(bundle)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a copy of a countersigned record is made from a kashscript-countersign/1 bundle") : "");
   const r = await readCountersigned(bundle);
   if (!r.report.ok || !r.report.twoSignatureProof || r.record === null) {
     throw new AttestError("INVALID_INPUT", `a copy is made only from a record that checks: ${r.report.reason ?? "no two-signature proof"}`);
   }
   const issuer = nameOf(copy.issuer);
   if (!r.eligibleIssuers.includes(issuer)) {
-    throw new AttestError("INVALID_INPUT", "a copy is issued by the record's issuer — a party who signed it or asked for its acceptance, never the counterparty (d41; §2.4a)");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a copy is issued by the record's issuer — a party who signed it or asked for its acceptance, never the counterparty (d41; §2.4a)") : "");
   }
   const payload = r.payload;
-  if (payload !== null && payload.status === "stopped") throw new AttestError("INVALID_INPUT", "a stopped record gets no copy — a halt is never shown for or against anyone (d43 §4.6)");
+  if (payload !== null && payload.status === "stopped") throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a stopped record gets no copy — a halt is never shown for or against anyone (d43 §4.6)") : "");
   const iat = dayOf(copy.iatUnix);
   const exp = iat + (copy.lifetimeDays ?? COPY_LIFETIME_DAYS) * DAY;
-  if (!(exp > iat)) throw new AttestError("INVALID_INPUT", "a copy lives at least a day");
+  if (!(exp > iat)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a copy lives at least a day") : "");
   const ends = expiryOf(payload);
-  if (ends !== null && ends < exp) throw new AttestError("INVALID_INPUT", "the record ends before a copy's lifetime would: a shorter copy would carry the record's end, so none is made");
+  if (ends !== null && ends < exp) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the record ends before a copy's lifetime would: a shorter copy would carry the record's end, so none is made") : "");
   const meta = payload !== null && isPlainObject(payload.meta) ? payload.meta : null;
   const profile = copy.profile ?? (typeof meta?.profile === "string" ? meta.profile : undefined);
-  if (profile !== undefined && !PROFILE_PATTERN.test(profile)) throw new AttestError("INVALID_INPUT", `a profile is a job as name/version, not ${JSON.stringify(profile)}`);
+  if (profile !== undefined && !PROFILE_PATTERN.test(profile)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a profile is a job as name/version, not ${JSON.stringify(profile)}`) : "");
   const practice = copy.practice === true || payload?.practice === true || meta?.practice === true;
-  if (copy.grade === 0 && !practice) throw new AttestError("INVALID_INPUT", "grade 0 — a one-time key — is practice only, never a customer's record (d91(d)); say practice");
+  if (copy.grade === 0 && !practice) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("grade 0 — a one-time key — is practice only, never a customer's record (d91(d)); say practice") : "");
 
   const head: Record<string, unknown> = { kind: "receipt", outcome: "accepted" };
   if (profile !== undefined) head.profile = profile;

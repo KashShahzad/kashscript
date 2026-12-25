@@ -29,6 +29,5 @@ export * from "./credential";
 export * from "./rails";
 export * from "./report";
 
-/** Bumped whenever a wire-level behaviour (mandate/credential shape, report
- *  envelope, rail names, policy codes) changes. */
-export const WHIFFIN_VERSION = "0.2.0" as const;
+/** The package's own version. A test holds it equal to package.json. */
+export const WHIFFIN_VERSION = "0.2.2" as const;

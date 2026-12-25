@@ -18,6 +18,9 @@ import { AttestError } from "../errors";
 import { rfc6962LeafHash, rfc6962Tree, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { BATCH_MAX_SIZE } from "./chance";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const ITEMS_TREE = "kash-items/1";
 /** Registered in attest's DST registry, family `merkle-leaf`. */
 export const ITEM_LEAF_TAG = "kash-batch-item-v1\n";
@@ -44,7 +47,7 @@ export function newItemSalt(): string {
 }
 
 function checkSize(size: number): void {
-  if (!Number.isSafeInteger(size) || size < 1 || size > BATCH_MAX_SIZE) throw new AttestError("INVALID_INPUT", `a batch holds from 1 to ${BATCH_MAX_SIZE} items`);
+  if (!Number.isSafeInteger(size) || size < 1 || size > BATCH_MAX_SIZE) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a batch holds from 1 to ${BATCH_MAX_SIZE} items`) : "");
 }
 
 const TAG = enc.encode(ITEM_LEAF_TAG);
@@ -52,7 +55,7 @@ const TAG = enc.encode(ITEM_LEAF_TAG);
 /** `tag ‖ size ‖ salt` — the part of a leaf every item in one batch shares. */
 function leafPrefix(size: number, saltHex: string): Uint8Array {
   checkSize(size);
-  if (!HEX64.test(saltHex)) throw new AttestError("INVALID_INPUT", "a salt is 64 lowercase hex characters");
+  if (!HEX64.test(saltHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a salt is 64 lowercase hex characters") : "");
   const prefix = new Uint8Array(TAG.length + 40);
   prefix.set(TAG, 0);
   new DataView(prefix.buffer).setBigUint64(TAG.length, BigInt(size), false);
@@ -70,7 +73,7 @@ function leafOf(prefix: Uint8Array, digestHex: string): Promise<Uint8Array> {
 /** The leaf of one item in a batch of `size`. */
 export async function itemLeafHash(size: number, saltHex: string, digestHex: string): Promise<Uint8Array> {
   const prefix = leafPrefix(size, saltHex);
-  if (!HEX64.test(digestHex)) throw new AttestError("INVALID_INPUT", "an item digest is 64 lowercase hex characters");
+  if (!HEX64.test(digestHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an item digest is 64 lowercase hex characters") : "");
   return leafOf(prefix, digestHex);
 }
 
@@ -91,11 +94,11 @@ export interface ItemTree {
 
 /** The tree over these items. Refuses an empty batch, a malformed digest and two equal items. */
 export async function itemTree(saltHex: string, digests: readonly string[]): Promise<ItemTree> {
-  if (!Array.isArray(digests) || digests.length === 0) throw new AttestError("INVALID_INPUT", "a batch holds at least one item");
+  if (!Array.isArray(digests) || digests.length === 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch holds at least one item") : "");
   const size = digests.length;
   checkSize(size);
   for (const d of digests) {
-    if (typeof d !== "string" || !HEX64.test(d)) throw new AttestError("INVALID_INPUT", "an item digest is 64 lowercase hex characters");
+    if (typeof d !== "string" || !HEX64.test(d)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an item digest is 64 lowercase hex characters") : "");
   }
   // Hashed concurrently, in chunks — Web Crypto's per-call cost dominates one at a time.
   const prefix = leafPrefix(size, saltHex);
@@ -107,7 +110,7 @@ export async function itemTree(saltHex: string, digests: readonly string[]): Pro
   }
   pairs.sort((a, b) => (a.leaf < b.leaf ? -1 : a.leaf > b.leaf ? 1 : 0));
   for (let i = 1; i < pairs.length; i++) {
-    if (pairs[i]!.leaf === pairs[i - 1]!.leaf) throw new AttestError("INVALID_INPUT", "two items are the same bytes — give each its own id, so each is one item");
+    if (pairs[i]!.leaf === pairs[i - 1]!.leaf) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("two items are the same bytes — give each its own id, so each is one item") : "");
   }
   const tree = await rfc6962Tree(pairs.map((p) => hexToBytes(p.leaf)));
   const byDigest = new Map(pairs.map((p, i) => [p.digest, i] as const));
@@ -119,7 +122,7 @@ export async function itemTree(saltHex: string, digests: readonly string[]): Pro
     positionOf: (digestHex) => byDigest.get(digestHex) ?? -1,
     digestAt: (position) => {
       const p = pairs[position];
-      if (p === undefined) throw new AttestError("INVALID_INPUT", `no position ${String(position)} in a batch of ${size}`);
+      if (p === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no position ${String(position)} in a batch of ${size}`) : "");
       return p.digest;
     },
     path: (position) => tree.path(position).map(bytesToHex),
@@ -149,10 +152,10 @@ export async function verifyItemPath(i: ItemPathInput): Promise<boolean> {
 /** Read a batch's items file; throws for anything that is not one. */
 export function readBatchItemsFile(value: unknown): BatchItemsFile {
   const v = value as Partial<BatchItemsFile> | null;
-  if (v === null || typeof v !== "object" || v.format !== BATCH_ITEMS_FORMAT) throw new AttestError("INVALID_INPUT", `not a ${BATCH_ITEMS_FORMAT} file`);
-  if (typeof v.salt !== "string" || !HEX64.test(v.salt)) throw new AttestError("INVALID_INPUT", "the items file's salt is 64 lowercase hex characters");
-  if (!Array.isArray(v.digests) || v.digests.some((d) => typeof d !== "string" || !HEX64.test(d))) throw new AttestError("INVALID_INPUT", "the items file lists each item's SHA-256 as 64 lowercase hex characters");
+  if (v === null || typeof v !== "object" || v.format !== BATCH_ITEMS_FORMAT) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`not a ${BATCH_ITEMS_FORMAT} file`) : "");
+  if (typeof v.salt !== "string" || !HEX64.test(v.salt)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the items file's salt is 64 lowercase hex characters") : "");
+  if (!Array.isArray(v.digests) || v.digests.some((d) => typeof d !== "string" || !HEX64.test(d))) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the items file lists each item's SHA-256 as 64 lowercase hex characters") : "");
   const keys = Object.keys(v).sort().join(",");
-  if (keys !== "digests,format,salt") throw new AttestError("INVALID_INPUT", "the items file carries format, salt and digests, and nothing else");
+  if (keys !== "digests,format,salt") throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the items file carries format, salt and digests, and nothing else") : "");
   return { format: BATCH_ITEMS_FORMAT, salt: v.salt, digests: v.digests };
 }

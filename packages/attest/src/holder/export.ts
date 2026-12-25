@@ -63,6 +63,9 @@ import { checkStatus, statusEntryOf, verifyStatusList, type StatusListEntry, typ
 import { STATUS_LIST_MAX_BYTES, gunzip, type InflateFunction } from "./gzip";
 import { withWholeTag } from "../utf8";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const HOLDER_EXPORT_FORMAT = "kashscript-holder-export/1" as const;
 
 /** Records whose only signer is the holder's own device or browser: Indusland's
@@ -949,7 +952,7 @@ async function verifyHolderExportInner(value: unknown, opts: VerifyHolderExportO
     listBytes += STATUS_LIST_MAX_BYTES;
     const bits = before < MOST_LIST_BYTES_OF_ONE_FILE ? await gunzip(gz, opts.inflate) : null;
     if (bits !== null) listBytes = before + bits.length;
-    if (bits === null || listBytes > MOST_LIST_BYTES_OF_ONE_FILE) throw new AttestError("MALFORMED_PAYLOAD", `${mostOfOneFile}, and this one is past that`);
+    if (bits === null || listBytes > MOST_LIST_BYTES_OF_ONE_FILE) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${mostOfOneFile}, and this one is past that`) : "");
     return bits;
   };
   for (const s of value.statusLists) statusReports.push(await verifyStatusList(s, { resolveKey, nowSec, source: "carried", inflate }));

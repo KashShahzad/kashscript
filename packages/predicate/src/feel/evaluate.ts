@@ -34,11 +34,14 @@ import {
 } from "./temporal";
 import { feelCompare, feelEquals, FeelContext, typeOf, type FeelValue } from "./values";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const DEFAULT_BUDGET = 100_000;
 
 export class BudgetExceeded extends Error {
   constructor() {
-    super("the condition took more steps than its budget");
+    super((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the condition took more steps than its budget") : "");
     this.name = "BudgetExceeded";
   }
 }

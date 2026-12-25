@@ -51,6 +51,9 @@ import { isUlid, ulid } from "../ids";
 import { NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
 import { canonicalSignerOf, resolveDidKey } from "../signing";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /* ── The type it rides on, and the profile ─────────────────────────────── */
 
 /** The work record's payloadType, registered in `../dst`. Oreoasis owns the claim. */
@@ -180,8 +183,8 @@ const PAYER_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 const FORBIDDEN_MESSAGE = {
-  judgement: "a cohort record carries no grade, score or rank — it says the cohort was finished, never how well (d43, d51)",
-  payer: "a cohort record never names who paid for a seat — sponsored seats are Duedale's (d55(e))",
+  judgement: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a cohort record carries no grade, score or rank — it says the cohort was finished, never how well (d43, d51)") : "",
+  payer: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a cohort record never names who paid for a seat — sponsored seats are Duedale's (d55(e))") : "",
 } as const;
 
 /** A key's words, whatever its casing — so `finalGrade`, `GPAScore` and `score_out_of_100` are caught and `passport` is not. */
@@ -261,11 +264,11 @@ function closed(obj: Record<string, unknown>, path: string, allowed: readonly st
     const p = `${path}.${k}`;
     if (allowed.includes(k) || flagged.has(p)) continue;
     const message =
-      k === "prev"
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (k === "prev"
         ? "a cohort record never points at another record — `prev` would chain one learner's record to the next one's"
         : k === "authority"
           ? "a cohort record is not a licence, certification or delegation"
-          : "not part of the cohort profile, whose shape is closed";
+          : "not part of the cohort profile, whose shape is closed") : "";
     add("UNKNOWN_FIELD", p, message);
   }
 }
@@ -293,11 +296,11 @@ export function validateCohortClaim(value: unknown): CohortClaimCheck {
   };
 
   if (!isPlainObject(value)) {
-    add("NOT_A_COHORT_RECORD", "$", "the payload is not a JSON object");
+    add("NOT_A_COHORT_RECORD", "$", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the payload is not a JSON object") : "");
     return done();
   }
   if (nestsTooDeep(value)) {
-    add("NOT_A_COHORT_RECORD", "$", `the payload ${NESTS_TOO_DEEP}`);
+    add("NOT_A_COHORT_RECORD", "$", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the payload ${NESTS_TOO_DEEP}`) : "");
     return done();
   }
   const meta = value.meta;
@@ -310,92 +313,92 @@ export function validateCohortClaim(value: unknown): CohortClaimCheck {
   scanForbidden(value, "$", add, flagged);
   closed(value, "$", TOP_KEYS, add, flagged);
 
-  if (value.spec === undefined) add("MISSING_FIELD", "$.spec", `must be "${WORK_RECORD_SPEC}"`);
-  else if (value.spec !== WORK_RECORD_SPEC) add("WRONG_SPEC", "$.spec", `must be "${WORK_RECORD_SPEC}"`);
+  if (value.spec === undefined) add("MISSING_FIELD", "$.spec", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`must be "${WORK_RECORD_SPEC}"`) : "");
+  else if (value.spec !== WORK_RECORD_SPEC) add("WRONG_SPEC", "$.spec", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`must be "${WORK_RECORD_SPEC}"`) : "");
 
   if (value.receiptId === undefined) add("MISSING_FIELD", "$.receiptId", "a ULID");
-  else if (typeof value.receiptId !== "string" || !isUlid(value.receiptId)) add("BAD_VALUE", "$.receiptId", "must be a ULID");
+  else if (typeof value.receiptId !== "string" || !isUlid(value.receiptId)) add("BAD_VALUE", "$.receiptId", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be a ULID") : "");
 
   if (value.org !== undefined && !boundedText(value.org, 200)) {
-    add("BAD_VALUE", "$.org", "the issuer's own label: 1–200 characters, no control characters");
+    add("BAD_VALUE", "$.org", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the issuer's own label: 1–200 characters, no control characters") : "");
   }
 
   // Who learned — the holder, by the key the binding gave and nothing else.
   const actor = value.actor;
-  if (actor === undefined) add("MISSING_FIELD", "$.actor", "who learned: { class: \"person\", id: <the holder's relationship key> }");
-  else if (!isPlainObject(actor)) add("BAD_VALUE", "$.actor", "must be an object");
+  if (actor === undefined) add("MISSING_FIELD", "$.actor", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("who learned: { class: \"person\", id: <the holder's relationship key> }") : "");
+  else if (!isPlainObject(actor)) add("BAD_VALUE", "$.actor", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be an object") : "");
   else {
     closed(actor, "$.actor", ["class", "id"], add, flagged);
-    if (actor.class !== "person") add(actor.class === undefined ? "MISSING_FIELD" : "BAD_VALUE", "$.actor.class", "the learner is a person: \"person\"");
-    if (actor.id === undefined) add("MISSING_FIELD", "$.actor.id", "the holder's relationship key, a did:kash");
+    if (actor.class !== "person") add(actor.class === undefined ? "MISSING_FIELD" : "BAD_VALUE", "$.actor.class", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the learner is a person: \"person\"") : "");
+    if (actor.id === undefined) add("MISSING_FIELD", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the holder's relationship key, a did:kash") : "");
     else if (!isBareDidKash(actor.id)) {
-      add("BAD_VALUE", "$.actor.id", "must be the holder's relationship key — a bare did:kash, never a name or an issuer's own id for the person");
+      add("BAD_VALUE", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be the holder's relationship key — a bare did:kash, never a name or an issuer's own id for the person") : "");
     }
   }
 
   if (value.shape === undefined) add("MISSING_FIELD", "$.shape", "\"followed\"");
-  else if (value.shape !== "followed") add("BAD_VALUE", "$.shape", "\"followed\" — the learner followed the syllabus in force");
+  else if (value.shape !== "followed") add("BAD_VALUE", "$.shape", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("\"followed\" — the learner followed the syllabus in force") : "");
 
   // What process — the published syllabus, by version.
   const rule = value.rule;
-  if (rule === undefined) add("MISSING_FIELD", "$.rule", "the syllabus: { id, version, hash }");
-  else if (!isPlainObject(rule)) add("BAD_VALUE", "$.rule", "must be an object");
+  if (rule === undefined) add("MISSING_FIELD", "$.rule", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the syllabus: { id, version, hash }") : "");
+  else if (!isPlainObject(rule)) add("BAD_VALUE", "$.rule", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be an object") : "");
   else {
     closed(rule, "$.rule", ["id", "version", "hash"], add, flagged);
-    if (rule.id === undefined) add("MISSING_FIELD", "$.rule.id", "where the syllabus is published");
-    else if (!boundedText(rule.id, 200)) add("BAD_VALUE", "$.rule.id", "1–200 characters, no control characters");
-    if (rule.version === undefined) add("MISSING_FIELD", "$.rule.version", "every predicate names its rule version (d43)");
-    else if (!boundedText(rule.version, 64)) add("BAD_VALUE", "$.rule.version", "1–64 characters, no control characters");
-    if (rule.hash === undefined) add("MISSING_FIELD", "$.rule.hash", "the SHA-256 of the published syllabus");
-    else if (typeof rule.hash !== "string" || !HEX64.test(rule.hash)) add("BAD_VALUE", "$.rule.hash", "64 lowercase hex characters: the SHA-256 of the published syllabus");
+    if (rule.id === undefined) add("MISSING_FIELD", "$.rule.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("where the syllabus is published") : "");
+    else if (!boundedText(rule.id, 200)) add("BAD_VALUE", "$.rule.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("1–200 characters, no control characters") : "");
+    if (rule.version === undefined) add("MISSING_FIELD", "$.rule.version", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("every predicate names its rule version (d43)") : "");
+    else if (!boundedText(rule.version, 64)) add("BAD_VALUE", "$.rule.version", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("1–64 characters, no control characters") : "");
+    if (rule.hash === undefined) add("MISSING_FIELD", "$.rule.hash", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the SHA-256 of the published syllabus") : "");
+    else if (typeof rule.hash !== "string" || !HEX64.test(rule.hash)) add("BAD_VALUE", "$.rule.hash", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("64 lowercase hex characters: the SHA-256 of the published syllabus") : "");
   }
 
   const action = value.action;
-  if (action === undefined) add("MISSING_FIELD", "$.action", "the pinned cohort action");
-  else if (!isPlainObject(action)) add("BAD_VALUE", "$.action", "must be an object");
+  if (action === undefined) add("MISSING_FIELD", "$.action", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the pinned cohort action") : "");
+  else if (!isPlainObject(action)) add("BAD_VALUE", "$.action", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be an object") : "");
   else {
     closed(action, "$.action", ["type", "summary"], add, flagged);
     if (action.type !== COHORT_ACTION.type) add("BAD_VALUE", "$.action.type", `pinned: "${COHORT_ACTION.type}"`);
-    if (action.summary !== COHORT_ACTION.summary) add("BAD_VALUE", "$.action.summary", "pinned — the record carries no free text");
+    if (action.summary !== COHORT_ACTION.summary) add("BAD_VALUE", "$.action.summary", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("pinned — the record carries no free text") : "");
   }
 
   for (const k of ["inputs", "outputs"] as const) {
     const v = value[k];
     if (v === undefined) add("MISSING_FIELD", `$.${k}`, "[]");
     else if (!Array.isArray(v) || v.length > 0) {
-      add("BAD_VALUE", `$.${k}`, "must be empty — work products, the capstone among them, are their own records");
+      add("BAD_VALUE", `$.${k}`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("must be empty — work products, the capstone among them, are their own records") : "");
     }
   }
 
   if (value.status === undefined) add("MISSING_FIELD", "$.status", "\"completed\"");
   else if (value.status !== "completed") {
-    add("NOT_FINISHED", "$.status", "only a finished cohort yields a record — there is no failed or stopped one, and a learner's stop is protected (d43)");
+    add("NOT_FINISHED", "$.status", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only a finished cohort yields a record — there is no failed or stopped one, and a learner's stop is protected (d43)") : "");
   }
 
   const finished = isoUnix(value.timestamp);
-  if (value.timestamp === undefined) add("MISSING_FIELD", "$.timestamp", "when the cohort finished, ISO-8601 in UTC");
-  else if (finished === null) add("BAD_VALUE", "$.timestamp", "ISO-8601 in UTC, for example 2026-12-18T00:00:00.000Z");
+  if (value.timestamp === undefined) add("MISSING_FIELD", "$.timestamp", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("when the cohort finished, ISO-8601 in UTC") : "");
+  else if (finished === null) add("BAD_VALUE", "$.timestamp", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("ISO-8601 in UTC, for example 2026-12-18T00:00:00.000Z") : "");
 
   // Who countersigns, and until when.
   closed(meta, "$.meta", ["profile", "teacherOrg", "station", "expiresAt"], add, flagged);
   for (const [k, who] of [["teacherOrg", "the teacher's organisation"], ["station", "the station"]] as const) {
-    if (meta[k] === undefined) add("MISSING_FIELD", `$.meta.${k}`, `${who}'s own DID`);
-    else if (!isBareDidKash(meta[k])) add("BAD_VALUE", `$.meta.${k}`, `${who}'s own DID — a bare did:kash, never a per-ceremony key (d62(d)2)`);
+    if (meta[k] === undefined) add("MISSING_FIELD", `$.meta.${k}`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who}'s own DID`) : "");
+    else if (!isBareDidKash(meta[k])) add("BAD_VALUE", `$.meta.${k}`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who}'s own DID — a bare did:kash, never a per-ceremony key (d62(d)2)`) : "");
   }
   const expires = isoUnix(meta.expiresAt);
-  if (meta.expiresAt === undefined) add("MISSING_FIELD", "$.meta.expiresAt", "records expire (d27): ISO-8601 in UTC");
-  else if (expires === null) add("BAD_VALUE", "$.meta.expiresAt", "ISO-8601 in UTC");
-  else if (finished !== null && expires <= finished) add("BAD_VALUE", "$.meta.expiresAt", "the expiry must come after the finish");
+  if (meta.expiresAt === undefined) add("MISSING_FIELD", "$.meta.expiresAt", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("records expire (d27): ISO-8601 in UTC") : "");
+  else if (expires === null) add("BAD_VALUE", "$.meta.expiresAt", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("ISO-8601 in UTC") : "");
+  else if (finished !== null && expires <= finished) add("BAD_VALUE", "$.meta.expiresAt", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the expiry must come after the finish") : "");
 
   // Three parties, three keys.
   const holder = isPlainObject(actor) && isBareDidKash(actor.id) ? actor.id : null;
   const teacher = isBareDidKash(meta.teacherOrg) ? meta.teacherOrg : null;
   const station = isBareDidKash(meta.station) ? meta.station : null;
   if (teacher !== null && teacher === station) {
-    add("BAD_VALUE", "$.meta.station", "the station and the teacher's organisation must be two organisations — one cannot countersign itself (d26)");
+    add("BAD_VALUE", "$.meta.station", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the station and the teacher's organisation must be two organisations — one cannot countersign itself (d26)") : "");
   }
   if (holder !== null && (holder === teacher || holder === station)) {
-    add("BAD_VALUE", "$.actor.id", "the holder's key cannot be an organisation's");
+    add("BAD_VALUE", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the holder's key cannot be an organisation's") : "");
   }
 
   return done();
@@ -410,7 +413,7 @@ export function validateCohortClaim(value: unknown): CohortClaimCheck {
  */
 export function buildCohortClaim(input: CohortClaimInput): CohortClaim {
   if (!isPlainObject(input) || !isPlainObject(input.syllabus)) {
-    throw new AttestError("INVALID_INPUT", "buildCohortClaim needs the holder, both organisations, the syllabus, the finish and the expiry");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("buildCohortClaim needs the holder, both organisations, the syllabus, the finish and the expiry") : "");
   }
   const claim = {
     spec: WORK_RECORD_SPEC,
@@ -530,7 +533,7 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
   let read: Record<string, unknown> = {};
 
   if (decoded === null) {
-    add("NOT_A_COHORT_RECORD", "subject", "not a countersigned work record");
+    add("NOT_A_COHORT_RECORD", "subject", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a countersigned work record") : "");
   } else {
     let canonical = false;
     try {
@@ -538,7 +541,7 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
     } catch {
       canonical = false;
     }
-    if (!canonical) add("NOT_CANONICAL", "subject.payload", "the signed bytes are not RFC 8785 JCS — two parsers could read two different records");
+    if (!canonical) add("NOT_CANONICAL", "subject.payload", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the signed bytes are not RFC 8785 JCS — two parsers could read two different records") : "");
     const check = validateCohortClaim(decoded.json);
     violations.push(...check.violations);
     claim = check.claim;
@@ -550,23 +553,23 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
     const { teacherOrg, station } = claim.meta;
     const finished = isoUnix(claim.timestamp);
     if (countersign.requesterDid !== teacherOrg) {
-      add("WRONG_ISSUER", "request.body.requesterDid", "the teacher's organisation asks for the countersignatures — a wallet names the request's signer as the record's issuer");
+      add("WRONG_ISSUER", "request.body.requesterDid", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the teacher's organisation asks for the countersignatures — a wallet names the request's signer as the record's issuer") : "");
     }
     for (const [path, did, who] of [["$.meta.teacherOrg", teacherOrg, "the teacher's organisation"], ["$.meta.station", station, "the station"]] as const) {
       const mine = countersign.acceptances.filter((a) => a.countersignerDid === did);
       if (mine.length === 0) {
-        add("MISSING_COUNTERSIGNATURE", path, `${who} has not countersigned`);
+        add("MISSING_COUNTERSIGNATURE", path, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who} has not countersigned`) : "");
         continue;
       }
-      if (mine.length > 1) add("UNEXPECTED_SIGNER", path, `${who} countersigned more than once`);
+      if (mine.length > 1) add("UNEXPECTED_SIGNER", path, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who} countersigned more than once`) : "");
       for (const a of mine) {
-        if (!a.subjectHeldKey) add("DELEGATED_KEY", path, `${who} signed with a key someone else minted — an organisation signs with its own (d62(d)2)`);
-        if (finished !== null && a.signedAtUnix < finished) add("COUNTERSIGNED_BEFORE_FINISH", path, `${who} countersigned before the cohort finished`);
+        if (!a.subjectHeldKey) add("DELEGATED_KEY", path, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who} signed with a key someone else minted — an organisation signs with its own (d62(d)2)`) : "");
+        if (finished !== null && a.signedAtUnix < finished) add("COUNTERSIGNED_BEFORE_FINISH", path, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${who} countersigned before the cohort finished`) : "");
       }
     }
     const parties = new Set<string>([teacherOrg, station]);
     countersign.acceptances.forEach((a, i) => {
-      if (!parties.has(a.countersignerDid)) add("UNEXPECTED_SIGNER", `acceptances[${i}]`, "only the teacher's organisation and the station countersign a cohort record");
+      if (!parties.has(a.countersignerDid)) add("UNEXPECTED_SIGNER", `acceptances[${i}]`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only the teacher's organisation and the station countersign a cohort record") : "");
     });
     // Every key whose signature over the record verifies, counted or not: a key the count leaves out is still a
     // signature on the record that is not the two organisations' (KS-H1).
@@ -574,7 +577,7 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
       if (!parties.has(k)) add("UNEXPECTED_SIGNER", "subject.signatures", `${k} signed the record — only the two organisations sign it, and the holder is named, not a signer`);
     }
     if (opts.holderDid !== undefined && claim.actor.id !== opts.holderDid) {
-      add("NOT_THIS_HOLDER", "$.actor.id", "the record names another key than this holder's");
+      add("NOT_THIS_HOLDER", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the record names another key than this holder's") : "");
     }
   }
 

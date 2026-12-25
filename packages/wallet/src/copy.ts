@@ -79,6 +79,8 @@ export interface Copy {
   readonly notProvenSigned: string;
   readonly notProvenDeviceOnly: string;
   readonly notProvenOneSignature: string;
+  /** KS-W2: said beside a request to accept a record, before the person signs. */
+  readonly notProvenAccept: string;
   readonly thankYouNote: string;
   readonly thankYouUseWith: string;
   readonly signPrompt: string;
@@ -153,6 +155,7 @@ export const DEFAULT_COPY: Copy = {
   notProvenSigned: "This shows who signed it. It doesn't show that anyone else agrees.",
   notProvenDeviceOnly: "This shows a device signed it. No one else vouches for it.",
   notProvenOneSignature: "Only one side has signed. It isn't proof of anything yet.",
+  notProvenAccept: "Signing shows that you accepted these words, and when. It doesn't show that they are who you think, that what they wrote is true, or that your answer reached them.",
   thankYouNote: "{value}. From {name}.",
   thankYouUseWith: "Use it with {name} by {date}.",
   signPrompt: "Sign with your key for this place",

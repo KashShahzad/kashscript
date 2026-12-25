@@ -18,6 +18,9 @@ import { drawPositions, drawSeed } from "./draw";
 import { itemTree, type BatchItemsFile } from "./items";
 import { isCensus, sealDigestOf, type Batch } from "./seal";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export type BatchProblemCode = "BATCH_REFERENCE" | "BATCH_DRAW" | "BATCH_FOUND";
 
 export interface BatchCheck {
@@ -62,7 +65,7 @@ export async function verifyBatch(body: AttestationBody, opts: BatchCheckOptions
   const problems: { code: BatchProblemCode; message: string }[] = [];
   const notChecked: string[] = [];
   const sealDigest = await sealDigestOf(seal);
-  if (body.reference.sha256 !== sealDigest) problems.push({ code: "BATCH_REFERENCE", message: "the receipt's reference does not name this seal's digest" });
+  if (body.reference.sha256 !== sealDigest) problems.push({ code: "BATCH_REFERENCE", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the receipt's reference does not name this seal's digest") : "" });
   const census = isCensus(seal);
   if (census) {
     notChecked.push(BATCH_ITEMS_NOT_CHECKED);
@@ -81,7 +84,7 @@ export async function verifyBatch(body: AttestationBody, opts: BatchCheckOptions
     drawn = await drawPositions(await drawSeed(sealDigest, drawBlockHash), seal.size, seal.plan.sample);
     const picked = new Set(drawn);
     const stray = batch.found.filter((p) => !picked.has(p));
-    if (stray.length > 0) problems.push({ code: "BATCH_FOUND", message: `${stray.length === 1 ? "a position" : `${stray.length} positions`} found short ${stray.length === 1 ? "was" : "were"} not drawn: ${stray.slice(0, 5).join(", ")}${stray.length > 5 ? ", …" : ""}` });
+    if (stray.length > 0) problems.push({ code: "BATCH_FOUND", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${stray.length === 1 ? "a position" : `${stray.length} positions`} found short ${stray.length === 1 ? "was" : "were"} not drawn: ${stray.slice(0, 5).join(", ")}${stray.length > 5 ? ", …" : ""}`) : "" });
   }
   if (minWorkBits < SEED_MIN_WORK_BITS) notChecked.push(`the draw's headers were checked against a floor of ${minWorkBits} bits of work, below the ${SEED_MIN_WORK_BITS} a draw requires — a test's own floor`);
   notChecked.push(

@@ -86,7 +86,9 @@ export class ThankYous {
       );
       if (res.status < 200 || res.status >= 300) throw new WalletError("SEND_FAILED", `the giver answered ${res.status}`);
     }
-    await this.core.log.append({
+    // The giver may have been named by another of its names under this key (the key that asks for receipts, KS-W2). Refused
+    // here, the note would be spent and then fail.
+    await this.core.log.appendUnderPlaceKey({
       kind: "presentation",
       atUnix: this.core.now(),
       verifier: request.client_id,
@@ -95,7 +97,6 @@ export class ThankYous {
       credentials: [{ vct: THANK_YOU_VCT, copySha256: await credentialCopySha256(voucher) }],
       disclosed: [],
       attachedRecordIds: [],
-      linkedByHolder: false,
     });
     return presentation;
   }

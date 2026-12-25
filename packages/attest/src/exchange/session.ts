@@ -34,6 +34,9 @@ import type { AnchorWitness } from "../witness";
 import { rfc6962LeafHash, rfc6962Tree, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { SESSION_EVENT_DST, SESSION_HEAD_LEAF_DST } from "./constants";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const SESSION_RECEIPT_FORMAT = "kashscript-session-receipt/1" as const;
 export const SESSION_EVENT_SPEC = "indorania.session-event/1" as const;
 
@@ -170,9 +173,9 @@ export function newLineItemSalt(): string {
  */
 export async function sessionHeadLeafHash(headSha256: string, treeSize: number): Promise<Uint8Array> {
   if (typeof headSha256 !== "string" || !HEX64.test(headSha256)) {
-    throw new AttestError("INVALID_INPUT", "a session head is 64 lowercase hex characters");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a session head is 64 lowercase hex characters") : "");
   }
-  if (!Number.isSafeInteger(treeSize) || treeSize < 1) throw new AttestError("INVALID_INPUT", "a batch holds at least one session");
+  if (!Number.isSafeInteger(treeSize) || treeSize < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch holds at least one session") : "");
   const tag = new TextEncoder().encode(SESSION_HEAD_LEAF_DST);
   const data = new Uint8Array(tag.length + 8 + 32);
   data.set(tag, 0);
@@ -203,14 +206,14 @@ export async function sessionAnchorBatch(
   const firstSeen = new Map<string, number>();
   for (const [i, e] of entries.entries()) {
     if (typeof e.headSha256 !== "string" || !HEX64.test(e.headSha256)) {
-      throw new AttestError("INVALID_INPUT", `entry ${i}: a session head is 64 lowercase hex characters`);
+      throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`entry ${i}: a session head is 64 lowercase hex characters`) : "");
     }
     if (!isInt(e.coversSeq) || e.coversSeq < 0) {
-      throw new AttestError("INVALID_INPUT", `entry ${i}: coversSeq is the index of the line the head hashes`);
+      throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`entry ${i}: coversSeq is the index of the line the head hashes`) : "");
     }
     const earlier = firstSeen.get(e.headSha256);
     if (earlier !== undefined) {
-      throw new AttestError("INVALID_INPUT", `entries ${earlier} and ${i} carry the same head — a session is anchored once per batch`);
+      throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`entries ${earlier} and ${i} carry the same head — a session is anchored once per batch`) : "");
     }
     firstSeen.set(e.headSha256, i);
   }
@@ -223,7 +226,7 @@ export async function sessionAnchorBatch(
     treeSize: tree.size,
     anchorFor(index: number, witness: AnchorWitness): SessionAnchorV2 {
       const e = Number.isSafeInteger(index) ? entries[index] : undefined;
-      if (e === undefined) throw new AttestError("INVALID_INPUT", `no session ${String(index)} in a batch of ${tree.size}`);
+      if (e === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no session ${String(index)} in a batch of ${tree.size}`) : "");
       return {
         formatVersion: SESSION_ANCHOR_FORMAT,
         headSha256: e.headSha256,

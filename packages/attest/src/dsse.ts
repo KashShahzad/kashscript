@@ -35,6 +35,9 @@ import { repeatedNames, type JsonPath } from "./json-names";
 import { signBytes, verifyBytes, type RawSigner, type VerifyKey } from "./signing";
 import { utf8 } from "./utf8";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Media type for a signed audit-trail bundle (also its DSSE separation label). */
 export const DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE =
   "application/vnd.oreoasis.audit-bundle+json" as const;
@@ -155,12 +158,12 @@ export function parseEnvelope(text: string): DsseEnvelope {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new AttestError("MALFORMED_ENVELOPE", "the text is not JSON");
+    throw new AttestError("MALFORMED_ENVELOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the text is not JSON") : "");
   }
-  if (!hasEnvelopeShape(value)) throw new AttestError("MALFORMED_ENVELOPE", "the text is not a DSSE envelope: a string payloadType, a string payload and a signatures array");
+  if (!hasEnvelopeShape(value)) throw new AttestError("MALFORMED_ENVELOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the text is not a DSSE envelope: a string payloadType, a string payload and a signatures array") : "");
   for (const path of repeatedNames(text, DEEPEST_DSSE_MEMBER)) {
     if (isDsseMember(path)) {
-      throw new AttestError("MALFORMED_ENVELOPE", `${path.length === 1 ? path[0] : `a signature's ${path[2]}`} is named twice: two readers could take two records from one text`);
+      throw new AttestError("MALFORMED_ENVELOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${path.length === 1 ? path[0] : `a signature's ${path[2]}`} is named twice: two readers could take two records from one text`) : "");
     }
   }
   return value as unknown as DsseEnvelope;
@@ -196,7 +199,7 @@ export async function verifyEnvelope(
   ) {
     throw new AttestError(
       "MALFORMED_ENVELOPE",
-      "envelope must have string payloadType, string payload, and a signatures array",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("envelope must have string payloadType, string payload, and a signatures array") : "",
     );
   }
 

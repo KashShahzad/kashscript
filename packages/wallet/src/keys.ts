@@ -26,13 +26,14 @@
  * never copied (d47(g)(4)).
  */
 
-import { compressP256PublicKey, deriveDid, deriveDidKey, deriveDidP256, isKashDid, type EventSigner } from "@kashscript/identity-core";
-import type { RawSigner } from "@kashscript/attest/signing";
+import { compressP256PublicKey, deriveDid, deriveDidForKey, deriveDidKey, deriveDidP256, isKashDid, type EventSigner, type KashPublicKey } from "@kashscript/identity-core";
+import { canonicalSignerOf, type RawSigner } from "@kashscript/attest/signing";
 import type { BackedUpKey } from "./crypto/jwe";
 import { bytesToBase64Url, bytesToHex, base64UrlToBytes, equalBytes, hexToBytes, utf8, utf8Decode, wipe } from "./crypto/bytes";
 import { ed25519PublicKeyOf } from "./crypto/ed25519";
 import { WalletError } from "./errors";
 import type { Clock, HardwareRoot, HardwareSigners, Random, RootInfo } from "./platform";
+import { again } from "./readings";
 import { PREFIX, type Vault } from "./vault";
 
 export type KeyPurpose = "relationship" | "copy" | "restored" | "helper";
@@ -49,6 +50,21 @@ export interface KeyEntry {
   readonly publicKey: string;
   readonly createdAtUnix: number;
 }
+
+/** A public key as the registry writes one, with its type: 32 bytes are Ed25519, a 33-byte point is P-256. */
+export function typedKey(publicKeyB64u: string): KashPublicKey {
+  const publicKey = base64UrlToBytes(publicKeyB64u);
+  return { type: publicKey.length === 33 ? "P-256" : "Ed25519", publicKey };
+}
+
+/**
+ * A signer's one name, the `did:kash` of the key a name declares, or null for a name that declares none. A null is asked
+ * for again: attest takes any error for one, the runtime's own among them (KS-W2's fresh read).
+ */
+export const signerOf = (did: string): string | null => canonicalSignerOf(did) ?? again(() => canonicalSignerOf(did));
+
+/** A key's one name, its `did:kash`, whatever name it is kept under: a restored key may have come with its `did:key`. */
+export const oneNameOf = (k: Pick<KeyEntry, "publicKey">): string => deriveDidForKey(typedKey(k.publicKey));
 
 /** What attest's signing functions take — DSSE (`keyid`), JWS, sessions — with the key's DID. */
 export type WalletSigner = RawSigner & { readonly keyid: string; readonly did: string };
@@ -73,6 +89,11 @@ export class KeyRegistry {
 
   root(): RootReference {
     return { info: this.rootRef.info() };
+  }
+
+  /** Whether the keys made here are practice keys, as what keeps them says: the root, or the chip they sign in (KS-W2). */
+  practice(): boolean {
+    return this.rootRef.info().strength === "practice" || this.signers?.info().strength === "practice";
   }
 
   /** Where signing keys live: in the hardware (`ES256`), or sealed in software (`EdDSA`). */
@@ -149,6 +170,12 @@ export class KeyRegistry {
 
   async find(keyId: string): Promise<KeyEntry | null> {
     return (await this.list()).find((k) => k.keyId === keyId) ?? null;
+  }
+
+  /** The key an identifier names, in whichever spelling either is written (KS-W2's fresh read). */
+  async named(did: string): Promise<KeyEntry | null> {
+    const name = signerOf(did);
+    return (await this.list()).find((k) => k.keyId === did || oneNameOf(k) === name) ?? null;
   }
 
   async remove(keyId: string): Promise<void> {

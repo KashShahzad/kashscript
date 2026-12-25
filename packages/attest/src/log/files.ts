@@ -25,6 +25,9 @@ import { checkpointPayloadOf } from "./checkpoint";
 import { logEntryFaults, logLeafHash, type LogEntry } from "./entries";
 import { type LogDescriptor, type LogStore, logDescriptorFaults } from "./log";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const ENTRIES_PER_FILE = 1000;
 const CHUNK = /^(\d{6})\.jsonl$/;
 const CHECKPOINT_FILE = /^(\d+)\.json$/;
@@ -54,7 +57,7 @@ export function readLogEntries(dir: string): unknown[] {
       try {
         out.push(JSON.parse(line));
       } catch {
-        throw new AttestError("MALFORMED_PAYLOAD", `${name}: a line is not JSON`);
+        throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${name}: a line is not JSON`) : "");
       }
     }
   }
@@ -63,7 +66,7 @@ export function readLogEntries(dir: string): unknown[] {
 
 /** Read a log directory into the shape the audit takes. Reads only; never follows a link out of the directory. */
 export function readLogDirectory(dir: string): LogFiles {
-  if (!existsSync(join(dir, "log.json"))) throw new AttestError("IO_ERROR", `${dir} holds no log.json`);
+  if (!existsSync(join(dir, "log.json"))) throw new AttestError("IO_ERROR", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${dir} holds no log.json`) : "");
   const descriptor: unknown = JSON.parse(readFileSync(join(dir, "log.json"), "utf8"));
   const entries = readLogEntries(dir);
   const checkpoints: unknown[] = [];
@@ -91,7 +94,7 @@ export function readLogDirectory(dir: string): LogFiles {
 export function initLogDirectory(dir: string, descriptor: LogDescriptor): void {
   const faults = logDescriptorFaults(descriptor);
   if (faults.length > 0) throw new AttestError("INVALID_INPUT", faults.join("; "));
-  if (existsSync(join(dir, "log.json"))) throw new AttestError("INVALID_INPUT", `${dir} already holds a log`);
+  if (existsSync(join(dir, "log.json"))) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${dir} already holds a log`) : "");
   mkdirSync(join(dir, "entries"), { recursive: true });
   mkdirSync(join(dir, "checkpoints"), { recursive: true });
   mkdirSync(join(dir, "witness"), { recursive: true });
@@ -151,7 +154,7 @@ export class FileLogStore implements LogStore {
     this.ready ??= (async () => {
       for (const [index, e] of readLogEntries(this.dir).entries()) {
         const faults = logEntryFaults(e);
-        if (faults.length > 0) throw new AttestError("MALFORMED_PAYLOAD", `entry ${index} is not a log entry: ${faults.map((f) => f.message).join("; ")}`);
+        if (faults.length > 0) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`entry ${index} is not a log entry: ${faults.map((f) => f.message).join("; ")}`) : "");
         this.rows.push({ entry: e as LogEntry, leaf: await logLeafHash(e as LogEntry) });
       }
       const cpDir = join(this.dir, "checkpoints");
@@ -159,7 +162,7 @@ export class FileLogStore implements LogStore {
         const files = readdirSync(cpDir).filter((n) => CHECKPOINT_FILE.test(n)).sort((a, b) => Number(a.split(".")[0]) - Number(b.split(".")[0]));
         for (const name of files) {
           const env = JSON.parse(readFileSync(join(cpDir, name), "utf8")) as DsseEnvelope;
-          if (checkpointPayloadOf(env) === null) throw new AttestError("MALFORMED_PAYLOAD", `checkpoints/${name} is not a checkpoint`);
+          if (checkpointPayloadOf(env) === null) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`checkpoints/${name} is not a checkpoint`) : "");
           this.heads.push(bareEnvelope(env));
         }
       }
@@ -199,12 +202,12 @@ export class FileLogStore implements LogStore {
   async putCheckpoint(envelope: DsseEnvelope): Promise<void> {
     await this.load();
     const p = checkpointPayloadOf(envelope);
-    if (p === null) throw new AttestError("INVALID_INPUT", "not a checkpoint");
+    if (p === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a checkpoint") : "");
     const head = bareEnvelope(envelope);
     const text = `${JSON.stringify(head, null, 2)}\n`;
     mkdirSync(join(this.dir, "checkpoints"), { recursive: true });
     const own = join(this.dir, "checkpoints", `${p.treeSize}.json`);
-    if (existsSync(own)) throw new AttestError("INVALID_INPUT", `a checkpoint of ${p.treeSize} already exists — a log never rewrites a head`);
+    if (existsSync(own)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a checkpoint of ${p.treeSize} already exists — a log never rewrites a head`) : "");
     writeAtomic(own, text);
     writeAtomic(join(this.dir, "checkpoint.json"), text);
     this.heads.push(head);

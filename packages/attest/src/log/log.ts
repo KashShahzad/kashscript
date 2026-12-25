@@ -15,6 +15,9 @@ import { DST_LOG_CHECKPOINT } from "./checkpoint";
 import { LOG_ENTRY_LEAF_DST, logEntryFaults, logLeafHash, type LogEntry } from "./entries";
 import { LOG_CONSISTENCY_FORMAT, LOG_INCLUSION_FORMAT, type LogConsistencyProof, type LogInclusionProof, type LogWitness } from "./proofs";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /* ── the descriptor: log.json ──────────────────────────────────────────── */
 
 export const LOG_DESCRIPTOR_FORMAT = "kashscript-log/1" as const;
@@ -48,12 +51,12 @@ export function describeLog(input: {
   readonly origin?: string | null;
 }): LogDescriptor {
   const key = logKeyOf(input.logId);
-  if (key === null) throw new AttestError("INVALID_INPUT", "a log id is <did:kash>/log/<slug>, the did naming a key");
+  if (key === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log id is <did:kash>/log/<slug>, the did naming a key") : "");
   const delay = input.maxBatchDelaySec ?? DEFAULT_MAX_BATCH_DELAY_SEC;
-  if (!Number.isSafeInteger(delay) || delay < 0) throw new AttestError("INVALID_INPUT", "maxBatchDelaySec is a whole number of seconds");
-  if (!Number.isSafeInteger(input.startedAtUnix) || input.startedAtUnix < 0) throw new AttestError("INVALID_INPUT", "startedAtUnix is a unix time");
+  if (!Number.isSafeInteger(delay) || delay < 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("maxBatchDelaySec is a whole number of seconds") : "");
+  if (!Number.isSafeInteger(input.startedAtUnix) || input.startedAtUnix < 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("startedAtUnix is a unix time") : "");
   const origin = input.origin ?? null;
-  if (origin !== null && !/^https:\/\/[^\s]+$/.test(origin)) throw new AttestError("INVALID_INPUT", "an origin is an https URL");
+  if (origin !== null && !/^https:\/\/[^\s]+$/.test(origin)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an origin is an https URL") : "");
   return {
     format: LOG_DESCRIPTOR_FORMAT,
     logId: input.logId,
@@ -164,7 +167,7 @@ export interface OpenTrustLogInput {
 
 export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> {
   const key = logKeyOf(input.logId);
-  if (key === null) throw new AttestError("INVALID_INPUT", "a log id is <did:kash>/log/<slug>, the did naming a key");
+  if (key === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log id is <did:kash>/log/<slug>, the did naming a key") : "");
   if (input.signer.keyid !== key) throw new AttestError("INVALID_INPUT", `the log ${input.logId} is signed by ${key}; the signer given is ${input.signer.keyid}`);
   const maxBatchDelaySec = input.maxBatchDelaySec ?? DEFAULT_MAX_BATCH_DELAY_SEC;
   const { store, signer, logId } = input;
@@ -188,7 +191,7 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
   };
   const rootOver = async (treeSize: number): Promise<string> => {
     const leaves = await store.leafHashes(0, treeSize);
-    if (leaves.length !== treeSize) throw new AttestError("INVALID_INPUT", `the store holds ${leaves.length} of the ${treeSize} leaves asked for`);
+    if (leaves.length !== treeSize) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the store holds ${leaves.length} of the ${treeSize} leaves asked for`) : "");
     return bytesToHex((await rfc6962Tree(leaves)).root);
   };
 
@@ -207,13 +210,13 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
     },
 
     async checkpoint(timestampUnix) {
-      if (!Number.isSafeInteger(timestampUnix) || timestampUnix < 0) throw new AttestError("INVALID_INPUT", "a checkpoint's time is a unix time");
+      if (!Number.isSafeInteger(timestampUnix) || timestampUnix < 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a checkpoint's time is a unix time") : "");
       const treeSize = await store.size();
-      if (treeSize === 0) throw new AttestError("INVALID_INPUT", "an empty log has no head to sign");
+      if (treeSize === 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an empty log has no head to sign") : "");
       const prev = await latest();
       if (prev !== null) {
-        if (prev.payload.treeSize > treeSize) throw new AttestError("INVALID_INPUT", "the store holds fewer entries than the last checkpoint covered — the log is not append-only");
-        if (prev.payload.timestampUnix > timestampUnix) throw new AttestError("INVALID_INPUT", "a checkpoint's time never goes backwards");
+        if (prev.payload.treeSize > treeSize) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the store holds fewer entries than the last checkpoint covered — the log is not append-only") : "");
+        if (prev.payload.timestampUnix > timestampUnix) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a checkpoint's time never goes backwards") : "");
       }
       const previous: TreeHeadRef | null = prev === null ? null : { treeSize: prev.payload.treeSize, rootHash: prev.payload.rootHash };
       const env = await signCheckpoint({ format: "kashscript-log-checkpoint/1", logId, treeSize, rootHash: await rootOver(treeSize), timestampUnix, previous }, signer);
@@ -228,12 +231,12 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
     async inclusionProof(index, treeSize, witnesses) {
       const heads = await headsByTreeSize();
       const size = treeSize ?? (await latest())?.payload.treeSize;
-      if (size === undefined) throw new AttestError("INVALID_INPUT", "no checkpoint yet — sign a head before proving inclusion in it");
+      if (size === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("no checkpoint yet — sign a head before proving inclusion in it") : "");
       const head = heads.get(size);
-      if (head === undefined) throw new AttestError("INVALID_INPUT", `no checkpoint of size ${size} — a proof is against a signed head`);
-      if (!Number.isSafeInteger(index) || index < 0 || index >= size) throw new AttestError("INVALID_INPUT", `no entry ${String(index)} in a head of ${size}`);
+      if (head === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no checkpoint of size ${size} — a proof is against a signed head`) : "");
+      if (!Number.isSafeInteger(index) || index < 0 || index >= size) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no entry ${String(index)} in a head of ${size}`) : "");
       const entry = await store.entry(index);
-      if (entry === null) throw new AttestError("INVALID_INPUT", `the store has no entry ${index}`);
+      if (entry === null) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the store has no entry ${index}`) : "");
       const tree = await rfc6962Tree(await store.leafHashes(0, size));
       return {
         format: LOG_INCLUSION_FORMAT,
@@ -251,7 +254,7 @@ export async function openTrustLog(input: OpenTrustLogInput): Promise<TrustLog> 
       const heads = await headsByTreeSize();
       const a = heads.get(first);
       const b = heads.get(second);
-      if (a === undefined || b === undefined) throw new AttestError("INVALID_INPUT", "a consistency proof runs between two signed checkpoints");
+      if (a === undefined || b === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a consistency proof runs between two signed checkpoints") : "");
       const path = await rfc6962ConsistencyProof(await store.leafHashes(0, second), first, second);
       return { format: LOG_CONSISTENCY_FORMAT, logId, first, second, path: path.map(bytesToHex), checkpoints: { first: a, second: b } };
     },
@@ -287,8 +290,8 @@ export async function rebuildFromEntries(entries: readonly unknown[]): Promise<R
     refused,
     leafHashes,
     async rootAt(size: number): Promise<string> {
-      if (!ok) throw new AttestError("INVALID_INPUT", "a log with a refused entry has no root");
-      if (!Number.isSafeInteger(size) || size < 1 || size > leafHashes.length) throw new AttestError("INVALID_INPUT", `no head of ${String(size)} over ${leafHashes.length} entries`);
+      if (!ok) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log with a refused entry has no root") : "");
+      if (!Number.isSafeInteger(size) || size < 1 || size > leafHashes.length) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`no head of ${String(size)} over ${leafHashes.length} entries`) : "");
       return bytesToHex((await rfc6962Tree(leafHashes.slice(0, size))).root);
     },
   };

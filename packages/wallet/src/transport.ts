@@ -21,7 +21,24 @@ import { base64UrlToBytes, utf8Decode } from "./crypto/bytes";
 import { WalletError } from "./errors";
 import type { HttpRequest, HttpResponse, Transport } from "./platform";
 
-/** `fetch` with no cookies, referrer, cache or redirects. */
+/**
+ * Whether an answer came from another page than the one asked, as far as the runtime says. Two readers of addresses may
+ * write one path in two ways, so a path is compared by what its percent signs encode.
+ */
+function redirected(asked: string, res: Response): boolean {
+  if (res.redirected === true) return true;
+  if (!res.url) return false;
+  const page = (address: string): string => {
+    const { origin, pathname } = new URL(address);
+    return origin + pathname.replace(/%([0-9A-Fa-f]{2})/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+  };
+  return page(res.url) !== page(asked);
+}
+
+/**
+ * `fetch` with no cookies, referrer, cache or redirects. Some runtimes follow a redirect whatever they are told, React
+ * Native's among them: what answers then is another page, or another party, and is no answer to this request.
+ */
 export function fetchTransport(fetchImpl: typeof fetch = globalThis.fetch): Transport {
   return async (req) => {
     const res = await fetchImpl(req.url, {
@@ -33,6 +50,7 @@ export function fetchTransport(fetchImpl: typeof fetch = globalThis.fetch): Tran
       referrerPolicy: "no-referrer",
       cache: "no-store",
     });
+    if (redirected(req.url, res)) throw new Error("the request was redirected");
     const retryAfter = res.headers.get("retry-after");
     return { status: res.status, text: await res.text(), ...(retryAfter !== null ? { retryAfter } : {}) };
   };

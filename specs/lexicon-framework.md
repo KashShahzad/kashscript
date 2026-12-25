@@ -8,7 +8,7 @@
 > runs. They are public, organisation-authored records, never a person's (ECOSYSTEM d59); the specification is
 > [`public-records.md`](public-records.md). **The `trade` extension is removed** (d59: trade-core is retired, 2026-10-07;
 > the package left the tree at AU-11): the examples below that imported `TRADE_EXTENSION` now show the public records,
-> and §11.3 is a record of what was. Shipped as lexicons@0.5.0-alpha.0 (not yet published).
+> and §11.3 is a record of what was. Shipped as lexicons@0.5.0-alpha.0 (published to npm on 2026-11-16).
 
 > **Update note (2026-05-28):** three new domain extensions shipped
 > (`/extensions/education`, `/extensions/civic`, `/extensions/community`)

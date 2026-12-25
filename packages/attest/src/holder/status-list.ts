@@ -36,6 +36,9 @@ import { partBytes } from "../one-spelling";
 import { keyOfResolved, type KeyResolver, type KeySource } from "./keys";
 import { isDateable, unixText as iso } from "../unix-time";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const DST_STATUS_LIST = "application/vnd.kash.status-list+json" as const;
 export const STATUS_LIST_FORMAT = "kashscript-status-list/1" as const;
 /** 131,072 entries = 16 KiB uncompressed — W3C Bitstring Status List's minimum. */
@@ -165,7 +168,7 @@ export interface CheckStatusOptions {
 /** A zeroed bitstring of `entries` bits (a multiple of 8, from the least size to the greatest). */
 export function createStatusBitstring(entries: number = STATUS_LIST_MIN_ENTRIES): Uint8Array {
   if (!Number.isInteger(entries) || entries < STATUS_LIST_MIN_ENTRIES || entries > STATUS_LIST_MAX_ENTRIES || entries % 8 !== 0) {
-    throw new AttestError("INVALID_INPUT", `a status list needs a multiple of 8 entries, at least ${STATUS_LIST_MIN_ENTRIES} and at most ${STATUS_LIST_MAX_ENTRIES}`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a status list needs a multiple of 8 entries, at least ${STATUS_LIST_MIN_ENTRIES} and at most ${STATUS_LIST_MAX_ENTRIES}`) : "");
   }
   return new Uint8Array(entries / 8);
 }
@@ -173,14 +176,14 @@ export function createStatusBitstring(entries: number = STATUS_LIST_MIN_ENTRIES)
 /** Index 0 is the left-most bit: the most significant bit of the first byte. */
 export function getStatusBit(bits: Uint8Array, index: number): boolean {
   const byte = bits[index >> 3];
-  if (byte === undefined) throw new AttestError("INVALID_INPUT", `status index ${index} is outside the list`);
+  if (byte === undefined) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`status index ${index} is outside the list`) : "");
   return (byte & (0x80 >> (index & 7))) !== 0;
 }
 
 export function setStatusBit(bits: Uint8Array, index: number, on: boolean): void {
   const i = index >> 3;
   if (!Number.isInteger(index) || index < 0 || i >= bits.length) {
-    throw new AttestError("INVALID_INPUT", `status index ${index} is outside the list`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`status index ${index} is outside the list`) : "");
   }
   const mask = 0x80 >> (index & 7);
   bits[i] = on ? bits[i]! | mask : bits[i]! & ~mask;
@@ -193,9 +196,9 @@ export async function encodeStatusList(bits: Uint8Array): Promise<string> {
 /** The bitstring of an `encodedList`. Throws for one that does not decode, and for one past either bound: what is packed, and what it comes to. */
 export async function decodeStatusList(encoded: string, opts?: { inflate?: InflateFunction | undefined }): Promise<Uint8Array> {
   if (typeof encoded !== "string" || !encoded.startsWith("u")) {
-    throw new AttestError("MALFORMED_PAYLOAD", "encodedList must be multibase base64url (a leading 'u')");
+    throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("encodedList must be multibase base64url (a leading 'u')") : "");
   }
-  if (encoded.length > MOST_PACKED_CHARACTERS) throw new AttestError("MALFORMED_PAYLOAD", `longer than ${MOST_PACKED_CHARACTERS} characters while still packed`);
+  if (encoded.length > MOST_PACKED_CHARACTERS) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`longer than ${MOST_PACKED_CHARACTERS} characters while still packed`) : "");
   return gunzip(partBytes(encoded.slice(1)), opts?.inflate);
 }
 
@@ -505,12 +508,12 @@ export async function fetchStatusLists(urls: readonly string[], fetchImpl: Fetch
 /** Sign a status list (the issuer's side). Refuses a list below the size floor, and one longer than this reader takes. */
 export async function signStatusList(payload: StatusListPayload, signer: DsseSigner): Promise<DsseEnvelope> {
   if (payload.format !== STATUS_LIST_FORMAT || payload.type !== "BitstringStatusList") {
-    throw new AttestError("INVALID_INPUT", "format must be kashscript-status-list/1, type BitstringStatusList");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("format must be kashscript-status-list/1, type BitstringStatusList") : "");
   }
-  if (signer.keyid !== payload.issuer) throw new AttestError("INVALID_INPUT", "the signer must be the named issuer");
+  if (signer.keyid !== payload.issuer) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the signer must be the named issuer") : "");
   const bits = await decodeStatusList(payload.encodedList);
   if (bits.length * 8 < STATUS_LIST_MIN_ENTRIES) {
-    throw new AttestError("INVALID_INPUT", `a status list needs at least ${STATUS_LIST_MIN_ENTRIES} entries`);
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a status list needs at least ${STATUS_LIST_MIN_ENTRIES} entries`) : "");
   }
   return signEnvelope(payload, DST_STATUS_LIST, signer, { canonical: true });
 }

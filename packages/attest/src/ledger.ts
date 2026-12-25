@@ -22,6 +22,9 @@ import { signEvent, signEventWith, verifyEvent } from "@kashscript/identity-core
 import { AttestError, TamperError } from "./errors";
 import { GENESIS_PREV_HASH, chainBlockHash } from "./chain";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Ledger-row DST — never collides with `kash-record-v1\n`. */
 export const OREOASIS_LEDGER_DST = "oreoasis-ledger-v1\n" as const;
 
@@ -62,7 +65,7 @@ export class InMemoryDidRegistry implements DidRegistry {
 
   public register(entry: DidPublicKey): void {
     if (typeof entry.did !== "string" || entry.did.length === 0) {
-      throw new AttestError("INVALID_INPUT", "DID must be a non-empty string");
+      throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("DID must be a non-empty string") : "");
     }
     if (entry.publicKeyBytes.byteLength !== 32) {
       throw new AttestError(
@@ -242,10 +245,10 @@ export async function forensicConsistencyScan(
     const block = ordered[i]!;
 
     if (block.stepIndex !== i) {
-      throw new TamperError("STEP_INDEX_GAP", i, `expected stepIndex ${i}, got ${block.stepIndex}`);
+      throw new TamperError("STEP_INDEX_GAP", i, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`expected stepIndex ${i}, got ${block.stepIndex}`) : "");
     }
     if (block.previousBlockHash !== priorHash) {
-      throw new TamperError("PREVIOUS_HASH_MISMATCH", i, `previousBlockHash does not chain to the prior row`);
+      throw new TamperError("PREVIOUS_HASH_MISMATCH", i, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`previousBlockHash does not chain to the prior row`) : "");
     }
 
     const recomputed = await chainBlockHash(
@@ -259,7 +262,7 @@ export async function forensicConsistencyScan(
       block.previousBlockHash,
     );
     if (recomputed !== block.currentTransactionBlockHash) {
-      throw new TamperError("PAYLOAD_HASH_VARIANCE", i, `recomputed block hash does not match currentTransactionBlockHash`);
+      throw new TamperError("PAYLOAD_HASH_VARIANCE", i, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`recomputed block hash does not match currentTransactionBlockHash`) : "");
     }
 
     try {

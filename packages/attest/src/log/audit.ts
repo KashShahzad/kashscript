@@ -19,6 +19,9 @@ import type { LogEntry, LogEntryKind } from "./entries";
 import { DEFAULT_MAX_BATCH_DELAY_SEC, logDescriptorFaults, rebuildFromEntries } from "./log";
 import { timeVerdict, type TimeFault } from "./time";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** A log's files, read by whoever holds them — a directory, a bucket, a zip. The library never reads a file itself. */
 export interface LogFiles {
   /** `log.json`. */
@@ -138,10 +141,10 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
     const size = report.treeSize!;
     let rootMatches = false;
     if (size > rebuilt.leafHashes.length || !rebuilt.ok) {
-      fault("SIZE_BEYOND_ENTRIES", size, `checkpoint of ${size} covers more entries than the ${rebuilt.leafHashes.length} held${rebuilt.ok ? "" : ", or an entry was refused"}`);
+      fault("SIZE_BEYOND_ENTRIES", size, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`checkpoint of ${size} covers more entries than the ${rebuilt.leafHashes.length} held${rebuilt.ok ? "" : ", or an entry was refused"}`) : "");
     } else {
       rootMatches = (await rebuilt.rootAt(size)) === report.rootHash;
-      if (!rootMatches) fault("ROOT_MISMATCH", size, `checkpoint of ${size}: its root is not the root rebuilt from the entries`);
+      if (!rootMatches) fault("ROOT_MISMATCH", size, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`checkpoint of ${size}: its root is not the root rebuilt from the entries`) : "");
     }
     const witnesses =
       readFor.get(`${size} ${report.payloadSha256!}`) ??
@@ -177,7 +180,7 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
   }
   for (const [size, rows] of bySize) {
     const roots = new Set(rows.map((r) => r.rootHash));
-    if (roots.size > 1) fault("SPLIT_VIEW", size, `two checkpoints of ${size} with different roots, both signed by the log's key — the log showed two views`);
+    if (roots.size > 1) fault("SPLIT_VIEW", size, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`two checkpoints of ${size} with different roots, both signed by the log's key — the log showed two views`) : "");
   }
 
   // The chain of heads: each names the one before it, time never goes backwards, and each extends the last by the RFC's proof.
@@ -192,9 +195,9 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
       const named = row.report.previous;
       if (named === null || named.treeSize !== prev.treeSize || named.rootHash !== prev.rootHash) {
         previousOk = false;
-        fault("PREVIOUS_MISMATCH", row.treeSize, `checkpoint of ${row.treeSize} does not name the checkpoint of ${prev.treeSize} as its previous`);
+        fault("PREVIOUS_MISMATCH", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`checkpoint of ${row.treeSize} does not name the checkpoint of ${prev.treeSize} as its previous`) : "");
       }
-      if (row.timestampUnix < prev.timestampUnix) fault("TIMESTAMP_REGRESSION", row.treeSize, `checkpoint of ${row.treeSize} claims an earlier time than the checkpoint of ${prev.treeSize}`);
+      if (row.timestampUnix < prev.timestampUnix) fault("TIMESTAMP_REGRESSION", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`checkpoint of ${row.treeSize} claims an earlier time than the checkpoint of ${prev.treeSize}`) : "");
       if (rebuilt.ok && row.rootMatches && prev.rootMatches && prev.treeSize <= row.treeSize) {
         try {
           const path = await rfc6962ConsistencyProof(rebuilt.leafHashes.slice(0, row.treeSize), prev.treeSize, row.treeSize);
@@ -202,11 +205,11 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
         } catch {
           consistentWithPrevious = false;
         }
-        if (consistentWithPrevious === false) fault("CONSISTENCY_FAILED", row.treeSize, `the head of ${row.treeSize} does not extend the head of ${prev.treeSize}`);
+        if (consistentWithPrevious === false) fault("CONSISTENCY_FAILED", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the head of ${row.treeSize} does not extend the head of ${prev.treeSize}`) : "");
       }
     } else if (row.report.previous !== null) {
       previousOk = false;
-      fault("PREVIOUS_MISMATCH", row.treeSize, `the first checkpoint held (${row.treeSize}) names a previous head this file set does not hold`);
+      fault("PREVIOUS_MISMATCH", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the first checkpoint held (${row.treeSize}) names a previous head this file set does not hold`) : "");
     }
     chained.push({ ...row, previousOk, consistentWithPrevious });
   }
@@ -215,27 +218,27 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
   if (opts.mirror !== undefined) {
     const m = opts.mirror;
     const md = isPlainObject(m.descriptor) ? m.descriptor : {};
-    if (md.logId !== d.logId || md.key !== d.key) fault("MIRROR_DESCRIPTOR_DIFFERS", null, "the mirror describes another log");
+    if (md.logId !== d.logId || md.key !== d.key) fault("MIRROR_DESCRIPTOR_DIFFERS", null, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the mirror describes another log") : "");
     const mirrorBuilt = await rebuildFromEntries(m.entries);
-    for (const r of mirrorBuilt.refused) fault("MIRROR_ENTRY_REFUSED", r.index, `mirror entry ${r.index}: ${r.message}`);
+    for (const r of mirrorBuilt.refused) fault("MIRROR_ENTRY_REFUSED", r.index, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`mirror entry ${r.index}: ${r.message}`) : "");
     for (const row of chained) {
       if (!row.rootMatches) continue;
       if (!mirrorBuilt.ok || row.treeSize > mirrorBuilt.leafHashes.length) {
-        fault("MIRROR_ROOT_MISMATCH", row.treeSize, `the mirror holds ${mirrorBuilt.leafHashes.length} entries and cannot reach the head of ${row.treeSize}`);
+        fault("MIRROR_ROOT_MISMATCH", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror holds ${mirrorBuilt.leafHashes.length} entries and cannot reach the head of ${row.treeSize}`) : "");
         continue;
       }
       const mirrorRoot = await mirrorBuilt.rootAt(row.treeSize);
-      if (mirrorRoot !== row.rootHash) fault("MIRROR_ROOT_MISMATCH", row.treeSize, `the mirror's first ${row.treeSize} entries do not rebuild the signed root — an entry differs, is missing or is out of order`);
+      if (mirrorRoot !== row.rootHash) fault("MIRROR_ROOT_MISMATCH", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror's first ${row.treeSize} entries do not rebuild the signed root — an entry differs, is missing or is out of order`) : "");
     }
     for (const env of m.checkpoints) {
       const r = await verifyCheckpoint(env, logId !== null ? { logId } : {});
       if (!r.ok) {
-        fault("MIRROR_CHECKPOINT_INVALID", r.treeSize, `the mirror holds a checkpoint${r.treeSize !== null ? ` of ${r.treeSize}` : ""} that is not the log's: ${r.reason} — ${r.notes.join("; ")}`);
+        fault("MIRROR_CHECKPOINT_INVALID", r.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror holds a checkpoint${r.treeSize !== null ? ` of ${r.treeSize}` : ""} that is not the log's: ${r.reason} — ${r.notes.join("; ")}`) : "");
         continue;
       }
       const ours = bySize.get(r.treeSize!);
       if (ours !== undefined && ours.every((o) => o.rootHash !== r.rootHash)) {
-        fault("SPLIT_VIEW", r.treeSize, `the mirror holds a checkpoint of ${r.treeSize} with another root than ours, both signed by the log's key — the log showed two views`);
+        fault("SPLIT_VIEW", r.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror holds a checkpoint of ${r.treeSize} with another root than ours, both signed by the log's key — the log showed two views`) : "");
       }
     }
     notes.push(`a mirror was compared: ${m.entries.length} entries, ${m.checkpoints.length} checkpoints`);

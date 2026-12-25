@@ -19,6 +19,9 @@ import { encodeHex, decodeHex } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
 import { utf8 } from "./utf8";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /** Hex-encode bytes (lowercase, no separator). Re-exports identity-core's
  *  `encodeHex`, which is byte-identical to the seed's `bytesToHex`. */
 export const bytesToHex = encodeHex;
@@ -98,8 +101,8 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   if (!(bytes instanceof Uint8Array)) {
     throw new AttestError(
       "INVALID_INPUT",
-      `sha256Hex takes bytes (Uint8Array), got ${typeof bytes === "object" ? (bytes === null ? "null" : (bytes as object).constructor?.name ?? "object") : typeof bytes}. ` +
-        "Pass bytes, or use sha256HexOf from @kashscript/attest/ids for string | Uint8Array input.",
+      (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`sha256Hex takes bytes (Uint8Array), got ${typeof bytes === "object" ? (bytes === null ? "null" : (bytes as object).constructor?.name ?? "object") : typeof bytes}. ` +
+        "Pass bytes, or use sha256HexOf from @kashscript/attest/ids for string | Uint8Array input.") : "",
     );
   }
   const digest = await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource);

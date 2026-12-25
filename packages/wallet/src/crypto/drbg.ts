@@ -17,7 +17,7 @@ export function seededRandom(seed: string | Uint8Array): Random {
   const material = typeof seed === "string" ? utf8(seed) : seed;
   let K: Uint8Array = new Uint8Array(32);
   let V: Uint8Array = new Uint8Array(32).fill(0x01);
-  let ready: Promise<void> | null = null;
+  let seeded = false;
 
   const update = async (data: Uint8Array): Promise<void> => {
     K = await hmac(K, concat(V, Uint8Array.of(0x00), data));
@@ -28,23 +28,30 @@ export function seededRandom(seed: string | Uint8Array): Random {
     }
   };
 
-  // One generate at a time, so concurrent callers still get a fixed sequence.
+  // One generate at a time, so concurrent callers still get a fixed sequence. One that fails (no memory left for a
+  // moment, say) was given to no one: the state goes back to before it, and the next is that one (KS-W2's fresh read).
   let queue: Promise<unknown> = Promise.resolve();
   return (length: number) => {
     const next = queue.then(async () => {
-      ready ??= update(material);
-      await ready;
-      const out = new Uint8Array(length);
-      for (let at = 0; at < length; ) {
-        V = await hmac(K, V);
-        const take = Math.min(V.length, length - at);
-        out.set(V.slice(0, take), at);
-        at += take;
+      const before = [K, V] as const;
+      try {
+        if (!seeded) await update(material);
+        const out = new Uint8Array(length);
+        for (let at = 0; at < length; ) {
+          V = await hmac(K, V);
+          const take = Math.min(V.length, length - at);
+          out.set(V.slice(0, take), at);
+          at += take;
+        }
+        await update(new Uint8Array(0));
+        seeded = true;
+        return out;
+      } catch (e) {
+        [K, V] = before;
+        throw e;
       }
-      await update(new Uint8Array(0));
-      return out;
     });
-    queue = next;
+    queue = next.catch(() => undefined);
     return next;
   };
 }

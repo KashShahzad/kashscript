@@ -20,6 +20,9 @@ import { decodeEnvelopePayload } from "../envelope-payload";
 import { selfCertifyingTypedKey } from "../holder/keys";
 import { isDateable } from "../unix-time";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 export const DST_LOG_CHECKPOINT = "application/vnd.kash.log-checkpoint+json" as const;
 export const LOG_CHECKPOINT_FORMAT = "kashscript-log-checkpoint/1" as const;
 
@@ -87,11 +90,11 @@ export function isCheckpointPayload(p: unknown): p is LogCheckpointPayload {
 
 /** Sign a checkpoint. The signer must be the log's own key. */
 export async function signCheckpoint(payload: LogCheckpointPayload, signer: DsseSigner): Promise<DsseEnvelope> {
-  if (!isCheckpointPayload(payload)) throw new AttestError("INVALID_INPUT", "not a kashscript-log-checkpoint/1 payload");
+  if (!isCheckpointPayload(payload)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a kashscript-log-checkpoint/1 payload") : "");
   const key = logKeyOf(payload.logId);
   if (signer.keyid !== key) throw new AttestError("INVALID_INPUT", `a checkpoint of ${payload.logId} is signed by ${key}, not ${signer.keyid}`);
   if (payload.previous !== null && payload.previous.treeSize > payload.treeSize) {
-    throw new AttestError("INVALID_INPUT", "a checkpoint never shrinks the tree");
+    throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a checkpoint never shrinks the tree") : "");
   }
   return signEnvelope(payload, DST_LOG_CHECKPOINT, signer, { canonical: true });
 }
@@ -177,7 +180,7 @@ export async function verifyCheckpoint(envelope: unknown, opts: { readonly logId
 
 /** SHA-256, hex, of a checkpoint's signed payload bytes — the digest a public witness stamps. */
 export async function checkpointHash(envelope: DsseEnvelope): Promise<string> {
-  if (!isPlainObject(envelope) || typeof envelope.payload !== "string") throw new AttestError("INVALID_INPUT", "not a DSSE envelope");
+  if (!isPlainObject(envelope) || typeof envelope.payload !== "string") throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("not a DSSE envelope") : "");
   return sha256Hex(base64ToBytes(envelope.payload));
 }
 

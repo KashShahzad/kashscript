@@ -11,6 +11,9 @@
 
 import { AttestError } from "../errors";
 
+/** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
+declare const KASH_DIAG: boolean | undefined;
+
 /**
  * The most a status list may come to once unpacked: 1 MiB, which is 8,388,608 entries of one bit. It is this reader's
  * bound and not the format's, which names a least size and no greatest. A hypothesis, and this line is the one edit.
@@ -69,7 +72,7 @@ export async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 /** Thrown by all three ways, and told apart from what is no gzip at all: that is the unpacker's own error. */
-const tooLong = (): AttestError => new AttestError("MALFORMED_PAYLOAD", `more than ${STATUS_LIST_MAX_BYTES} bytes once unpacked`);
+const tooLong = (): AttestError => new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`more than ${STATUS_LIST_MAX_BYTES} bytes once unpacked`) : "");
 
 /** What gzip says of its own length, in its last four bytes (RFC 1952 §2.3.1). A list may be refused by it, and is never believed by it. */
 const saidLength = (gz: Uint8Array): number => (gz.length < 4 ? 0 : new DataView(gz.buffer, gz.byteOffset + gz.length - 4, 4).getUint32(0, true));
