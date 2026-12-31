@@ -13,7 +13,8 @@
 import { recordHashOf } from "@kashscript/attest/attestation";
 import { sha256Hex } from "@kashscript/attest/chain";
 import { isCountersignBundle, verifyCountersignBundle, type CountersignBundle } from "@kashscript/attest/countersign";
-import { isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { notJudged } from "@kashscript/attest/errors";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import {
   checkStatus,
   contentIdOf,
@@ -31,6 +32,7 @@ import {
 } from "@kashscript/attest/holder";
 import { parseSdJwt, verifySdJwt, type SdJwtReport } from "@kashscript/attest/sd-jwt";
 import { KASH_ARTIFACT_FORMAT, SD_JWT_FORMAT } from "./constants";
+import { utf8 } from "./utf8";
 
 export interface ReadContext {
   /** Issuer keys: self-certifying DIDs resolve without one; trust lists add listed keys. */
@@ -98,7 +100,6 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-const enc = new TextEncoder();
 
 export function artifactKindOf(value: unknown): ArtifactKind | null {
   if (!isPlainObject(value)) return null;
@@ -121,7 +122,8 @@ export function signedPayloadOf(kind: ArtifactKind, value: unknown): unknown {
       default:
         return null;
     }
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -171,14 +173,15 @@ export interface ReadOptions {
 
 /**
  * Read one receipt. Junk returns a view that does not count, or null for what is
- * not a receipt at all — never a throw (AU-3, A7-04). The one exception is
- * identity-core's `ALG_UNAVAILABLE`: a runtime that cannot run a key's algorithm
- * judged nothing, and says so upward.
+ * not a receipt at all — never a throw (AU-3, A7-04). Two things come through,
+ * for a runtime that judged nothing: identity-core's `ALG_UNAVAILABLE`, where it
+ * cannot run a key's algorithm, and its own failure to make room (KS-B2).
  */
 export async function readReceipt(h: HeldReceipt, ctx: ReadContext, opts: ReadOptions = {}): Promise<ReceiptView | null> {
   try {
     return await readReceiptInner(h, ctx, opts);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     return null;
   }
@@ -203,6 +206,7 @@ async function readReceiptInner(h: HeldReceipt, ctx: ReadContext, opts: ReadOpti
             ...(opts.maxKbAgeSec !== undefined ? { maxKbAgeSec: opts.maxKbAgeSec } : {}),
           })
         : await verifySdJwt(h.value, { resolveKey, requireKeyBinding: false, nowSec: ctx.nowSec });
+    if (sd.reason === "RUNTIME_CANNOT_CHECK") throw notJudged(); // as a record of truth's is (KS-B3)
     const claims = sd.claims;
     const problems: string[] = [];
     const expiresAtUnix = expiryOf(claims);
@@ -216,7 +220,7 @@ async function readReceiptInner(h: HeldReceipt, ctx: ReadContext, opts: ReadOpti
       ...(ctx.maxStatusAgeSec !== undefined ? { maxAgeSec: ctx.maxStatusAgeSec } : {}),
     }).state;
     const counts = judge(status, expiresAtUnix, ctx.nowSec, claims, problems);
-    const id = await sha256Hex(enc.encode(parsed.issuerJwt));
+    const id = await sha256Hex(utf8(parsed.issuerJwt));
     return {
       ref: h.ref,
       id,

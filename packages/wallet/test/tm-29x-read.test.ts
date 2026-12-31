@@ -256,8 +256,9 @@ async function strangerWorld() {
   const person = await createHeadlessWallet({ practice: true, seed: `tm-29x-read-stranger-${Math.random()}`, now, transport: net.transport, pinnedPublishers: [publisher.did] });
   await person.wallet.trust.add(await publisher.list([]));
   await person.wallet.proof.set(stranger.origin, "on", stranger.name);
-  /** A handoff of `ids` from the stranger: its keep choice, as the wallet hands it to the app. */
+  /** A handoff of `ids` from the stranger: its keep choice, as the wallet hands it to the app. A second after the last one, so its records are new: one this wallet holds already raises no choice (KS-W4). */
   const offer = async (ids: readonly string[] = ["practice-visit"]) => {
+    clock.t += 1;
     const r = await person.wallet.receive.accept(await person.wallet.receive.open(stranger.offer([...ids])));
     if (r.status !== "needs-keep-choice") throw new Error(`expected a keep choice, got ${r.status}`);
     return r.pending;

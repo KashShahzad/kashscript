@@ -1,0 +1,64 @@
+{
+  "formatVersion": "kashscript-countersign/1",
+  "subject": {
+    "payloadType": "application/vnd.indorania.practice+json",
+    "payload": "eyJwcmFjdGljZSI6dHJ1ZSwibm90ZSI6IlByYWN0aWNlIHJlY29yZCDigJQgbm90IGEgcmVhbC13b3JsZCBmYWN0LiJ9",
+    "signatures": [
+      {
+        "keyid": "did:kash:Dnaemg4TJu5YVjE5VbRyHhdbAMYtwHxFZWMVESCXdh5i9eQq",
+        "sig": "MEUCIQD8w5giAg9fxHwvY3CHrd7WNSy7l2sjCxpl7lezTeChQwIgRI5x7tCrVLmTJgTBY46GwrD5dzfknq/pqkTo5OPB1GA="
+      },
+      {
+        "keyid": "did:kash:DnaeUqwNBuoFR2SvD3kxBogJ9QZKku36tSBSNsws6uy1jM9k",
+        "sig": "MEUCIQD8w5giAg9fxHwvY3CHrd7WNSy7l2sjCxpl7lezTeChQwIgRI5x7tCrVLmTJgTBY46GwrD5dzfknq/pqkTo5OPB1GA="
+      }
+    ]
+  },
+  "request": {
+    "header": {
+      "type": "countersign-request",
+      "version": 1
+    },
+    "body": {
+      "requestId": "csr_e73880b488bffb5bb1c53705483a5ae9",
+      "requesterDid": "did:kash:DhVB51YPWLCS14q27eLP3fKafGvU5Ury8PatrkDr6vHQ",
+      "subjectPayloadType": "application/vnd.indorania.practice+json",
+      "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+      "statement": "Practice: both sides sign this record.",
+      "disclosures": [],
+      "nonceB64": "v5LfWP/omGL73+YTSz5H/E1xVpsgSX5USrehZmh4ooI=",
+      "issuedAtUnix": 1790423940,
+      "expiresAtUnix": 1790510340,
+      "relationshipContext": "practice",
+      "withdrawalFeed": null
+    },
+    "signature": {
+      "alg": "ed25519",
+      "sig": "z2cuHpVdJSxJCVpiGLUyANa3mqH8fudT2GopNgtFgtaeGuNxwHax5JqYjBFvbWhmDt15xtyMBZymr1feKWZKyG8w",
+      "dst": "kash-countersign-request-v1\n"
+    }
+  },
+  "acceptances": [
+    {
+      "header": {
+        "type": "countersign-acceptance",
+        "version": 1
+      },
+      "body": {
+        "act": "countersign",
+        "requestId": "csr_e73880b488bffb5bb1c53705483a5ae9",
+        "requestDigestSha256": "dfc95ed710dc5177cdb7bd1a1725aca49cab5d85654147fc9bb516ac97365ab1",
+        "subjectPayloadType": "application/vnd.indorania.practice+json",
+        "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+        "countersignerDid": "did:kash:Dnaemg4TJu5YVjE5VbRyHhdbAMYtwHxFZWMVESCXdh5i9eQq",
+        "keyCustody": "subject-generated",
+        "signedAtUnix": 1790424000
+      },
+      "signature": {
+        "alg": "es256",
+        "sig": "z2GZDFnqAXRygHy5UACG9q6TDtCxy1ja7GnrVWCF42EPtuoydRZGDJ8cxbnD6rgo9XvtFccUaFaDh8hpzkBcq3K3v",
+        "dst": "kash-countersign-v1\n"
+      }
+    }
+  ]
+}

@@ -2,8 +2,10 @@
 // so one implementation hashes and signs a body everywhere.
 
 import { canonicalJson } from "@kashscript/attest/chain";
+import { encodeUtf8 as utf8 } from "@kashscript/identity-core";
 
-export const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
+/** A text's bytes: identity-core's one encoder, so a text that ends in half a character has bytes too (KS-B2). */
+export { utf8 };
 export const fromUtf8 = (b: Uint8Array): string => new TextDecoder("utf-8", { fatal: true }).decode(b);
 
 /** A copy on its own ArrayBuffer — what WebCrypto's `BufferSource` takes. */

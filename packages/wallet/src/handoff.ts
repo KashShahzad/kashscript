@@ -12,6 +12,8 @@
  *   a choice      an unlisted sender's records wait for the person's keep choice: the entry stays, live in this run
  *   kept          `receive.keep` held them: the entry goes
  *   gone          `receive.discard`, or a handoff refused: the keys go, then the entry
+ *   stopped       this device ran out of memory, or lacks an algorithm (KS-B3): nothing was refused, so nothing goes now.
+ *                 The entry stays, no longer live, and the next `resume` clears the keys no held copy is bound to
  *   sent          a door's send names the keys it makes for the person's own word the same way (KS-W1): the entry goes
  *                 once the send's copies are claimed and before the transport has it, and the keys stay
  *   left          an entry an earlier run left (not live in this run: a handoff stopped before its records came, or a
@@ -24,6 +26,7 @@
 
 import type { WalletCore } from "./core";
 import { forgetEntry } from "./choices";
+import { runtimesOwn } from "./runtimes-own";
 import { PREFIX } from "./vault";
 
 /** The entry as stored: version 1. */
@@ -126,6 +129,16 @@ export async function dropHandoff(core: WalletCore, name: string): Promise<void>
   const entry = readEntry(await core.vault.get<unknown>(name));
   if (entry !== null) await dropSlots(core, entry.keySlots);
   await core.vault.remove(name);
+}
+
+/**
+ * A handoff, or a door's send, that did not come to its end. Refused: as `dropHandoff`, and one that fails part way leaves
+ * the entry for the next `resume`, since what is thrown is the refusal's own word. Stopped by what this device could not
+ * do (KS-B3): nothing is deleted on that. The entry is no longer live, so the next `resume` clears what no held copy needs.
+ */
+export async function stopHandoff(core: WalletCore, name: string, why: unknown): Promise<void> {
+  if (runtimesOwn(why)) liveIn(core).delete(name);
+  else await dropHandoff(core, name).catch(() => undefined);
 }
 
 /**

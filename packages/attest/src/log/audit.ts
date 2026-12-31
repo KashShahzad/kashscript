@@ -11,7 +11,9 @@
  * compare the views it holds (`SPLIT_VIEW`).
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { hexToBytes } from "../chain";
+import { LOG_KEY_NOT_RUN } from "../not-judged";
 import { rfc6962ConsistencyProof, rfc6962VerifyConsistency } from "../witness/rfc6962";
 import { witnessVerdictsFor, type BitcoinHeader, type LogWitness, type Rfc3161SignatureCheck, type WitnessVerdict } from "../witness/verdict";
 import { verifyCheckpoint, type CheckpointReport } from "./checkpoint";
@@ -51,7 +53,9 @@ export type LogAuditFaultCode =
   | "MIRROR_ROOT_MISMATCH"
   | "MIRROR_ENTRY_REFUSED"
   /** The mirror serves a checkpoint the log's key did not sign: it is not a faithful copy, whatever its entries say. */
-  | "MIRROR_CHECKPOINT_INVALID";
+  | "MIRROR_CHECKPOINT_INVALID"
+  /** This runtime cannot run the log key's algorithm: no checkpoint was judged, the log's or its mirror's. Said once, and of no checkpoint (KS-B3). */
+  | "RUNTIME_CANNOT_CHECK";
 
 export interface LogAuditFault {
   readonly code: LogAuditFaultCode;
@@ -110,7 +114,13 @@ export interface AuditLogOptions {
   readonly verifyRfc3161Signature?: Rfc3161SignatureCheck;
 }
 
-/** Audit a log from its files. Never throws. */
+/**
+ * Audit a log from its files. Throws nothing but the runtime's own failure to make room (KS-B2). A runtime that cannot
+ * run the log key's algorithm judges no checkpoint: the audit is then not `ok`, says so once
+ * (`RUNTIME_CANNOT_CHECK`), and still finds what needs no key: a refused entry, a mirror of another log, a head that
+ * names another key (KS-B3). It compares no tree then, the log's own or a mirror's, since that goes through a head the
+ * log's key signed, and it does not say that it did.
+ */
 export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Promise<LogAuditReport> {
   const faults: LogAuditFault[] = [];
   const notes: string[] = [];
@@ -132,8 +142,13 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
   const bySize = new Map<number, AuditedCheckpoint[]>();
   // The witnesses of a head are read once, however many copies of that signed head the files hold.
   const readFor = new Map<string, readonly WitnessVerdict[]>();
+  let keyNotRun = false;
   for (const env of files.checkpoints) {
     const report = await verifyCheckpoint(env, logId !== null ? { logId } : {});
+    if (report.reason === "RUNTIME_CANNOT_CHECK") {
+      keyNotRun = true;
+      continue;
+    }
     if (!report.ok) {
       fault(report.reason === "LOG_ID_MISMATCH" ? "CHECKPOINT_FOREIGN" : "CHECKPOINT_INVALID", report.treeSize, `checkpoint${report.treeSize !== null ? ` of ${report.treeSize}` : ""}: ${report.reason} — ${report.notes.join("; ")}`);
       continue;
@@ -202,7 +217,8 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
         try {
           const path = await rfc6962ConsistencyProof(rebuilt.leafHashes.slice(0, row.treeSize), prev.treeSize, row.treeSize);
           consistentWithPrevious = await rfc6962VerifyConsistency(prev.treeSize, row.treeSize, path, hexToBytes(prev.rootHash), hexToBytes(row.rootHash));
-        } catch {
+        } catch (err) {
+          rethrowIfOutOfRoom(err);
           consistentWithPrevious = false;
         }
         if (consistentWithPrevious === false) fault("CONSISTENCY_FAILED", row.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the head of ${row.treeSize} does not extend the head of ${prev.treeSize}`) : "");
@@ -232,6 +248,10 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
     }
     for (const env of m.checkpoints) {
       const r = await verifyCheckpoint(env, logId !== null ? { logId } : {});
+      if (r.reason === "RUNTIME_CANNOT_CHECK") {
+        keyNotRun = true;
+        continue;
+      }
       if (!r.ok) {
         fault("MIRROR_CHECKPOINT_INVALID", r.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror holds a checkpoint${r.treeSize !== null ? ` of ${r.treeSize}` : ""} that is not the log's: ${r.reason} — ${r.notes.join("; ")}`) : "");
         continue;
@@ -241,8 +261,14 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
         fault("SPLIT_VIEW", r.treeSize, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the mirror holds a checkpoint of ${r.treeSize} with another root than ours, both signed by the log's key — the log showed two views`) : "");
       }
     }
-    notes.push(`a mirror was compared: ${m.entries.length} entries, ${m.checkpoints.length} checkpoints`);
+    notes.push(
+      keyNotRun && chained.length === 0
+        ? "the mirror's tree was not compared with the log's: that goes through a head the log's key signed, and none was judged"
+        : `a mirror was compared: ${m.entries.length} entries, ${m.checkpoints.length} checkpoints`,
+    );
   }
+
+  if (keyNotRun) fault("RUNTIME_CANNOT_CHECK", null, LOG_KEY_NOT_RUN);
 
   // Every entry's claimed time, against the witness of the first head that held it.
   const timeFindings: LogTimeFinding[] = [];
@@ -270,7 +296,9 @@ export async function auditLog(files: LogFiles, opts: AuditLogOptions = {}): Pro
   }
   notes.push(
     latest === null
-      ? "no checkpoint held — nothing has been signed"
+      ? keyNotRun
+        ? "no checkpoint was judged — this runtime cannot run the log key's algorithm"
+        : "no checkpoint held — nothing has been signed"
       : latest.attestedAtUnix === null
         ? "no final public witness over the latest head — its time is the log's own claim"
         : `the latest head's attested time is the earliest final witness over it`,

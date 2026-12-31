@@ -292,7 +292,7 @@ describe("the stranger's check refuses what it cannot bind", () => {
     const once = (body: AttestationBody, signer: Party | (Party & { keyid: string })): Promise<DsseEnvelope> => signEnvelope(body, ATTESTATION_DST, signer, { canonical: true });
     const codes = async (e: DsseEnvelope, o: RecordCheckOptions = {}): Promise<string[]> => (await verifyAttestationRecord(e, o)).problems.map((p) => p.code);
     const [agency, client, seat, notary] = await Promise.all([party(), party(), party(), party()]);
-    // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key answering for both.
+    // test/ks-h1/review.test.ts holds the other side: one key answering for both.
 
     // The counterparty signs through its seat.
     const toSeat = await mandateOf(client, seat, "accept-for-us");

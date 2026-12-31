@@ -14,6 +14,7 @@
  * is read, not relied on. Said in every report.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
 import type { WitnessVerdict } from "./verdict";
@@ -309,7 +310,7 @@ export interface VerifyRfc3161Options {
 /**
  * Read a token against the digest it should stamp. `final` only when the
  * caller says the signature was verified; otherwise `unchecked` with the time
- * read — never relied on. Never throws.
+ * read — never relied on. Throws nothing but the runtime's own failure to make room (KS-B2).
  */
 export async function verifyRfc3161Digest(tsr: Uint8Array, digestHex: string, opts: VerifyRfc3161Options = {}): Promise<WitnessVerdict> {
   const by = opts.authority ?? "an RFC 3161 authority";
@@ -317,6 +318,7 @@ export async function verifyRfc3161Digest(tsr: Uint8Array, digestHex: string, op
   try {
     token = await readRfc3161Token(tsr);
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return { kind: "rfc3161", state: "invalid", timeUnix: null, digestOk: false, by: "nobody", detail: e instanceof Error ? e.message : String(e) };
   }
   if (token.hashAlgorithm !== OID_SHA256) return { kind: "rfc3161", state: "invalid", timeUnix: null, digestOk: false, by: "nobody", detail: `the token's imprint is not SHA-256 (${token.hashAlgorithm})` };

@@ -45,7 +45,7 @@
  * request still reads, and says so (`signed: null`).
  */
 
-import { canonicalize, canonicalizeBytes, deriveDidKey, parseDidKeyMethod } from "@kashscript/identity-core";
+import { canonicalize, canonicalizeBytes, deriveDidKey, isAlgorithmUnsupported, parseDidKeyMethod, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { sha256Hex } from "@kashscript/attest/chain";
 import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
@@ -522,13 +522,15 @@ export interface ReadRuleOptions {
   readonly resolveKey?: (keyid: string) => KashPublicKey | null;
 }
 
-/** Read a signed rule offline: its author's signature (the key is in its DID, or handed in for a `did:web` author), its shape, its floor. Throws `RuleError`. */
+/** Read a signed rule offline: its author's signature (the key is in its DID, or handed in for a `did:web` author), its shape, its floor. Throws `RuleError`; and `ALG_UNAVAILABLE` where this runtime cannot run the author's algorithm. */
 export async function readRule(envelope: DsseEnvelope, opts: ReadRuleOptions = {}): Promise<ReadRule> {
   if (envelope?.payloadType !== RULE_PAYLOAD_TYPE) throw new RuleError("RULE_SIGNATURE", "not a door rule");
   let result;
   try {
     result = await verifyEnvelope(envelope, (keyid) => resolveVerificationKey(keyid) ?? opts.resolveKey?.(keyid) ?? null);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err; // nothing was judged, so nothing is said of the rule (KS-B2)
     throw new RuleError("RULE_SIGNATURE", "the envelope does not read");
   }
   if (result.payloadJson === undefined) throw new RuleError("RULE_SIGNATURE", "the envelope does not read");
@@ -721,7 +723,8 @@ function outerOf(input: unknown): Record<string, unknown> {
     let url: URL;
     try {
       url = new URL(text);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       throw new RuleError("RULE_REQUEST", "not a request: neither JSON nor a link");
     }
     return Object.fromEntries(url.searchParams.entries());
@@ -760,7 +763,8 @@ async function signedClaims(outer: Readonly<Record<string, unknown>>, nowSec: nu
   let key: KashPublicKey;
   try {
     key = parseDidKeyMethod(did);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new RuleError("RULE_REQUEST", `a door is named by a did:key, which this device reads without asking anyone; ${did.split(":").slice(0, 2).join(":")} is not read by this version (ADR-0046)`);
   }
   if (jws.header.kid !== didKeyKid(did)) throw new RuleError("RULE_SIGNATURE", "the request's kid is not the one key its did:key names");

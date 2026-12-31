@@ -71,6 +71,8 @@ export async function issueThankYou(input: IssueThankYouInput): Promise<string> 
 
 export type ThankYouFailureReason =
   | "SD_JWT_INVALID"
+  /** This runtime cannot run a key's algorithm. Nothing was judged of the voucher (KS-B3). */
+  | "RUNTIME_CANNOT_CHECK"
   | "NOT_A_THANK_YOU"
   | "VOUCHER_MALFORMED"
   | "BALANCE_FIELD"
@@ -143,7 +145,7 @@ async function check(input: string, opts: VerifyThankYouOptions, presented: { re
   const status = voucherStatus(checkStatus(statusEntryOf(c), opts.statusLists ?? [], opts.nowSec !== undefined ? { nowSec: opts.nowSec } : {}));
   const f = c === null ? null : actOf(c.for);
   let reason: ThankYouFailureReason | null = null;
-  if (!sd.ok) reason = "SD_JWT_INVALID";
+  if (!sd.ok) reason = sd.reason === "RUNTIME_CANNOT_CHECK" ? "RUNTIME_CANNOT_CHECK" : "SD_JWT_INVALID";
   else if (sd.vct !== THANK_YOU_VCT) reason = "NOT_A_THANK_YOU";
   else if (fieldNamed(ANSWER_FIELDS, c, "$") !== null) reason = "ANSWER_CARRIED";
   else if (fieldNamed(FORBIDDEN_VOUCHER_FIELDS, c, "$") !== null) reason = "BALANCE_FIELD";

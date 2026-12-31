@@ -27,7 +27,7 @@
  * and what attest writes, keeps, names or shows of one is {@link bareEnvelope}.
  */
 
-import { canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalizeBytes, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
 import { bytesToBase64, base64ToBytes } from "./ed25519";
 import { hasEnvelopeShape } from "./envelope-payload";
@@ -103,7 +103,7 @@ export async function signEnvelope(
 ): Promise<DsseEnvelope> {
   const payloadBytes = opts?.canonical
     ? canonicalizeBytes(payloadObject)
-    : new TextEncoder().encode(JSON.stringify(payloadObject));
+    : utf8(JSON.stringify(payloadObject));
   const sig = await signBytes(signer, pae(payloadType, payloadBytes), "der");
   return {
     payloadType,
@@ -157,7 +157,8 @@ export function parseEnvelope(text: string): DsseEnvelope {
   let value: unknown;
   try {
     value = JSON.parse(text);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new AttestError("MALFORMED_ENVELOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the text is not JSON") : "");
   }
   if (!hasEnvelopeShape(value)) throw new AttestError("MALFORMED_ENVELOPE", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the text is not a DSSE envelope: a string payloadType, a string payload and a signatures array") : "");
@@ -225,7 +226,8 @@ export async function verifyEnvelope(
     let sigBytes: Uint8Array;
     try {
       sigBytes = base64ToBytes(s.sig);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       continue; // a sibling that is not base64 contributes nothing, and denies nothing (AU-3, A7-04)
     }
     if (await verifyBytes(sigBytes, paeBytes, pub, "der")) {
@@ -238,7 +240,8 @@ export async function verifyEnvelope(
   let payloadJson: unknown;
   try {
     payloadJson = JSON.parse(new TextDecoder().decode(payloadBytes));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     payloadJson = undefined;
   }
 

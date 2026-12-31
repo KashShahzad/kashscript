@@ -10,7 +10,7 @@
  * Pure logic. No React imports, no storage imports.
  */
 
-import { decodeBase64Url, encodeBase64Url } from "@kashscript/identity-core";
+import { decodeBase64Url, encodeBase64Url, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { KashSdkError } from "./errors";
 
 /** Result of a successful registration ceremony. */
@@ -113,6 +113,7 @@ export async function createPasskey(opts: CreatePasskeyOptions): Promise<Created
     if (!result) throw new KashSdkError("Authenticator returned null.", "WEBAUTHN_CANCELLED");
     credential = result as PublicKeyCredential;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw wrapBrowserError(err);
   }
 
@@ -169,6 +170,7 @@ export async function assertPasskey(opts: AssertPasskeyOptions): Promise<Passkey
     if (!result) throw new KashSdkError("Authenticator returned null.", "WEBAUTHN_CANCELLED");
     credential = result as PublicKeyCredential;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw wrapBrowserError(err);
   }
 
@@ -230,6 +232,7 @@ export async function discoverExistingCredential(opts: {
     if (!result) return null;
     credential = result as PublicKeyCredential;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "AbortError")) {
       return null;                           // user cancelled / no credential
     }
@@ -272,6 +275,7 @@ export function verifyClientData(
   try {
     parsed = JSON.parse(text) as ClientData;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("clientDataJSON is not valid JSON.", "WEBAUTHN_UNEXPECTED_CREDENTIAL", err);
   }
 
@@ -306,6 +310,7 @@ export function verifyClientData(
   try {
     challengeBytes = decodeBase64Url(parsed.challenge);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError(
       "clientDataJSON.challenge is not valid base64url.",
       "WEBAUTHN_CHALLENGE_MISMATCH",

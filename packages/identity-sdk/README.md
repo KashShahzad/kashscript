@@ -135,6 +135,12 @@ control that micro-flicker.
 
 ---
 
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.1.5** | 2026-12-26 | Takes `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.3.0`: P-256 beside Ed25519, the strict Ed25519 rule, a `did:kash` refused by its length, and readers that throw what the runtime cannot do; its changelog has each). One change of its own: a tag that ends in half a character has bytes on every runtime (KS-B2). `IDENTITY_SDK_VERSION` is held to the package's version by a test. **What this runtime could not do is not said of a person's identity (KS-B3).** Out of memory, the runtime's own error comes through `readStoredIdentity` (it said `STORAGE_CORRUPT`), the passkey ceremonies, `verifyClientData` and `verifyKeyRotation`. `register()` and `detectExistingCredential()` throw it where the probe for an older passkey ran out of memory, so no second one is made on it. `register()` reads the storage again before it makes anything: an identity the page could not read when it opened is `ALREADY_REGISTERED`, the page has it from there on, and it is not written over. **A text that is no Ed25519 key is one answer in each reader, whatever its length:** no link of a rotation (`false`; a key of the wrong size threw), no advisor (`the quorum names no Ed25519 public key for "<did>"`; it threw), no stored identity (`STORAGE_CORRUPT`, from `HeadlessIdentityStorage.readEnvelope()` too). |
+
 ## License
 
 Apache-2.0. Also covered by SSLA v1.0 Schedule A (Permissive). See [LICENSE](./LICENSE).

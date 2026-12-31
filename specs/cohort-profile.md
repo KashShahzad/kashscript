@@ -126,7 +126,7 @@ attest verify cohort-record.json      # no --key, no network, no service
 2. the profile;
 3. who signed, against who the record says signs.
 
-Exit 0 = PASS, 1 = FAIL, 2 = usage or IO (attest's 3, INTEGRITY ONLY, never applies here: every key comes out of a `did:kash`). A plain countersign bundle prints exactly as before. The output ends with the plain layer — who signed, what was checked, what this does not prove — then `RESULT:`. Since AU-3 the teacher's organisation's own acceptance is reported `independent: false` — a signature over its own request, which the profile expects — and a record with that acceptance alone fails as `COUNTERSIGNER_IS_REQUESTER` beside the profile's `MISSING_COUNTERSIGNATURE` for the station.
+Exit 0 = PASS, 1 = FAIL, 2 = usage or IO, or a record this runtime cannot check (KS-B3; attest's 3, INTEGRITY ONLY, never applies here: every key comes out of a `did:kash`). A plain countersign bundle prints exactly as before. The output ends with the plain layer — who signed, what was checked, what this does not prove — then `RESULT:`. Since AU-3 the teacher's organisation's own acceptance is reported `independent: false` — a signature over its own request, which the profile expects — and a record with that acceptance alone fails as `COUNTERSIGNER_IS_REQUESTER` beside the profile's `MISSING_COUNTERSIGNATURE` for the station.
 
 **Expiry is reported apart from integrity**, as for a session receipt. Past `meta.expiresAt`:
 - the report says `expired`;
@@ -146,6 +146,8 @@ Exit 0 = PASS, 1 = FAIL, 2 = usage or IO (attest's 3, INTEGRITY ONLY, never appl
 | `DELEGATED_KEY` | an organisation signed with a key someone else minted |
 | `COUNTERSIGNED_BEFORE_FINISH` | an acceptance dated before `timestamp` |
 | `NOT_THIS_HOLDER` | the record names another key than the `holderDid` passed in |
+
+*(2026-12-27, KS-B3)* **Where the runtime cannot run a signer's algorithm, nothing is said of who signed.** The report is not `ok`, its `countersign.reason` is `RUNTIME_CANNOT_CHECK`, and `WRONG_ISSUER` and `MISSING_COUNTERSIGNATURE` are not among its violations. They were, though nobody had looked at a signature.
 
 ## What the record does not prove
 

@@ -22,4 +22,4 @@ export * from "./revocation";
 export * from "./provider";
 export * from "./hooks";
 
-export const IDENTITY_SDK_VERSION = "0.1.4" as const;
+export const IDENTITY_SDK_VERSION = "0.1.5" as const;

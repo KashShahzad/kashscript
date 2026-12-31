@@ -61,16 +61,16 @@ import { DEEPEST_JSON, NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
 import { namesTwice } from "../json-names";
 import { partText } from "../one-spelling";
 import { isAllowedJoseAlg } from "../signing";
-import { isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { utf8 } from "../utf8";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 
 export const SD_JWT_TYP = "dc+sd-jwt" as const;
 export const KB_JWT_TYP = "kb+jwt" as const;
 export const SD_ALG = "sha-256" as const;
 
-const enc = new TextEncoder();
 
 async function digestOf(disclosure: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", enc.encode(disclosure) as unknown as BufferSource);
+  const d = await crypto.subtle.digest("SHA-256", utf8(disclosure) as unknown as BufferSource);
   return bytesToBase64Url(new Uint8Array(d));
 }
 /**
@@ -119,7 +119,7 @@ export async function issueSdJwt(input: IssueSdJwtInput): Promise<string> {
   for (const [name, value] of Object.entries(input.sdProperties ?? {})) {
     if (name in payload || name === "_sd" || name === "...") throw new Error(`claim ${name} is already visible`);
     mayBeDisclosed(name);
-    const d = bytesToBase64Url(enc.encode(JSON.stringify([randomB64u(), name, value])));
+    const d = bytesToBase64Url(utf8(JSON.stringify([randomB64u(), name, value])));
     disclosures.push(d);
     sd.push(await digestOf(d));
   }
@@ -128,7 +128,7 @@ export async function issueSdJwt(input: IssueSdJwtInput): Promise<string> {
     mayBeDisclosed(name);
     const placeholders: { "...": string }[] = [];
     for (const v of values) {
-      const d = bytesToBase64Url(enc.encode(JSON.stringify([randomB64u(), v])));
+      const d = bytesToBase64Url(utf8(JSON.stringify([randomB64u(), v])));
       disclosures.push(d);
       placeholders.push({ "...": await digestOf(d) });
     }
@@ -188,7 +188,8 @@ export async function decodeDisclosure(encoded: string): Promise<DecodedDisclosu
   let arr: unknown;
   try {
     arr = JSON.parse(partText(encoded));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
   if (!Array.isArray(arr) || typeof arr[0] !== "string") return null;

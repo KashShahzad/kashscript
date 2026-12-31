@@ -7,7 +7,7 @@ import { sha256Hex } from "@kashscript/attest/chain";
 import { COUNTERSIGN_BUNDLE_FORMAT, DST_COUNTERSIGN_REQUEST, type CountersignBundle, type SignedCountersignRequest } from "@kashscript/attest/countersign";
 import { pae, signEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes, bytesToBase64 } from "@kashscript/attest/ed25519";
-import type { HeldKey } from "@kashscript/attest/holder";
+import { recordIdOf, statusEntryOf, type HeldKey, type HoldingManifest } from "@kashscript/attest/holder";
 import { signBytes } from "@kashscript/attest/signing";
 import { deriveDid, deriveDidP256, generateKeyPair, generateP256KeyPair, signEventWith, type EventSigner } from "@kashscript/identity-core";
 import { openWallet, type CountersignResult, type CountersignView, type Wallet } from "../src/index";
@@ -224,6 +224,31 @@ export async function accepted(p: Phone, view: CountersignView): Promise<Accepte
 
 /** What an issuer makes of the body it is sent: the bundle a stranger checks. */
 export const bundleOf = (body: Accepted["body"]): CountersignBundle => ({ formatVersion: COUNTERSIGN_BUNDLE_FORMAT, subject: body.envelope, request: body.request, acceptances: [body.acceptance] });
+
+/**
+ * Keep a withdrawn bundle in which something else is wrong, as a wallet did on attest `0.3.0-alpha.13` and before, which
+ * answered with the withdrawal alone: under the manifest that wallet wrote. A phone may hold one still. attest refuses
+ * one now (KS-B2), so the wallet keeps no new one, and that is looked at first.
+ */
+export async function keptBefore(p: Phone, value: CountersignBundle): Promise<string> {
+  const { records } = coreOf(p.wallet);
+  const artifact = { kind: "countersign-bundle" as const, value };
+  const today = await records.build(artifact, { relationship: null, declaredRetention: null, keepUnlisted: true });
+  if (today.status !== "refused") throw new Error(`kept today as well: ${today.status}`);
+  const manifest: HoldingManifest = {
+    recordId: await recordIdOf(artifact),
+    issuer: value.request.body.requesterDid,
+    relationship: null,
+    type: { tag: value.subject.payloadType, family: "dsse-type", attestation: "countersigned" },
+    receivedAtUnix: p.clock.t,
+    expiresAtUnix: null,
+    retentionSource: "none-declared",
+    status: statusEntryOf(JSON.parse(new TextDecoder().decode(base64ToBytes(value.subject.payload)))),
+    listing: "unlisted",
+    keptUnlistedAtUnix: p.clock.t,
+  };
+  return records.hold({ manifest, artifact }, { counterparty: null, boundKey: null, copyGroup: null, assignedVerifier: null });
+}
 
 /** Run a step where the runtime reads no Ed25519 key to check a signature with, as an older browser does. It still signs. */
 export async function withoutEd25519<T>(step: () => Promise<T>): Promise<T> {

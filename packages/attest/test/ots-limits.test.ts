@@ -134,7 +134,7 @@ describe("OS-3h (attest) — the reader", () => {
   it("★ what is computed is limited, and the two operations that are plain JavaScript here weigh what they cost", async () => {
     const long = append(times(4_000, [7])); // 4,032 bytes to hash, again and again
     const hashed = (tag: number, n: number): number[] => [...long, ...forks(n - 1, [tag, ...other(0)]), tag, ...other(0)];
-    // 12 KB of these held a process for six seconds.
+    // The bound is on the bytes computed over, not on the proof's own length: a block through RIPEMD-160 counts as 4,096.
     await refusedEverywhere("ripemd160 of a long message, 96 times", hashed(RIPEMD160, 96));
     await refusedEverywhere("ripemd160 of a short one, 630 times", [...forks(9, [...times(70, [RIPEMD160]), ...other(0)]), ...block(1)]);
     // Long messages hashed many times, with few marks: each branch is a chain of appends.
@@ -143,7 +143,7 @@ describe("OS-3h (attest) — the reader", () => {
     expect((await parseOts(detached([...forks(2, chain), ...block(1)]))).timestamp.ops.length).toBe(2);
     expect((await parseOts(detached(hashed(SHA256, 100)))).timestamp.ops.length).toBe(1);
     expect((await parseOts(detached([RIPEMD160, SHA1, ...hashed(SHA256, 3)]))).timestamp.ops[0]!.op.op).toBe("ripemd160");
-    // Seven doublings and a hash, over and over: 2 KB of it held a process for a sixth of a second.
+    // Seven doublings and a hash, over and over: no message passes 4,096 bytes, and it is the sum of the work that ends it.
     const cycle = [...times(7, [HEXLIFY]), SHA256];
     const cycles = (n: number): number[] => [...forks(Math.ceil(n / 30) - 1, [...times(30, cycle), ...other(0)]), ...times(n - 30 * (Math.ceil(n / 30) - 1), cycle), ...other(0)];
     expect((await parseOts(detached(cycles(30)))).timestamp.ops.length).toBe(1);
@@ -533,9 +533,9 @@ const allowed = (end: Bytes): Record<string, number[]> => ({
 });
 
 describe("OS-3h (attest) — stamping", () => {
-  it("★ the 75 bytes that held the process: refused at once, named, and the other calendars' proof stands", async () => {
+  it("★ an answer well inside its length, whose doublings pass a message's limit: refused at once, named, and the other calendars' proof stands", async () => {
     const answer = [...times(18, [HEXLIFY]), ...pending(ALICE)];
-    expect(answer.length).toBeLessThanOrEqual(75);
+    expect(answer.length).toBeLessThan(ANSWER.bytes);
     const { got, ms } = await timed(() => stampOpenTimestamps(DIGEST, { calendars: CALENDARS.slice(0, 1), minCalendars: 1, fetch: async () => ok(answer) }));
     expect((got as Error).message).toContain("only 0 calendar(s) accepted");
     expect((got as Error).message).toContain("https://a.example: [MALFORMED_PAYLOAD]");

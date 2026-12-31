@@ -1,0 +1,72 @@
+{
+  "formatVersion": "kashscript-countersign/1",
+  "subject": {
+    "payloadType": "application/vnd.indorania.practice+json",
+    "payload": "eyJwcmFjdGljZSI6dHJ1ZSwibm90ZSI6IlByYWN0aWNlIHJlY29yZCDigJQgbm90IGEgcmVhbC13b3JsZCBmYWN0LiJ9",
+    "signatures": [
+      {
+        "keyid": "did:kash:6tbTkv1jG4E6f8D79xJeaTwSiHtEEjx3HUHBi7HdYer9",
+        "sig": "8VHo0eVkltPvSqHWHn7TMEEW6/N2GtwbXz34TQWlYr8kKauzPUkhTNsdReinpw4AIS4PKKWGks4D4pA+dqYTCg=="
+      },
+      {
+        "keyid": "did:kash:DnaetzRPHCRymZ5TuuU2g1qAKSZRicbgZ3GwNE2G71e3JbAF",
+        "sig": "MEUCIQDFuHQRAi/XnJObwyRE9rFW4IJwy4xZlJ2iE7GrgwtegAIgEeIZmo510wQ8NfxYxg6LGpS9z1BMHFQHn0wAGEciNsw="
+      },
+      {
+        "keyid": "did:kash:DnaeYEzYHi6B45THZBUaFQHr996LaevkfJzjtNduavYAzHsn",
+        "sig": "MEUCIQDFuHQRAi/XnJObwyRE9rFW4IJwy4xZlJ2iE7GrgwtegAIgEeIZmo510wQ8NfxYxg6LGpS9z1BMHFQHn0wAGEciNsw="
+      },
+      {
+        "keyid": "did:kash:DnaetXr12BVj6BTaRhtatkoFwruRWqNHRcy5W5kUWvGZi58N",
+        "sig": "MC0CICzrnQPMmojlxOn09pCE2J5QdpcSdbqj9YEGppESBBY3AgkAq1SpjOsfCtI="
+      }
+    ]
+  },
+  "request": {
+    "header": {
+      "type": "countersign-request",
+      "version": 1
+    },
+    "body": {
+      "requestId": "csr_3a21487a919b496729463d1f960d5894",
+      "requesterDid": "did:kash:6tbTkv1jG4E6f8D79xJeaTwSiHtEEjx3HUHBi7HdYer9",
+      "subjectPayloadType": "application/vnd.indorania.practice+json",
+      "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+      "statement": "Practice: both sides sign this record.",
+      "disclosures": [],
+      "nonceB64": "gjqjtibgTb+U/w5BadXfUfAKj/GWLbHjyzGuxA4kMAY=",
+      "issuedAtUnix": 1790423940,
+      "expiresAtUnix": 1790510340,
+      "relationshipContext": "practice",
+      "withdrawalFeed": null
+    },
+    "signature": {
+      "alg": "ed25519",
+      "sig": "zu386q7FokdsEeS8sZbswBUXExyVe8karccJ1T6w6uGnKUdgaiU55jY6bjWuB9QW7zymLWk9UTygmuThhj3nfN7v",
+      "dst": "kash-countersign-request-v1\n"
+    }
+  },
+  "acceptances": [
+    {
+      "header": {
+        "type": "countersign-acceptance",
+        "version": 1
+      },
+      "body": {
+        "act": "countersign",
+        "requestId": "csr_3a21487a919b496729463d1f960d5894",
+        "requestDigestSha256": "f548ee740d09857a2f31ff93414d6d0ba24c0eb318170526eb65eb9e9929cba1",
+        "subjectPayloadType": "application/vnd.indorania.practice+json",
+        "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+        "countersignerDid": "did:kash:DnaetzRPHCRymZ5TuuU2g1qAKSZRicbgZ3GwNE2G71e3JbAF",
+        "keyCustody": "subject-generated",
+        "signedAtUnix": 1790424000
+      },
+      "signature": {
+        "alg": "es256",
+        "sig": "z4QgYS9KF2bhcynK1ytQhGDbtPTxqpLZd1JmaWzKFv56EAwkrQh7sueLjq9FNYQr3ooCLQmgfVQczfmY8tzKsbeiP",
+        "dst": "kash-countersign-v1\n"
+      }
+    }
+  ]
+}

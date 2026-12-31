@@ -10,6 +10,7 @@
  * accesses the holder's private witness.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core/runtime";
 import { KashZkpError } from "./errors";
 import type { VerifyRequest } from "./types";
 
@@ -21,7 +22,10 @@ import type { VerifyRequest } from "./types";
  *
  *  Returns `true` if the proof verifies, `false` otherwise. Throws
  *  {@link KashZkpError} only when inputs are malformed (missing fields,
- *  wrong proof system) — a cryptographically-failed verify returns `false`. */
+ *  wrong proof system) or snarkjs cannot run here (`SNARKJS_UNAVAILABLE`: it is
+ *  not installed, or this runtime does not run WebAssembly) — a
+ *  cryptographically-failed verify returns `false`. Out of memory, the
+ *  runtime's own error comes through (KS-B3). */
 export async function verifyPrivacyProof(req: VerifyRequest): Promise<boolean> {
   validateVerifyRequest(req);
 
@@ -29,6 +33,7 @@ export async function verifyPrivacyProof(req: VerifyRequest): Promise<boolean> {
   try {
     snarkjs = await import("snarkjs");
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashZkpError(
       "snarkjs is not installed. Add it as a peer dependency to use SNARK verification.",
       "SNARKJS_UNAVAILABLE",
@@ -53,6 +58,10 @@ export async function verifyPrivacyProof(req: VerifyRequest): Promise<boolean> {
     );
     return ok === true;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (refusesWebAssembly(err)) {
+      throw new KashZkpError("This runtime does not run WebAssembly, which snarkjs needs; nothing was judged of the proof.", "SNARKJS_UNAVAILABLE", err);
+    }
     // A thrown error from snarkjs typically indicates malformed proof bytes
     // (wrong shape, wrong curve). Surface as INVALID_PROOF rather than `false`
     // so the caller can distinguish "wrong proof bytes" from "valid format,
@@ -63,6 +72,11 @@ export async function verifyPrivacyProof(req: VerifyRequest): Promise<boolean> {
       err,
     );
   }
+}
+
+/** Whether it was the runtime that would not run snarkjs's own code: it has no WebAssembly, or its page's policy forbids it. */
+function refusesWebAssembly(err: unknown): boolean {
+  return typeof WebAssembly === "undefined" || (err as { readonly name?: unknown } | null)?.name === "CompileError";
 }
 
 /* ── validation ─────────────────────────────────────────────────── */

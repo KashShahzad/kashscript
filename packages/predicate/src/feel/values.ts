@@ -4,7 +4,7 @@
  * `date` only because the rule says that claim is a date).
  */
 
-import { Decimal } from "./decimal";
+import { Decimal, MOST_NUMBER_CHARACTERS } from "./decimal";
 import {
   formatTemporal,
   instantOf,
@@ -177,7 +177,7 @@ function scalarFrom(json: unknown, type: ScalarType): FeelValue {
       return typeof json === "boolean" ? json : null;
     case "number":
       if (typeof json === "number") return Decimal.fromNumber(json);
-      if (typeof json === "string" && NUMERIC_STRING.test(json)) return Decimal.parse(json);
+      if (typeof json === "string" && json.length <= MOST_NUMBER_CHARACTERS && NUMERIC_STRING.test(json)) return Decimal.parse(json);
       return null;
     case "date":
       return typeof json === "string" ? parseDate(json) : null;

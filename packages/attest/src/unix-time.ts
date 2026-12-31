@@ -6,6 +6,13 @@
  * say whatever time it was given says the number itself where there is no date.
  */
 
+/**
+ * How far two honest clocks may differ, in seconds: the kernel's one allowance. An issuer's claimed time may run this far
+ * ahead of a witness's (the log's time verdict), and a status list this far ahead of its reader's clock (KS-B3). It
+ * stands here because this file imports nothing.
+ */
+export const CLOCK_SKEW_SEC = 300;
+
 /** Whether a value is a number of seconds since 1970 that this runtime can say as a date. */
 export function isDateable(unix: unknown): unix is number {
   return typeof unix === "number" && !Number.isNaN(new Date(unix * 1000).getTime());

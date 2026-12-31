@@ -26,11 +26,11 @@
  */
 
 import { claimedTimeOf, type LogEntry } from "./entries";
-import { unixText as iso } from "../unix-time";
+import { CLOCK_SKEW_SEC, unixText as iso } from "../unix-time";
 import type { WitnessVerdict } from "../witness/verdict";
 
 /** How far a claimed time may run ahead of the witness before it is impossible: clock skew between an issuer and a witness. */
-export const CLOCK_SKEW_SEC = 300;
+export { CLOCK_SKEW_SEC };
 
 export type TimeFault = "CLAIMED_BEFORE_WITNESS" | "CLAIMED_AFTER_WITNESS";
 

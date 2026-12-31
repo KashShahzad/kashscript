@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { readRfc3161Token } from "../witness/rfc3161";
 import type { Rfc3161SignatureCheck } from "../witness/verdict";
 
@@ -26,13 +27,15 @@ export function pemFingerprint(pem: string): string {
   return createHash("sha256").update(Buffer.from(b64, "base64")).digest("hex");
 }
 
-/** Is `openssl` on this machine? */
+/** Is `openssl` on this machine? Where there is no memory to start it for a moment, that is what is thrown, and not *no* (KS-B3). */
 export function opensslAvailable(): boolean {
   const p = spawnSync("openssl", ["version"], { encoding: "utf8" });
+  if (p.error !== undefined) rethrowIfOutOfRoom(p.error);
   return p.error === undefined && p.status === 0;
 }
 
 export interface OpensslCheck {
+  /** openssl's own verdict. It throws where openssl was not started, or gave none: a token nobody judged is `unchecked`, never one that does not verify (KS-B3). */
   readonly check: Rfc3161SignatureCheck;
   /** The root's fingerprint, to print beside every verdict that rests on it. */
   readonly rootSha256: string;
@@ -47,7 +50,10 @@ export function opensslRfc3161Check(rootPemPath: string): OpensslCheck {
     rootSha256: pemFingerprint(pem),
     async check(tsr, digestHex) {
       if (!/^[0-9a-f]{64}$/.test(digestHex)) return false;
-      const token = await readRfc3161Token(tsr).catch(() => null);
+      const token = await readRfc3161Token(tsr).catch((err: unknown) => {
+        rethrowIfOutOfRoom(err);
+        return null;
+      });
       if (token === null) return false;
       const work = mkdtempSync(join(tmpdir(), "attest-tsr-"));
       const empty = mkdtempSync(join(tmpdir(), "attest-capath-"));
@@ -59,7 +65,15 @@ export function opensslRfc3161Check(rootPemPath: string): OpensslCheck {
           ["ts", "-verify", "-digest", digestHex, "-in", slash(file), "-CAfile", root, "-CApath", slash(empty), "-CAstore", root, "-attime", String(token.genTimeUnix)],
           { encoding: "utf8" },
         );
-        return p.error === undefined && p.status === 0 && /Verification: OK/.test(`${p.stdout}${p.stderr}`);
+        // It ran where it has an exit status. Its `error` alone does not say so: Bun gives one for any status but 0.
+        if (typeof p.status !== "number") {
+          rethrowIfOutOfRoom(p.error);
+          throw new Error("openssl could not be started", { cause: p.error });
+        }
+        const said = `${p.stdout}${p.stderr}`;
+        if (p.status === 0 && /Verification: OK/.test(said)) return true;
+        if (/Verification: FAILED/.test(said)) return false;
+        throw new Error("openssl gave no verdict");
       } finally {
         rmSync(work, { recursive: true, force: true });
         rmSync(empty, { recursive: true, force: true });

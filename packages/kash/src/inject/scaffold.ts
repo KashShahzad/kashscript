@@ -14,6 +14,7 @@
 
 import { promises as fs } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { safeWriteFile, type SafeWriteOptions } from "../utils/backup";
 
@@ -106,7 +107,7 @@ export async function scaffoldMany(
 /* ── helpers ────────────────────────────────────────────────────── */
 
 async function pathExists(p: string): Promise<boolean> {
-  try { await fs.access(p); return true; } catch { return false; }
+  try { await fs.access(p); return true; } catch (err) { rethrowIfOutOfRoom(err); return false; }
 }
 
 function wrap(

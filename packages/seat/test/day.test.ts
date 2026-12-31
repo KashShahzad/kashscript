@@ -65,4 +65,33 @@ describe("a day read back as the ledger reads it", () => {
     expect(zoneKnown("Asia/Karachi")).toBe(true);
     expect(zoneKnown("Not/AZone")).toBe(false);
   });
+
+  test("a runtime with no memory for a zone says so in its own error, never that there is no such zone", () => {
+    const real = Intl.DateTimeFormat;
+    const noRoom = new RangeError("Out of memory");
+    Intl.DateTimeFormat = function (): never {
+      throw noRoom;
+    } as unknown as typeof Intl.DateTimeFormat;
+    const said: unknown[] = [];
+    try {
+      for (const ask of [() => zoneKnown("Asia/Tashkent"), () => readDay("2027-02-28T18:59:59.999Z", [{ zone: "Asia/Tashkent", from: karachi.from }])]) {
+        try {
+          said.push(ask());
+        } catch (err) {
+          said.push(err === noRoom ? "its own error" : err);
+        }
+      }
+    } finally {
+      Intl.DateTimeFormat = real;
+    }
+    expect(said).toEqual(["its own error", "its own error"]);
+    expect(zoneKnown("Asia/Tashkent")).toBe(true);
+  });
+
+  test("a zone no runtime knows is not known whatever its name says, and a day is read past it", () => {
+    for (const zone of ["out of memory", "Asia/Out of memory", "cannot allocate", "allocation failed"]) {
+      expect([zone, zoneKnown(zone)]).toEqual([zone, false]);
+      expect([zone, readDay("2027-02-28T18:59:59.999Z", [karachi, { zone, from: tokyo.from }])]).toEqual([zone, "2027-02-28"]);
+    }
+  });
 });

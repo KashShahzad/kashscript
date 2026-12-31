@@ -31,6 +31,7 @@ import {
   canonicalizeBytes,
   isAlgorithmUnsupported,
   parseDidKey,
+  rethrowIfOutOfRoom,
   signEventWith,
   verifyEventForKey,
   type EventSigner,
@@ -201,7 +202,8 @@ function keyTypeOf(did: unknown): KashKeyType | null {
   if (typeof did !== "string") return null;
   try {
     return parseDidKey(did).type;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -214,12 +216,14 @@ async function signedBy(event: SignedKashEvent, did: string, dst: string): Promi
   let key;
   try {
     key = parseDidKey(did);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
   try {
     return await verifyEventForKey(event, key);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     return false;
   }

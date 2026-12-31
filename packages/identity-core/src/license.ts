@@ -55,6 +55,7 @@
  * license tokens — one less inconsistency surface to maintain.
  */
 
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "./runtime";
 import { canonicalizeBytes } from "./canonical";
 import { decodeBase64Url } from "./base64url";
 
@@ -130,7 +131,9 @@ const TIER_RANK: Readonly<Record<LicenseTier, number>> = {
  *
  *  Takes a token (base64url string from KASH_LICENSE_KEY) and the
  *  Registry's Ed25519 public key (32 bytes raw). Returns the verified
- *  claims, or throws `LicenseError` with a typed code.
+ *  claims, or throws `LicenseError` with a typed code. Where this runtime
+ *  has no Ed25519 it throws `KashCryptoError` `ALG_UNAVAILABLE`: neither
+ *  the token nor the registry's key was judged (KS-B3).
  * ───────────────────────────────────────────────────────────────── */
 
 export async function verifyLicense(
@@ -149,7 +152,8 @@ export async function verifyLicense(
   try {
     const jsonBytes = decodeBase64Url(token);
     parsed = JSON.parse(new TextDecoder().decode(jsonBytes)) as SignedLicense;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new LicenseError(
       "license key is not a valid base64url-encoded JSON token",
       "KEY_MALFORMED",
@@ -189,7 +193,8 @@ export async function verifyLicense(
   let sigBytes: Uint8Array;
   try {
     sigBytes = decodeBase64Url(parsed.sig);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new LicenseError("license signature is not valid base64url", "KEY_MALFORMED");
   }
   if (sigBytes.length !== 64) {
@@ -209,7 +214,9 @@ export async function verifyLicense(
       false,
       ["verify"],
     );
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519");
     throw new LicenseError("WebCrypto rejected the registry public key", "REGISTRY_PUBKEY_INVALID");
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/identity-sdk",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "React SDK for did:kash — WebAuthn (Passkey) bridge, KashAuthProvider, and headless hooks for the Kash Identity Foundry.",
   "type": "module",
   "main": "./src/index.ts",

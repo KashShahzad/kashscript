@@ -20,7 +20,7 @@
 
 import { type DsseEnvelope, signEnvelope, verifyEnvelope } from "@kashscript/attest/dsse";
 import { resolveVerificationKey } from "@kashscript/attest/signing";
-import { compressP256PublicKey, deriveDidForKey } from "@kashscript/identity-core";
+import { compressP256PublicKey, deriveDidForKey, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 
 import { base64UrlToBytes, bytesToBase64Url, fromUtf8, isObj, own, randomId, randomToken, sha256Hex, utf8 } from "./bytes.ts";
 import { type ActRef, bodyOf, type EntryBody, type HelperMandate, type MandateCitation, type ObjectRef, type PreparedCitation, type RuleCitation, type WorkMandate, mandateHashOf } from "./entry.ts";
@@ -102,7 +102,8 @@ export function establishmentOfUserHandle(handle: string | null | undefined): st
   if (typeof handle !== "string" || handle.length === 0 || handle.length > 128) return null;
   try {
     return USER_HANDLE.exec(fromUtf8(base64UrlToBytes(handle)))?.[1] ?? null;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -240,7 +241,8 @@ export class SeatDeviceBase {
    * with a key this sign-in's own signature verifies under, and for the seat the answer names. A host that names another
    * seat, or another passkey, is refused here, and nothing is kept. Since WS-10r the entry must also have been taken in a
    * sign-in by that very passkey, vouching for the device that signed the entry, at this address: a take the host signed
-   * itself, around a passkey whose public half it holds, is refused.
+   * itself, around a passkey whose public half it holds, is refused. Where this browser cannot run an algorithm the entry
+   * or the passkey needs, nothing is kept either, and it throws `ALG_UNAVAILABLE`: that is no `SIGN_IN_SEAT` (KS-B3).
    */
   async rememberSignIn(answer: { readonly seat?: { readonly id?: unknown }; readonly take?: unknown }, takeActs: readonly string[]): Promise<{ readonly id: string; readonly passkey: RegisteredPasskey }> {
     const ceremony = this.signInCeremony;
@@ -259,6 +261,8 @@ export class SeatDeviceBase {
       const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
       if (!v.ok || !v.verifiedKeyids.includes(device)) throw refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown does not verify.") : "");
     } catch (e) {
+      rethrowIfOutOfRoom(e);
+      if (isAlgorithmUnsupported(e)) throw e; // not judged, so not said to be another's (KS-B3)
       throw e instanceof Error && e.message.startsWith("SIGN_IN_SEAT") ? e : refuse((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the entry shown does not verify.") : "");
     }
     const p = (body.data as { passkey?: Record<string, unknown> } | undefined)?.passkey;
@@ -360,7 +364,8 @@ export class SeatDeviceBase {
    * The rows the host's head answer placed under its head (WS-11, 3 of 5): the ledger's opening, its time-zone entries
    * and this seat's own takes, each proving its place under the answered head, which must be one this device holds —
    * take it first (`see`). What the rows mean is the caller's to read, by each body's act: this device names none. An
-   * answer whose placements do not prove is the ledger not as this device saw it.
+   * answer whose placements do not prove is the ledger not as this device saw it. One whose signatures this browser cannot
+   * check was not judged: that throws `ALG_UNAVAILABLE`, and says nothing of the ledger (KS-B3).
    */
   async placedIn(answer: unknown): Promise<PlacedRows> {
     const a = isObj(answer) ? answer : {};

@@ -21,13 +21,13 @@
 
 import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
+import { utf8 } from "../utf8";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
 declare const KASH_DIAG: boolean | undefined;
 
 export const DRAW_DOMAIN = "kash-batch-draw-v1\n";
 
-const enc = new TextEncoder();
 const HEX64 = /^[0-9a-f]{64}$/;
 
 async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
@@ -37,7 +37,7 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
 /** The seed of a batch's draw, as 64 hex characters. */
 export async function drawSeed(sealDigestHex: string, blockHashHex: string): Promise<string> {
   if (!HEX64.test(sealDigestHex) || !HEX64.test(blockHashHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a seal digest and a block hash are each 64 lowercase hex characters") : "");
-  const tag = enc.encode(DRAW_DOMAIN);
+  const tag = utf8(DRAW_DOMAIN);
   const msg = new Uint8Array(tag.length + 64);
   msg.set(tag, 0);
   msg.set(hexToBytes(sealDigestHex), tag.length);

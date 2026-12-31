@@ -194,6 +194,7 @@ async function receive(w: World, c: Checks): Promise<void> {
     c.ok("kept by choice, and marked unlisted", e !== null && e.manifest.listing === "unlisted" && e.manifest.keptUnlistedAtUnix !== null);
   }
   const snap2 = inspect.snapshot();
+  w.clock.t += 1; // a new record: one this wallet holds already asks nothing (KS-W4)
   const second = await wallet.receive.accept(await wallet.receive.open(w.stranger.offer(["practice-visit"])));
   if (second.status === "needs-keep-choice") await wallet.receive.discard(second.pending);
   c.ok("discarding leaves nothing behind", second.status === "needs-keep-choice" && inspect.snapshot() === snap2);

@@ -5,6 +5,7 @@
  */
 
 import type { HttpRequest, HttpResponse, Transport } from "../../platform";
+import { rethrowIfOutOfRoom } from "../../runtimes-own";
 
 export type Handler = (req: HttpRequest) => Promise<HttpResponse>;
 
@@ -33,7 +34,8 @@ export function jsonOf(req: HttpRequest): Record<string, unknown> | null {
   try {
     const v = JSON.parse(req.body ?? "") as unknown;
     return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }

@@ -18,6 +18,7 @@
 
 import { bytesToBase64, ed25519PublicKeyToSpkiPem, signRawEd25519, type RawEd25519Signer } from "../ed25519";
 import { bytesToHex, hexToBytes } from "../chain";
+import { utf8 } from "../utf8";
 
 /** RFC 6962's tree: a batch where each member proves its place with its own path (GP-6), and the consistency proof between two heads (KS-Q4). */
 export * from "./rfc6962";
@@ -69,9 +70,8 @@ export async function computeAnchorMerkleRoot(
 ): Promise<string> {
   const sorted = [...tips].sort((a, b) => (a.sessionId < b.sessionId ? -1 : 1));
   let acc = new Uint8Array(0);
-  const enc = new TextEncoder();
   for (const t of sorted) {
-    const segment = enc.encode(`${t.sessionId}\n${t.latestHash}\n${t.latestStepIndex}\n`);
+    const segment = utf8(`${t.sessionId}\n${t.latestHash}\n${t.latestStepIndex}\n`);
     const next = new Uint8Array(acc.length + segment.length);
     next.set(acc);
     next.set(segment, acc.length);
@@ -159,7 +159,7 @@ export class WitnessClient {
         data: { hash: { algorithm: "sha256", value: payload.merkleRootHex } },
         signature: {
           content: signatureB64,
-          publicKey: { content: bytesToBase64(new TextEncoder().encode(publicKeyPem)) },
+          publicKey: { content: bytesToBase64(utf8(publicKeyPem)) },
         },
       },
     };

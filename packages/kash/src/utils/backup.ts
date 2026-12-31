@@ -12,6 +12,7 @@
 
 import { promises as fs } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { backupsDir } from "./paths";
@@ -41,6 +42,7 @@ export async function backupFile(filePath: string): Promise<string> {
   try {
     stat = await fs.stat(filePath);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`Cannot back up missing file: ${filePath}`, "UNSAFE_WRITE", err);
   }
   if (!stat.isFile()) {
@@ -73,7 +75,7 @@ export async function safeWriteFile(
 
   let backupPath: string | null = null;
   let exists = false;
-  try { await fs.access(filePath); exists = true; } catch { exists = false; }
+  try { await fs.access(filePath); exists = true; } catch (err) { rethrowIfOutOfRoom(err); exists = false; }
 
   if (exists) {
     if (dryRun) {

@@ -42,6 +42,7 @@
  */
 
 import type { KashEventSignature, SignEventOptions } from "@kashscript/identity-core";
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core/runtime";
 import * as React from "react";
 import { useSigner } from "../hooks";
 import { CheckIcon, FingerprintIcon, GlobeIcon, ShieldCheckIcon, SpinnerIcon, XIcon } from "./icons";
@@ -379,8 +380,14 @@ function ValueDisplay({ v, depth = 0 }: { readonly v: unknown; readonly depth: n
   return <span>{String(v)}</span>;
 }
 
+/** A value inside the data as one line. What there was no memory to write out is not shown as something else: a person signs what they read. */
 function compactJson(value: unknown): string {
-  try { return JSON.stringify(value); } catch { return String(value); }
+  try {
+    return JSON.stringify(value);
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    return String(value);
+  }
 }
 
 function truncateDid(did: string): string {

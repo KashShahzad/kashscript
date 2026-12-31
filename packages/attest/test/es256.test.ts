@@ -39,6 +39,7 @@ import {
 } from "../src/exchange/session";
 import { signBytes, verifyBytes } from "../src/signing";
 import { verifyKeyClaim, verifySuccessionSet, type HelperKeyClaim, type KeyClaim } from "../src/succession";
+import { lacking } from "./helpers/no-algorithm";
 
 const V = join(import.meta.dir, "vectors", "es256");
 const json = <T = any>(name: string): T => JSON.parse(readFileSync(join(V, name), "utf8")) as T;
@@ -46,22 +47,6 @@ const txt = (name: string): string => readFileSync(join(V, name), "utf8");
 const ctx = json<{ nowSec: number; audience: string; nonce: string; trustPublisher: string; holder: string; issuer: string }>("context.v1.json");
 const noKeys = makeKeyResolver(new Map(), new Map());
 const enc = new TextEncoder();
-
-/** Run `body` with WebCrypto refusing Ed25519, as an older browser does. */
-async function withoutEd25519<T>(body: () => Promise<T>): Promise<T> {
-  const subtle = crypto.subtle;
-  const original = subtle.importKey.bind(subtle);
-  (subtle as { importKey: unknown }).importKey = (format: KeyFormat, key: unknown, alg: AlgorithmIdentifier, ...rest: unknown[]) => {
-    const name = typeof alg === "string" ? alg : (alg as { name: string }).name;
-    if (name === "Ed25519") return Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError"));
-    return (original as (...a: unknown[]) => Promise<CryptoKey>)(format, key, alg, ...rest);
-  };
-  try {
-    return await body();
-  } finally {
-    (subtle as { importKey: unknown }).importKey = original;
-  }
-}
 
 /* ── the committed vectors ─────────────────────────────────────────────── */
 
@@ -341,7 +326,7 @@ describe("a runtime with no Ed25519 says 'not checked', never 'invalid' — and 
     const pl1Export = JSON.parse(readFileSync(join(import.meta.dir, "vectors", "holder", "holder-export.v1.json"), "utf8"));
     const pl3Presentation = readFileSync(join(import.meta.dir, "vectors", "exchange", "predicate-presentation-a.v1.txt"), "utf8");
     const pl3 = JSON.parse(readFileSync(join(import.meta.dir, "vectors", "exchange", "context.v1.json"), "utf8")) as { verifiers: { a: { did: string; nonce: string } } };
-    await withoutEd25519(async () => {
+    await lacking("Ed25519", async () => {
       // ES256 still works
       expect((await verifyTrustList(json("trust-list-es256.v1.json"), { pinnedPublishers: [ctx.trustPublisher], nowSec: ctx.nowSec })).ok).toBe(true);
       expect((await verifySdJwt(txt("predicate-presentation-es256.v1.txt"), { resolveKey: noKeys, requireKeyBinding: true, audience: ctx.audience, nonce: ctx.nonce, nowSec: ctx.nowSec, maxKbAgeSec: 3_600 })).ok).toBe(true);

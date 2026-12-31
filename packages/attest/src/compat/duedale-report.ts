@@ -22,7 +22,7 @@ import {
   type SignedKashEvent,
 } from "@kashscript/identity-core";
 import { hexToBytes, sha256Hex } from "../chain";
-import { utf8, withWholeTag } from "../utf8";
+import { utf8 } from "../utf8";
 
 /** Report envelope DST (distinct from `kash-grant-v1\n`). */
 export const REPORT_DST = "kash-report-v1\n" as const;
@@ -83,7 +83,7 @@ export async function verifyReportSignature(
     body: signed.report,
     signature: signed.signature,
   };
-  return verifyEvent(withWholeTag(event), operatorPublicKey);
+  return verifyEvent(event, operatorPublicKey);
 }
 
 export interface ReportChainResult {

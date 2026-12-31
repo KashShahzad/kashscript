@@ -4,16 +4,18 @@
  *
  *   offer (QR, deep link, https link or file)
  *     → the switch: is keeping records with this place on?   (unset: ask; off: send nothing)
- *     → issuer metadata, token (anonymous — no client id), nonce
+ *     → issuer metadata, and the same signed, which may show whose address this is (`whose-address.ts`, KS-W4)
+ *     → token (anonymous — no client id), nonce
  *     → credential request, each key proof signed by a key made for this place alone
  *     → verify every record with attest, write its manifest, keep it
  *
  * - The wallet identifies itself only by a relationship key (d41, d47(g)): one
- *   key for this place, or — for an SD-JWT it may show others (a yes, a receipt
- *   a door reads, a decision) — a fresh copy key per copy (presentation §4,
- *   d62(d)3). A thank-you stays bound to its place: it is a promise to that
- *   relationship, never shown elsewhere (d49). Never a global id, never a
- *   wallet-instance id.
+ *   key for this place, which is the host's where the address shows itself to be
+ *   that host's and else the address's; or, for an SD-JWT it may show others (a
+ *   yes, a receipt a door reads, a decision), a fresh copy key per copy
+ *   (presentation §4, d62(d)3). A thank-you stays bound to its place: it is a
+ *   promise to that relationship, never shown elsewhere (d49). Never a global
+ *   id, never a wallet-instance id.
  * - Every endpoint must be on the issuer's own origin, so no third party learns
  *   a key. A `credential_offer_uri` elsewhere is refused unopened.
  * - A record from an issuer no pinned list names waits in memory for the
@@ -38,11 +40,13 @@ import { buf, bytesToBase64Url, bytesToHex, utf8 } from "./crypto/bytes";
 import type { WalletCore } from "./core";
 import { resumeWaiting, settleChoice, type ResumeResult } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
-import { beginHandoff, dropHandoff, endHandoff, type BegunHandoff } from "./handoff";
-import { detectKind, type RecordLocal } from "./records";
-import { counterpartyOf, type ProofChoice } from "./relationships";
+import { beginHandoff, dropHandoff, endHandoff, stopHandoff, type BegunHandoff } from "./handoff";
+import { detectKind, isAmong, type HeldEntry, type RecordLocal } from "./records";
+import { counterpartyOf, namedBy, type ProofChoice } from "./relationships";
+import { mustBeJudged, rethrowIfOutOfRoom, runtimesOwn } from "./runtimes-own";
 import { said } from "./said";
 import { PREFIX } from "./vault";
+import { hostShownAt } from "./whose-address";
 
 export const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
 const AUTH_CODE = "authorization_code";
@@ -91,7 +95,8 @@ export interface PendingRecords {
 export type ReceiveResult =
   | { readonly status: "stored"; readonly slots: readonly string[] }
   | { readonly status: "needs-choice"; readonly counterparty: string }
-  | { readonly status: "off" }
+  /** `counterparty`: the host whose address it was shown to be, where its records are what is off (KS-W4); absent, the address's own are. */
+  | { readonly status: "off"; readonly counterparty?: string }
   | { readonly status: "needs-keep-choice"; readonly pending: PendingRecords }
   /**
    * TM-29i: a door's decision a person has still to make. Its copy is collected by `resume`, no sooner than
@@ -108,7 +113,8 @@ export function httpsOrigin(url: unknown): string | null {
   try {
     const u = new URL(url);
     return u.protocol === "https:" ? u.origin : null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -154,6 +160,7 @@ export function parseInput(input: string | Readonly<Record<string, unknown>>): {
     try {
       return { offer: asOffer(JSON.parse(text)), offerUri: null };
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       if (e instanceof WalletError) throw e;
       throw new WalletError("OFFER_INVALID", "the offer is not JSON");
     }
@@ -161,7 +168,8 @@ export function parseInput(input: string | Readonly<Record<string, unknown>>): {
   let url: URL;
   try {
     url = new URL(text);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     throw new WalletError("OFFER_INVALID", "not a link");
   }
   const byValue = url.searchParams.get("credential_offer");
@@ -170,6 +178,7 @@ export function parseInput(input: string | Readonly<Record<string, unknown>>): {
     try {
       return { offer: asOffer(JSON.parse(byValue)), offerUri: null };
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       if (e instanceof WalletError) throw e;
       throw new WalletError("OFFER_INVALID", "credential_offer is not JSON");
     }
@@ -231,11 +240,13 @@ export class Receive {
 
   /** Redeem an opened offer. Gated by the switch; a no, or no answer yet, sends nothing. */
   async accept(view: OfferView, opts: AcceptOptions = {}): Promise<ReceiveResult> {
-    const proof = await this.core.relationships.proof(view.counterparty);
-    if (proof === "unset") return { status: "needs-choice", counterparty: view.counterparty };
+    // Read once: an app may hand over an object that changes while this runs, and its place would choose the key (KS-W4).
+    const { counterparty: address, offer: opened } = view;
+    const proof = await this.core.relationships.proof(address);
+    if (proof === "unset") return { status: "needs-choice", counterparty: address };
     if (proof === "off") return { status: "off" };
-    if (view.offer === null) throw new WalletError("OFFER_INVALID", "open the offer again now that records are on");
-    let offer = view.offer;
+    if (opened === null) throw new WalletError("OFFER_INVALID", "open the offer again now that records are on");
+    let offer = opened;
     if (opts.configurationIds !== undefined) {
       const ids = opts.configurationIds.filter((id) => offer.credential_configuration_ids.includes(id));
       if (ids.length === 0) throw new WalletError("OFFER_INVALID", "none of those records is offered");
@@ -243,6 +254,8 @@ export class Receive {
     }
     const issuer = offer.credential_issuer;
     const origin = counterpartyOf(issuer);
+    // The place the choice was read of is the issuer's own address, or nothing is sent (KS-W4).
+    if (address !== origin) throw new WalletError("OFFER_ORIGIN", "the view names another place than its offer's issuer");
     const sameOrigin = (url: unknown): string => {
       if (httpsOrigin(url) !== origin) throw new WalletError("OFFER_ORIGIN", `endpoint ${said(url)} is not on ${origin}`);
       return url as string;
@@ -271,6 +284,18 @@ export class Receive {
     if (as.json["pre-authorized_grant_anonymous_access_supported"] !== true) throw new WalletError("ISSUER_REFUSED", "the issuer would need a client id");
     const tokenEndpoint = sameOrigin(as.json.token_endpoint);
 
+    // Which place this is, and so which of the person's keys proves (KS-W4), settled before the offer's code is spent: the
+    // host's, where the issuer shows that this address is a host's the person has a place of, on their choice about that
+    // host; else the address's.
+    const host = await hostShownAt(this.core, { metadataUrl: wellKnown(issuer, "openid-credential-issuer"), issuer, credentialEndpoint });
+    const place = host === null ? null : namedBy(await this.core.relationships.inOrder(), host);
+    if (place !== null) {
+      // As the person's switch shows it and sets it, by the place's name: an older version could leave one place twice.
+      const choice = await this.core.relationships.proof(place.counterparty);
+      if (choice !== "on") return { status: choice === "off" ? "off" : "needs-choice", counterparty: place.counterparty };
+    }
+    const counterparty = place?.counterparty ?? origin;
+
     const grant = offer.grants[PRE_AUTH] as Record<string, unknown>;
     const token = await this.core.postForm(tokenEndpoint, {
       grant_type: PRE_AUTH,
@@ -294,14 +319,16 @@ export class Receive {
     const copyCount = plan.filter((p) => p.isCopyBatch).length * perBatch;
 
     // Only now, with a live token, are keys made — so a refused offer changes nothing.
-    const relationship = await this.core.relationships.ensureKey(await this.core.relationships.ensure(view.counterparty));
+    const relationship = await this.core.relationships.ensureKey(await this.core.relationships.ensure(counterparty));
     // The entry first, naming the slots the copy keys will be made in, then each key in its slot (TM-29y, ADR-0049
     // §5 B): whatever stops the app before their records are held, the keys are cleared later by those names alone.
-    const begun = copyCount > 0 ? await beginHandoff(this.core, view.counterparty, copyCount) : null;
+    const begun = copyCount > 0 ? await beginHandoff(this.core, counterparty, copyCount) : null;
     let nextSlot = 0;
     const copyKeys: string[] = [];
     const items: { record: HeldRecord; local: RecordLocal; needsKeep: boolean }[] = [];
     const unlistedIssuers = new Set<string>();
+    // What is held already, read once and only where it is asked about: a sender may hand over many records at once.
+    let held: readonly HeldEntry[] | null = null;
     try {
       for (const { configId, config, isCopyBatch } of plan) {
         const format = config.format;
@@ -357,6 +384,7 @@ export class Receive {
             artifact = { kind: "sd-jwt", value };
             if (claims?.vct === THANK_YOU_VCT) {
               const ty = await verifyThankYou(value, { resolveKey: await this.core.trust.resolver(), nowSec: this.core.now() });
+              mustBeJudged([ty.reason]);
               if (!ty.ok) throw new WalletError("RECORD_REFUSED", `thank-you refused: ${ty.reason}`);
             }
           } else if (format === "kash-artifact") {
@@ -367,12 +395,15 @@ export class Receive {
           } else {
             throw new WalletError("RECORD_REFUSED", `format ${said(format)} is not supported`);
           }
-          const built = await this.core.records.build(artifact, { relationship: boundKey, declaredRetention: declared, keepUnlisted: opts.keepUnlisted === true });
+          const buildAs = (keepUnlisted: boolean) => this.core.records.build(artifact, { relationship: boundKey, declaredRetention: declared, keepUnlisted });
+          let built = await buildAs(opts.keepUnlisted === true);
+          // One held already was chosen once, by keeping it or by accepting it: its host's copy asks nothing (KS-W4).
+          if (built.status === "needs-keep-choice" && isAmong((held ??= await this.core.records.list()), built.record)) built = await buildAs(true);
           if (built.status === "refused") throw new WalletError("RECORD_REFUSED", built.reasons.join(", "));
           if (built.status === "needs-keep-choice") unlistedIssuers.add(built.issuer);
           items.push({
             record: built.record,
-            local: { counterparty: view.counterparty, boundKey, copyGroup, assignedVerifier: null },
+            local: { counterparty, boundKey, copyGroup, assignedVerifier: null },
             needsKeep: built.status === "needs-keep-choice",
           });
         }
@@ -380,22 +411,22 @@ export class Receive {
         for (const k of keyIds) if (isCopyBatch && !usedCopies.has(k)) await this.core.keys.remove(k);
       }
     } catch (e) {
-      // Refused: the keys its entry names go, then the entry. A failure here leaves the entry for the next `resume`,
-      // and what is thrown is the handoff's own refusal.
-      if (begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
+      // Refused: the keys its entry names go, then the entry. Stopped by what this device could not do (KS-B3): nothing
+      // goes now. Either way what is thrown is what ended the handoff.
+      if (begun !== null) await stopHandoff(this.core, begun.name, e);
       throw e;
     }
 
-    const pending: PendingRecords = { counterparty: view.counterparty, unlistedIssuers: [...unlistedIssuers], items, copyKeys };
-    // The keep choice is the app's to hand back, and the wallet keeps its own text of it (TM-29x, ADR-0048 §4), with the
-    // name of the entry that names its keys, live in this run until the choice is made (TM-29y).
-    if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending: handOut(this.core, pending, begun?.name ?? null) };
+    const pending: PendingRecords = { counterparty, unlistedIssuers: [...unlistedIssuers], items, copyKeys };
     let slots: readonly string[];
     try {
-      slots = await this.keepAll(pending);
+      // The keep choice is the app's to hand back, and the wallet keeps its own text of it (TM-29x, ADR-0048 §4), with the
+      // name of the entry that names its keys, live in this run until the choice is made (TM-29y).
+      if (unlistedIssuers.size > 0) return { status: "needs-keep-choice", pending: handOut(this.core, pending, begun?.name ?? null) };
+      slots = await holdPending(this.core, pending);
     } catch (e) {
-      // Not held: the keys no held copy is bound to go, as a refused handoff's do.
-      if (begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
+      // Not held: the keys no held copy is bound to go, as a refused handoff's do, now or at the next `resume`.
+      if (begun !== null) await stopHandoff(this.core, begun.name, e);
       throw e;
     }
     if (begun !== null) await endHandoff(this.core, begun.name);
@@ -470,24 +501,34 @@ export class Receive {
    * Only a choice this wallet handed out and has not seen settled (TM-29x, ADR-0048 §4): what is kept is the wallet's
    * own text of the pending, read back — its records, their door and key, its log lines — never the app's copy, which
    * only says which choice is meant. A pending that names no open choice is refused (`CHOICE_ENDED`), keeping nothing.
+   *
+   * All of them or none, unless this device runs out of memory half way (KS-B3): then what is held stays held, on its key,
+   * and the choice is still open. Made again it holds the rest; ended by `discard`, it takes back what was held. The same
+   * where it held them all, and found no memory to end the choice.
    */
   async keep(handed: PendingRecords): Promise<ReceiveResult> {
     const choice = take(this.core, handed);
     if (choice === null) throw new WalletError("CHOICE_ENDED", "no keep choice this wallet has open names this: it ended, it was already made, or this wallet did not make it");
     const { own, entry } = choice;
+    const held = new Set(choice.held);
     try {
       if (entry !== null && (await this.core.vault.get(entry)) === null) throw new WalletError("CHOICE_ENDED", "its entry is gone: the choice ended");
       for (const item of own.items) {
         if (item.local.boundKey !== null && (await this.core.keys.find(item.local.boundKey)) === null) throw new WalletError("CHOICE_ENDED", "the key this copy is bound to is gone");
       }
-      const slots = await this.keepAll(own);
-      await settleChoice(this.core, own.copyKeys, true);
+      const slots = await holdPending(this.core, own, held);
+      // Where this device runs out of memory here, `held` goes on naming them: the choice is open, and a `discard` after it
+      // takes them back. Where the store refused instead, they are the person's, and a `discard` leaves them, as before (TM-29x).
+      await settleChoice(this.core, own.copyKeys, true).catch((e: unknown) => {
+        if (!runtimesOwn(e)) held.clear();
+        throw e;
+      });
       // A handoff's entry goes once its records are held (TM-29y).
       if (entry !== null && entry.startsWith(PREFIX.handoff)) await endHandoff(this.core, entry);
       return { status: "stored", slots };
     } catch (e) {
       // Not kept, and not ended: the choice is the person's to make again, as before.
-      if (!isWalletError(e, "CHOICE_ENDED")) choice.putBack();
+      if (!isWalletError(e, "CHOICE_ENDED")) choice.putBack(held);
       throw e;
     }
   }
@@ -501,15 +542,18 @@ export class Receive {
   async discard(handed: PendingRecords): Promise<void> {
     const choice = take(this.core, handed);
     if (choice === null) throw new WalletError("CHOICE_ENDED", "no keep choice this wallet has open names this: it ended, it was already made, or this wallet did not make it");
+    // What a `keep` of it held, before this device ran out of memory (KS-B3): not kept after all.
+    try {
+      for (const slot of choice.held) await this.core.records.remove(slot);
+    } catch (e) {
+      choice.putBack(choice.held);
+      throw e;
+    }
     await settleChoice(this.core, choice.own.copyKeys, false);
     const bound = new Set((await this.core.records.list()).flatMap((e) => (e.local.boundKey === null ? [] : [e.local.boundKey])));
     for (const k of choice.own.copyKeys) if (!bound.has(k)) await this.core.keys.remove(k);
     // A handoff's entry goes after its keys (TM-29y).
     if (choice.entry !== null && choice.entry.startsWith(PREFIX.handoff)) await dropHandoff(this.core, choice.entry);
-  }
-
-  private keepAll(pending: PendingRecords): Promise<readonly string[]> {
-    return holdPending(this.core, pending);
   }
 }
 
@@ -522,34 +566,43 @@ export class Receive {
  * hold that failed does not double it. A stop between the two leaves a true line about a copy not held.
  *
  * All of the records or none (KS-W1): when one is not held, those this call held before it are taken back, and what is
- * thrown is that hold's own refusal. One the wallet held already is not this call's to take back. An app stopped part way
- * keeps those held so far, each whole and on its key.
+ * thrown is that hold's own refusal. One the wallet held already is not this call's to take back, nor is a withdrawal it
+ * took on, which is the host's own word whatever became of the rest (KS-W4). An app stopped part way
+ * keeps those held so far, each whole and on its key, and so does a device that ran out of memory (KS-B3), which refused
+ * nothing. `held` names those: the slots an earlier call for the same choice held, and each this one holds. No other call
+ * writes a record in between, so none is told meanwhile that a record is held which this one takes back.
  */
-export async function holdPending(core: WalletCore, pending: PendingRecords): Promise<readonly string[]> {
+export async function holdPending(core: WalletCore, pending: PendingRecords, held: Set<string> = new Set()): Promise<readonly string[]> {
   if (pending.log !== undefined && pending.log.length > 0) {
     const have = new Set((await core.log.list()).map((e) => JSON.stringify(e)));
     const fresh = pending.log.filter((e) => !have.has(JSON.stringify(e)));
     if (fresh.length > 0) await core.log.append(...fresh);
   }
-  const before = new Set(await core.vault.recordSlots());
-  const slots: string[] = [];
-  try {
-    for (const item of pending.items) {
-      let record = item.record;
-      if (item.needsKeep) {
-        const rebuilt = await core.records.build(record.artifact, {
-          relationship: record.manifest.relationship,
-          declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
-          keepUnlisted: true,
-        });
-        if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
-        record = rebuilt.record;
+  return core.records.together(async (turn) => {
+    const before = new Set((await core.vault.recordSlots()).filter((slot) => !held.has(slot)));
+    const slots: string[] = [];
+    try {
+      for (const item of pending.items) {
+        let record = item.record;
+        if (item.needsKeep) {
+          const rebuilt = await core.records.build(record.artifact, {
+            relationship: record.manifest.relationship,
+            declaredRetention: record.manifest.retentionSource === "issuer-declared" ? record.manifest.expiresAtUnix : null,
+            keepUnlisted: true,
+          });
+          if (rebuilt.status !== "ready") throw new WalletError("RECORD_REFUSED", rebuilt.status === "refused" ? rebuilt.reasons.join(", ") : "not ready");
+          record = rebuilt.record;
+        }
+        const slot = await core.records.hold(record, item.local, turn);
+        if (!before.has(slot)) held.add(slot);
+        slots.push(slot);
       }
-      slots.push(await core.records.hold(record, item.local));
+    } catch (e) {
+      if (runtimesOwn(e)) throw e;
+      for (const slot of held) await core.records.remove(slot).catch(() => undefined);
+      held.clear();
+      throw e;
     }
-  } catch (e) {
-    for (const slot of slots) if (!before.has(slot)) await core.records.remove(slot).catch(() => undefined);
-    throw e;
-  }
-  return slots;
+    return slots;
+  });
 }

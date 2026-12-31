@@ -23,6 +23,7 @@
  * holds the retirement and the full mapping. Pure deterministic logic; no I/O.
  */
 
+import { rethrowIfOutOfRoom } from "./runtime";
 import { decodeBase58, encodeBase58 } from "./base58";
 import {
   deriveDidForKey,
@@ -132,11 +133,12 @@ export function parseAnyKeyDid(did: string): KashPublicKey {
   return did.startsWith(DID_KEY_PREFIX) ? parseDidKeyMethod(did) : parseDidKey(did);
 }
 
-/** The key type a self-certifying identifier of either spelling declares, or null. Never throws. */
+/** The key type a self-certifying identifier of either spelling declares, or null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function anyKeyDidType(value: string): KashKeyType | null {
   try {
     return parseAnyKeyDid(value).type;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

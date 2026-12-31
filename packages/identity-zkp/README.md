@@ -105,6 +105,12 @@ dep — calls throw `SNARKJS_UNAVAILABLE` if it isn't installed).
 
 ---
 
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.2.5** | 2026-12-26 | `IDENTITY_ZKP_VERSION` is the package's own version, and a test holds it so (it said `0.2.3`). Takes `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.4.0-alpha.2`; its changelog has what changed). No proof, circuit or format changed (KS-B2). **What this runtime could not check is not called a disclosure that does not hold (KS-B3).** Without Ed25519, `verifySelectiveDisclosure` throws `KashCryptoError` `ALG_UNAVAILABLE`, where one with a hidden field was answered `false`; out of memory, the runtime's own error comes through here, where a disclosure is made, and from `verifyPrivacyProof` and `createPrivacyProof`. A runtime that does not run WebAssembly is `SNARKJS_UNAVAILABLE` (*This runtime does not run WebAssembly, which snarkjs needs; nothing was judged of the proof.*), where the proof was `INVALID_PROOF`. **A stranger's base58 is read only as far as it can state something:** a leaf or a sibling of more than 44 digits and a salt of more than 1,024 are `INVALID_INPUT`, a root of more than 44 `DISCLOSURE_INVALID_ROOT`, and none of them is decoded. |
+
 ## Licensing
 
 Apache-2.0; see [LICENSE](./LICENSE). Versions 0.2.1, 0.2.2 and 0.2.3 were

@@ -10,11 +10,13 @@
  */
 
 import {
-  decodeBase58, decodeBase64Url,
+  decodeBase64Url,
   encodeBase58, encodeBase64Url,
+  rethrowIfOutOfRoom,
   type KashDid,
 } from "@kashscript/identity-core";
 import { KashSdkError } from "./errors";
+import { keyOf } from "./key-text";
 import type { KashIdentity, StoredKashIdentity } from "./types";
 
 const LS_KEY  = "kashscript.identity" as const;
@@ -26,12 +28,18 @@ const DB_VERSION = 1;
  * localStorage — public identity envelope
  * ───────────────────────────────────────────────────────────────── */
 
+/**
+ * The identity stored on this device, or null where none is. One that cannot be
+ * read is `STORAGE_CORRUPT`; a moment without memory is not (KS-B3): the
+ * runtime's own error comes through, and what is stored stays as it is.
+ */
 export function readStoredIdentity(): KashIdentity | null {
   if (typeof window === "undefined") return null;
   let raw: string | null;
   try {
     raw = window.localStorage.getItem(LS_KEY);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("localStorage.getItem failed.", "STORAGE_UNAVAILABLE", err);
   }
   if (!raw) return null;
@@ -40,6 +48,7 @@ export function readStoredIdentity(): KashIdentity | null {
   try {
     parsed = JSON.parse(raw) as StoredKashIdentity;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("Stored identity is not valid JSON.", "STORAGE_CORRUPT", err);
   }
 
@@ -51,12 +60,13 @@ export function readStoredIdentity(): KashIdentity | null {
     throw new KashSdkError("Stored identity is missing required fields.", "STORAGE_CORRUPT");
   }
 
-  let publicKey: Uint8Array;
+  const publicKey = keyOf(parsed.publicKeyB58);
+  if (publicKey === null) throw new KashSdkError("Stored identity is corrupted.", "STORAGE_CORRUPT");
   let credentialId: Uint8Array;
   try {
-    publicKey    = decodeBase58(parsed.publicKeyB58);
     credentialId = decodeBase64Url(parsed.credentialIdB64u);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("Stored identity is corrupted.", "STORAGE_CORRUPT", err);
   }
 
@@ -80,6 +90,7 @@ export function writeStoredIdentity(identity: KashIdentity): void {
   try {
     window.localStorage.setItem(LS_KEY, JSON.stringify(envelope));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("localStorage.setItem failed.", "STORAGE_UNAVAILABLE", err);
   }
 }
@@ -89,6 +100,7 @@ export function clearStoredIdentity(): void {
   try {
     window.localStorage.removeItem(LS_KEY);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashSdkError("localStorage.removeItem failed.", "STORAGE_UNAVAILABLE", err);
   }
 }

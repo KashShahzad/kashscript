@@ -24,7 +24,7 @@ export type KashZkpErrorCode =
   | "UNSAFE_WITNESS"
   /** Prover request was aborted via AbortSignal before completion. */
   | "PROVE_ABORTED"
-  /** snarkjs (or compatible peer dep) is not installed or could not be loaded. */
+  /** snarkjs (or compatible peer dep) is not installed or could not be loaded, or this runtime does not run WebAssembly. */
   | "SNARKJS_UNAVAILABLE"
   /** WebWorker construction or messaging failed in the host environment. */
   | "WORKER_UNAVAILABLE"

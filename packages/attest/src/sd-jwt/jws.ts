@@ -14,9 +14,10 @@
  * signature's text is held by nothing else, and a token is named by its text.
  */
 
-import { deriveDidForKey, p256Jwk, p256PublicKeyOfJwk, type EcJwk } from "@kashscript/identity-core";
+import { deriveDidForKey, p256Jwk, p256PublicKeyOfJwk, rethrowIfOutOfRoom, type EcJwk } from "@kashscript/identity-core";
 import { base64UrlToBytes, bytesToBase64Url } from "../ed25519";
 import { partBytes, partText } from "../one-spelling";
+import { utf8 } from "../utf8";
 import { isAllowedJoseAlg, joseAlgOf, signBytes, signerKey, typedKey, verifyBytes, type KashPublicKey, type RawSigner, type VerifyKey } from "../signing";
 
 /** An Ed25519 public key as a JWK (RFC 8037). */
@@ -39,8 +40,7 @@ export interface DecodedJws {
   readonly signatureB64u: string;
 }
 
-const enc = new TextEncoder();
-const b64uJson = (v: unknown): string => bytesToBase64Url(enc.encode(JSON.stringify(v)));
+const b64uJson = (v: unknown): string => bytesToBase64Url(utf8(JSON.stringify(v)));
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -54,18 +54,19 @@ export function jwkOf(publicKey: VerifyKey): OkpJwk | EcJwk {
   return { kty: "OKP", crv: "Ed25519", x: bytesToBase64Url(k.publicKey) };
 }
 
-/** The 32-byte key in an Ed25519 JWK, or null. Never throws. Ed25519 only — see {@link keyOfJwk}. */
+/** The 32-byte key in an Ed25519 JWK, or null. Throws nothing but the runtime's own failure to make room (KS-B2). Ed25519 only — see {@link keyOfJwk}. */
 export function publicKeyOfJwk(jwk: unknown): Uint8Array | null {
   if (!isPlainObject(jwk) || jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || typeof jwk.x !== "string") return null;
   try {
     const bytes = base64UrlToBytes(jwk.x);
     return bytes.length === 32 ? bytes : null;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
 
-/** The typed key in an Ed25519 (OKP) or P-256 (EC) JWK, or null. Never throws. */
+/** The typed key in an Ed25519 (OKP) or P-256 (EC) JWK, or null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function keyOfJwk(jwk: unknown): KashPublicKey | null {
   const ed = publicKeyOfJwk(jwk);
   if (ed !== null) return { type: "Ed25519", publicKey: ed };
@@ -83,7 +84,7 @@ export function didOfJwk(jwk: unknown): string | null {
 export async function signJws(header: Record<string, unknown>, payload: Record<string, unknown>, signer: JwsSigner): Promise<string> {
   const h = b64uJson({ ...header, alg: joseAlgOf(signerKey(signer).type) });
   const p = b64uJson(payload);
-  const sig = await signBytes(signer, enc.encode(`${h}.${p}`), "raw");
+  const sig = await signBytes(signer, utf8(`${h}.${p}`), "raw");
   return `${h}.${p}.${bytesToBase64Url(sig)}`;
 }
 
@@ -99,7 +100,8 @@ export function decodeJws(compact: string): DecodedJws | null {
     partBytes(signatureB64u);
     if (!isPlainObject(header) || !isPlainObject(payload)) return null;
     return { header, payload, headerB64u, payloadB64u, signatureB64u };
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -119,8 +121,9 @@ export async function verifyJws(jws: DecodedJws, key: VerifyKey): Promise<boolea
   let sig: Uint8Array;
   try {
     sig = partBytes(jws.signatureB64u);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
-  return verifyBytes(sig, enc.encode(`${jws.headerB64u}.${jws.payloadB64u}`), k, "raw");
+  return verifyBytes(sig, utf8(`${jws.headerB64u}.${jws.payloadB64u}`), k, "raw");
 }

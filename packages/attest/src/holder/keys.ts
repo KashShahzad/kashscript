@@ -20,7 +20,7 @@
  * from it — never from the envelope.
  */
 
-import { compressP256PublicKey, parseDid, type KashKeyType, type KashPublicKey } from "@kashscript/identity-core";
+import { compressP256PublicKey, parseDid, rethrowIfOutOfRoom, type KashKeyType, type KashPublicKey } from "@kashscript/identity-core";
 import { hexToBytes } from "../chain";
 import { heldResolver } from "../check-keys";
 import { resolveVerificationKey } from "../signing";
@@ -55,18 +55,19 @@ export function stripFragment(keyid: string): string {
 }
 
 /** The Ed25519 key inside a self-certifying `did:kash`, or null — Ed25519 only,
- *  as before PL-2. Never throws. Use {@link selfCertifyingTypedKey} for either type. */
+ *  as before PL-2. Throws nothing but the runtime's own failure to make room (KS-B2). Use {@link selfCertifyingTypedKey} for either type. */
 export function selfCertifyingKey(keyid: string): Uint8Array | null {
   try {
     return parseDid(stripFragment(keyid));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
 
 /** The key, with its declared type, inside a self-certifying identifier of
  *  either spelling — `did:kash`, or `did:key`, the standard name RW-19 B gives
- *  a self-certifying key (d97(h)). Never throws. */
+ *  a self-certifying key (d97(h)). Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function selfCertifyingTypedKey(keyid: string): KashPublicKey | null {
   return resolveVerificationKey(keyid);
 }
@@ -86,7 +87,8 @@ export function typedKeyOf(entry: PublicKeyEntry): KashPublicKey | null {
     if (!HEX66.test(hex)) return null;
     try {
       return { type: "P-256", publicKey: compressP256PublicKey(hexToBytes(hex)) };
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       return null;
     }
   }
@@ -140,7 +142,8 @@ export function keyIdentityOf(r: Pick<ResolvedKey, "type" | "publicKey">): strin
   if (r.type !== "Ed25519") {
     try {
       bytes = compressP256PublicKey(r.publicKey);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // not a point on the curve: named by its bytes as given
     }
   }

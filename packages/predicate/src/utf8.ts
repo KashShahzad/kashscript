@@ -1,11 +1,2 @@
-/**
- * A text's bytes (KS-A1d; ADR-0050's note of 2026-12-24; not exported): attest's `src/utf8.ts`, which says why, and
- * which attest does not export.
- */
-
-const enc = new TextEncoder();
-
-export function utf8(text: string): Uint8Array {
-  // A character's first half that ends the text, written as the Encoding standard gives it.
-  return enc.encode((text.charCodeAt(text.length - 1) & 0xfc00) === 0xd800 ? `${text.slice(0, -1)}\ufffd` : text);
-}
+/** A text's bytes: identity-core's one encoder (KS-B2), by the name this package's files know it by; not exported. */
+export { encodeUtf8 as utf8 } from "@kashscript/identity-core";

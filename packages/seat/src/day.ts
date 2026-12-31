@@ -11,6 +11,8 @@
  * later change of zone never moves a day already signed. The history starts at UTC, the zone before any is set.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
+
 /** Defined false by a host's release (BUD-1's D; OS-11t): the developer sentences fold, each code kept. */
 declare const KASH_DIAG: boolean | undefined;
 
@@ -40,7 +42,8 @@ export function zoneKnown(zone: string): boolean {
   try {
     format(zone);
     return true;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }

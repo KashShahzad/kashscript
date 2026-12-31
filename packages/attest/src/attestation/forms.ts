@@ -17,7 +17,7 @@
  * of mandates are the engine's (RW-15, RW-24).
  */
 
-import { canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalizeBytes, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { toJsonSchema, type JsonSchema } from "@kashscript/lexicons/json-schema";
 import { S, type ObjectSchema } from "@kashscript/lexicons/schema";
 import { hexToBytes, sha256Hex } from "../chain";
@@ -170,7 +170,8 @@ function readPayload(envelope: DsseEnvelope): { bytes: Uint8Array; json: unknown
   try {
     const bytes = base64ToBytes(envelope.payload);
     return { bytes, json: JSON.parse(new TextDecoder().decode(bytes)) };
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -224,7 +225,7 @@ async function mandateProblems(
  * `checkAttestation`; the issuer's signature, or a delegate's under the cited mandate presented beside it; the
  * counterparty's signature, or its delegate's under its mandate; and a supersession's authority when the
  * superseded record is held. Its time is the witness's and its status the issuer's list — both named in
- * `notChecked`, never passed by silence.
+ * `notChecked`, never passed by silence. A runtime that cannot run a key's algorithm throws `ALG_UNAVAILABLE`.
  */
 export async function verifyAttestationRecord(record: DsseEnvelope, opts: RecordCheckOptions = {}): Promise<RecordCheck> {
   const keys = keysOnce(opts.resolveKey ?? resolveVerificationKey);
@@ -250,6 +251,8 @@ export async function verifyAttestationRecord(record: DsseEnvelope, opts: Record
   try {
     verified = (await verifyEnvelope(record, resolveKey)).verifiedKeyids;
   } catch (e) {
+    rethrowIfOutOfRoom(e);
+    if (isAlgorithmUnsupported(e)) throw e; // nothing was judged, so nothing is said of the record (KS-B2)
     problems.push({ code: "MALFORMED", message: (e as Error).message });
   }
   const signers = new Set(verified.map(nameOf));

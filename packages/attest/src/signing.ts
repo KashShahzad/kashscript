@@ -23,8 +23,10 @@ import {
   ecdsaDerToRaw,
   ecdsaRawToDer,
   es256RawSignature,
+  isAlgorithmUnsupported,
   parseAnyKeyDid,
   parseDidKey,
+  rethrowIfOutOfRoom,
   signP256,
   verifyP256,
   type ExternalSignature,
@@ -206,7 +208,8 @@ export async function verifyBytes(signature: Uint8Array, message: Uint8Array, ke
   if (form === "der") {
     try {
       raw = ecdsaDerToRaw(signature);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       return false;
     }
   } else {
@@ -214,7 +217,9 @@ export async function verifyBytes(signature: Uint8Array, message: Uint8Array, ke
   }
   try {
     return await verifyP256(raw, message, k.publicKey);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err; // nothing was judged, so nothing is said of the signature (KS-B3)
     return false; // a malformed P-256 key verifies nothing
   }
 }
@@ -226,7 +231,7 @@ export async function verifyBytes(signature: Uint8Array, message: Uint8Array, ke
  */
 const LONGEST_KEY_DID = 128;
 
-/** The key a `did:kash` (with or without a `#fragment`) declares, or null. Never throws. */
+/** The key a `did:kash` (with or without a `#fragment`) declares, or null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function resolveDidKey(keyid: string): KashPublicKey | null {
   if (typeof keyid !== "string") return null;
   const i = keyid.indexOf("#");
@@ -234,7 +239,8 @@ export function resolveDidKey(keyid: string): KashPublicKey | null {
   if (did.length > LONGEST_KEY_DID) return null;
   try {
     return parseDidKey(did);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -246,7 +252,7 @@ export function resolveDidKey(keyid: string): KashPublicKey | null {
  * identity-core's `parseAnyKeyDid` (RW-19 B; d97(h)).
  * Hand it to {@link verifyBytes}' callers as the resolver — it returns a *typed*
  * key, so an ES256 signature is judged as ES256. A resolver that returns a bare
- * 32-byte key can only ever verify Ed25519. Never throws; null for anything else.
+ * 32-byte key can only ever verify Ed25519. Throws nothing but the runtime's own failure to make room (KS-B2); null for anything else.
  * {@link resolveDidKey} keeps its `did:kash`-only meaning.
  */
 export function resolveVerificationKey(keyid: string): KashPublicKey | null {
@@ -256,7 +262,8 @@ export function resolveVerificationKey(keyid: string): KashPublicKey | null {
   if (did.length > LONGEST_KEY_DID) return null;
   try {
     return parseAnyKeyDid(did);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

@@ -13,6 +13,7 @@
 
 import { promises as fs } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 
@@ -106,7 +107,7 @@ async function locateProjectRoot(
     try {
       const raw = await fs.readFile(pkgPath, "utf-8");
       pkg = JSON.parse(raw) as Record<string, unknown>;
-    } catch { /* missing or unreadable */ }
+    } catch (err) { rethrowIfOutOfRoom(err); /* missing or unreadable */ }
 
     if (pkg) {
       const hit: RawPackage = { path: pkgPath, contents: pkg };
@@ -232,7 +233,7 @@ async function fileExists(p: string): Promise<boolean> {
   try {
     await fs.access(p);
     return true;
-  } catch { return false; }
+  } catch (err) { rethrowIfOutOfRoom(err); return false; }
 }
 
 /* ── pretty-printer (used by `kash status`) ─────────────────────── */

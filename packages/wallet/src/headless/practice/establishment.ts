@@ -177,6 +177,8 @@ export class PracticeEstablishment {
     const sent = jsonOf(req);
     const bundle = { formatVersion: COUNTERSIGN_BUNDLE_FORMAT, subject: sent?.envelope, request: sent?.request, acceptances: [sent?.acceptance] } as CountersignBundle;
     const report = await verifyCountersignBundle(bundle);
+    // It cannot run an algorithm a signature needs: nothing was judged, so nothing is refused or kept (KS-B3).
+    if (report.reason === "RUNTIME_CANNOT_CHECK") return json(503, { error: "not checked here for now" });
     const by = this.asked.get(report.requestId ?? "");
     if (!report.ok || !report.twoSignatureProof || by === undefined || report.acceptances[0]?.countersignerDid !== by) return json(400, { error: "not an acceptance the café asked for" });
     this.signedByBoth.push(bundle);

@@ -18,12 +18,14 @@
  * Pure and offline. Never the counterparty, its key or its custody.
  */
 
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { sha256Hex } from "../chain";
 import { isCountersignBundle, verifyCountersignBundle, type CountersignBundle, type CountersignVerifyReport } from "../countersign";
 import type { DsseEnvelope } from "../dsse";
 import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
 import { makeKeyResolver, type KeyResolver } from "../holder/keys";
+import { notJudged } from "../not-judged";
 import { jwkOf } from "../sd-jwt/jws";
 import { decodeDisclosure, verifySdJwt } from "../sd-jwt/sd-jwt";
 import { canonicalSignerOf, type VerifyKey } from "../signing";
@@ -63,7 +65,7 @@ export interface CountersignedReading {
   readonly acceptedAtUnix: number | null;
 }
 
-/** attest's verdict on a bundle, with what the copy and the page read out of it. Never throws. */
+/** attest's verdict on a bundle, with what the copy and the page read out of it. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function readCountersigned(bundle: CountersignBundle): Promise<CountersignedReading> {
   const report = await verifyCountersignBundle(bundle);
   let payload: Record<string, unknown> | null = null;
@@ -73,7 +75,8 @@ export async function readCountersigned(bundle: CountersignBundle): Promise<Coun
     record = await sha256Hex(bytes);
     const json: unknown = JSON.parse(new TextDecoder().decode(bytes));
     payload = isPlainObject(json) ? json : null;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     // not base64, or not JSON — the report says what it judged
   }
   const made = report.acceptances.filter((a) => a.ok && a.independent && a.countersignerDid !== "");
@@ -147,6 +150,7 @@ function statementOf(payload: Record<string, unknown> | null, bundle: Countersig
 export async function copyClaimsOfCountersigned(bundle: CountersignBundle, copy: CountersignedCopyInput): Promise<CopyClaims> {
   if (!isCountersignBundle(bundle)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a copy of a countersigned record is made from a kashscript-countersign/1 bundle") : "");
   const r = await readCountersigned(bundle);
+  if (r.report.reason === "RUNTIME_CANNOT_CHECK") throw notJudged(); // the record was not judged, so it is not one that does not check (KS-B3)
   if (!r.report.ok || !r.report.twoSignatureProof || r.record === null) {
     throw new AttestError("INVALID_INPUT", `a copy is made only from a record that checks: ${r.report.reason ?? "no two-signature proof"}`);
   }
@@ -194,7 +198,8 @@ export async function recordHashOf(artefact: unknown): Promise<string | null> {
     if (isPlainObject(artefact) && typeof artefact.payloadType === "string" && typeof artefact.payload === "string" && Array.isArray(artefact.signatures)) {
       return await payloadSha256(artefact as unknown as DsseEnvelope);
     }
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     // not base64: no payload bytes to name
   }
   return null;
@@ -265,15 +270,25 @@ export interface PageView {
 
 export const NOT_DISCLOSED = "the record was not disclosed — a page shows the artefact only to the holder of the disclosure" as const;
 
+/** The `why` of a page whose artefact this runtime cannot check: it shows nothing, and says nothing against the record (KS-B3). */
+export const NOT_JUDGED_HERE = "the disclosed record names this artefact, and this runtime cannot check it, so nothing was judged of it (RUNTIME_CANNOT_CHECK)" as const;
+
 async function artefactProblem(artefact: unknown, issuer: string): Promise<string | null> {
   if (isCountersignBundle(artefact)) {
     const r = await readCountersigned(artefact);
+    if (r.report.reason === "RUNTIME_CANNOT_CHECK") return NOT_JUDGED_HERE;
     if (!r.report.ok || !r.report.twoSignatureProof) return `the disclosed record names an artefact that does not check (${r.report.reason ?? "no two-signature proof"})`;
     if (!r.eligibleIssuers.includes(nameOf(issuer))) return "the disclosed record names an artefact whose issuer is not the copy's";
     return null;
   }
   if (isPlainObject(artefact) && artefact.payloadType === ATTESTATION_DST) {
-    const rc = await verifyAttestationRecord(artefact as unknown as DsseEnvelope);
+    let rc: Awaited<ReturnType<typeof verifyAttestationRecord>>;
+    try {
+      rc = await verifyAttestationRecord(artefact as unknown as DsseEnvelope);
+    } catch (err) {
+      if (!isAlgorithmUnsupported(err)) throw err;
+      return NOT_JUDGED_HERE;
+    }
     if (!rc.ok || rc.body === null) return `the disclosed record names an artefact that does not check (${rc.problems.map((p) => p.code).join(", ")})`;
     if (nameOf(rc.body.issuer) !== nameOf(issuer)) return "the disclosed record names an artefact whose issuer is not the copy's";
     return null;
@@ -286,11 +301,15 @@ async function artefactProblem(artefact: unknown, issuer: string): Promise<strin
  * copy is checked as held (its issuer's signature, every disclosure against a signed digest); with no `record`
  * disclosed nothing is shown; with one, the one artefact whose hash it names, whose issuer side is the copy's
  * issuer, and which itself checks — a countersigned record's two-signature proof, or an attestation record of
- * truth. Offline; every miss is said in `why`.
+ * truth. Offline; every miss is said in `why`. A runtime that cannot run a signer's algorithm shows nothing and
+ * says so: `RUNTIME_CANNOT_CHECK`, as the `reason` for the copy itself and in `why` for the record behind it.
  */
 export async function shownOnPage(copy: string, artefacts: readonly unknown[], opts: PageOptions = {}): Promise<PageView> {
   const resolveKey = opts.resolveKey ?? makeKeyResolver(new Map(), new Map());
   const sd = await verifySdJwt(copy, { resolveKey, requireKeyBinding: false, ...(opts.nowSec !== undefined ? { nowSec: opts.nowSec } : {}) });
+  if (sd.reason === "RUNTIME_CANNOT_CHECK") {
+    return { ok: false, reason: "RUNTIME_CANNOT_CHECK", view: null, shown: null, why: "this runtime cannot check the copy, so nothing was judged of it (RUNTIME_CANNOT_CHECK)" };
+  }
   if (!sd.ok || sd.claims === null) return { ok: false, reason: sd.reason ?? "MALFORMED_SD_JWT", view: null, shown: null, why: `the copy does not check (${sd.reason ?? "malformed"})` };
   if (sd.vct !== ATTESTATION_VCT) return { ok: false, reason: "NOT_AN_ATTESTATION_COPY", view: null, shown: null, why: `not an attestation copy (${sd.vct ?? "no vct"})` };
   const none = whyNoCopy(sd.claims);

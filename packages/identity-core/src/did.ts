@@ -18,7 +18,8 @@
  * Pure deterministic logic; no I/O.
  */
 
-import { decodeBase58, encodeBase58 } from "./base58";
+import { rethrowIfOutOfRoom } from "./runtime";
+import { decodeBase58UpTo, encodeBase58 } from "./base58";
 import { KashCryptoError } from "./errors";
 import { compressP256PublicKey, P256_PUBLIC_KEY_BYTES } from "./p256";
 
@@ -39,6 +40,8 @@ const ED25519_KEY_BYTES = 32;
 /** Multicodec `p256-pub` (0x1200) as an unsigned varint. */
 const P256_MULTICODEC = Uint8Array.of(0x80, 0x24);
 const DID_KASH_RE = /^did:kash:([1-9A-HJ-NP-Za-km-z]+)$/;
+/** The most digits a `did:kash` body can have: a P-256 key's 35 bytes. One digit more spells at least 36 bytes. */
+const MOST_KEY_DIGITS = 48;
 
 /**
  * Derive the `did:kash:` identifier for a public key.
@@ -79,10 +82,10 @@ export function parseDid(did: string): Uint8Array {
       "INVALID_DID",
     );
   }
-  const bytes = decodeBase58(match[1]!);
-  if (bytes.length !== ED25519_KEY_BYTES) {
+  const bytes = decodeBase58UpTo(match[1]!, MOST_KEY_DIGITS);
+  if (bytes === null || bytes.length !== ED25519_KEY_BYTES) {
     throw new KashCryptoError(
-      `did:kash public key must decode to ${ED25519_KEY_BYTES} bytes (got ${bytes.length}).`,
+      `did:kash public key must decode to ${ED25519_KEY_BYTES} bytes (got ${bytes === null ? "more" : bytes.length}).`,
       "INVALID_KEY_BYTES",
     );
   }
@@ -96,7 +99,8 @@ export function isKashDid(value: string): value is KashDid {
   try {
     parseDid(value);
     return true;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }
@@ -127,7 +131,8 @@ export function parseDidKey(did: string): KashPublicKey {
   if (typeof did !== "string") throw new KashCryptoError("DID must be a string.", "INVALID_DID");
   const match = DID_KASH_RE.exec(did);
   if (!match) throw new KashCryptoError(`Not a valid did:kash identifier: ${JSON.stringify(did)}.`, "INVALID_DID");
-  const bytes = decodeBase58(match[1]!);
+  const bytes = decodeBase58UpTo(match[1]!, MOST_KEY_DIGITS);
+  if (bytes === null) throw new KashCryptoError("did:kash body is longer than any key.", "INVALID_KEY_BYTES");
   if (bytes.length === ED25519_KEY_BYTES) return { type: "Ed25519", publicKey: bytes };
   if (
     bytes.length === P256_MULTICODEC.length + P256_PUBLIC_KEY_BYTES &&
@@ -142,11 +147,12 @@ export function parseDidKey(did: string): KashPublicKey {
   );
 }
 
-/** The key type a `did:kash` declares, or null for anything that is not one. Never throws. */
+/** The key type a `did:kash` declares, or null for anything that is not one. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function didKeyType(value: string): KashKeyType | null {
   try {
     return parseDidKey(value).type;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

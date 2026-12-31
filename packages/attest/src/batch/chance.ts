@@ -29,9 +29,9 @@
  *
  * **What an evaluation costs** (PY-5r). The sum's terms follow one another by one multiplication and one exact
  * division by numbers below 10^11, so a term never meets another big number until it is added; the evaluation at
- * D + 1 follows from the one at D by one more such step. The cost grows with the count found: at both caps the
- * costliest figure certifies in about 150 ms, and the maker's search for it takes about 5 seconds (measured
- * 2026-11-26, under Bun, on a laptop).
+ * D + 1 follows from the one at D by one more such step. A sum has at most `found` + 1 terms, and `found` is at most
+ * the draw. So {@link BATCH_MAX_SAMPLE} and {@link BATCH_MAX_SIZE} bound what any figure a record states, right or
+ * wrong, can ask of its checker.
  */
 
 import { AttestError } from "../errors";
@@ -46,10 +46,9 @@ export interface Alpha {
 }
 
 /**
- * The most items one batch holds. Rebuilding the root of a full batch from its items file takes about 40 seconds
- * on a laptop (measured 2026-11-26; 100,000 items about 4); certifying a record's plan and bound never builds the
- * tree. At both caps a figure certifies in about 150 ms at worst, whatever was found (PY-5r, measured 2026-11-26;
- * before it, about 8 seconds with half the draw found short, and 140 ms only with almost none found).
+ * The most items one batch holds. It bounds the longest work here, building the root again from an items file, which
+ * only somebody who was handed the items does. Certifying a record's plan and bound never builds the tree: its work is
+ * bounded by the draw ({@link BATCH_MAX_SAMPLE}).
  */
 export const BATCH_MAX_SIZE = 1_000_000;
 /** The most items one draw takes — and so the largest census. A person checks each one. */

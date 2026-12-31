@@ -20,14 +20,15 @@
  */
 
 import { canonicalizeBytes } from "./canonical";
-import { decodeBase58, encodeBase58 } from "./base58";
+import { decodeBase58UpTo, encodeBase58 } from "./base58";
 import { decodeBase64Url, encodeBase64Url } from "./base64url";
 import { decodeHex, encodeHex } from "./hex";
 import { KashCryptoError } from "./errors";
 import type { KashPublicKey } from "./did";
 import { ecdsaDerToRaw, normaliseLowS, P256_SIGNATURE_BYTES, signP256, verifyP256 } from "./p256";
-import { rethrowIfUnavailable } from "./runtime";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom, rethrowIfUnavailable } from "./runtime";
 import { ed25519Precheck } from "./ed25519-strict";
+import { encodeUtf8 } from "./utf8";
 
 const ED25519_PRIVATE_KEY_BYTES = 32;
 const ED25519_PUBLIC_KEY_BYTES  = 32;
@@ -117,8 +118,6 @@ const PKCS8_ED25519_PREFIX = Uint8Array.of(
   0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 );
 
-const TEXT_ENCODER = new TextEncoder();
-
 /** No-op cast: Uint8Array is a valid `ArrayBufferView` at runtime, but newer
  *  `@types/bun` declarations type `Uint8Array<ArrayBufferLike>` whose `buffer`
  *  no longer satisfies the strict `ArrayBuffer` shape expected by WebCrypto's
@@ -162,6 +161,7 @@ export async function signEvent(
     const buf = await crypto.subtle.sign({ name: "Ed25519" }, cryptoKey, bufferIn(payloadBytes));
     sigBytes = new Uint8Array(buf);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("WebCrypto Ed25519 sign() failed.", "SIGN_FAILED", err);
   }
 
@@ -260,6 +260,7 @@ async function verifyEd25519(
   try {
     sigBytes = decodeSignatureBytes(sig.sig, encoding);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError(
       `Malformed signature encoding (${encoding}).`,
       "INVALID_ENCODING",
@@ -288,6 +289,7 @@ async function verifyEd25519(
       ["verify"],
     );
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     rethrowIfUnavailable(err, "Ed25519");
     throw new KashCryptoError(
       "WebCrypto rejected the public key for verification.",
@@ -323,6 +325,7 @@ async function verifyEs256(
   try {
     sigBytes = decodeSignatureBytes(sig.sig, encoding);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError(`Malformed signature encoding (${encoding}).`, "INVALID_ENCODING", err);
   }
   // Raw r ‖ s only; anything else — including a DER blob — is a non-match.
@@ -404,6 +407,7 @@ export async function signEventWith(
     try {
       raw = es256RawSignature(await signer.sign(payloadBytes));
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       if (err instanceof KashCryptoError) throw err;
       throw new KashCryptoError("The external ES256 signer failed.", "SIGN_FAILED", err);
     }
@@ -439,6 +443,7 @@ async function signEd25519Through(
   try {
     sig = await signer.sign(payloadBytes);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("The external Ed25519 signer failed.", "SIGN_FAILED", err);
   }
   if (!(sig instanceof Uint8Array) || sig.length !== ED25519_SIGNATURE_BYTES) {
@@ -490,6 +495,9 @@ export function kashEventSigningInput(
  * direct access to curve scalar multiplication, which WebCrypto does not
  * expose. A future @kashscript/identity-batch package may layer that on
  * top of @noble/ed25519. For now, parallel-per-sig is the optimisation.
+ *
+ * An entry that does not read is `false`. Where this runtime lacks the algorithm
+ * the call throws `ALG_UNAVAILABLE`, as {@link verifyEvent} does: nothing was judged.
  */
 export async function verifyBatch(
   events: readonly SignedKashEvent[],
@@ -504,12 +512,14 @@ export async function verifyBatch(
   return Promise.all(events.map((e, i) => safeVerify(e, publicKeys[i]!)));
 }
 
-/** Internal: per-entry verifier that swallows ALL exceptions and reports `false`.
- *  Used by `verifyBatch` so a single malformed entry doesn't kill the batch. */
+/** Internal: one entry of a batch, `false` where it does not read, so that a malformed one ends nobody else's. What the
+ *  runtime cannot do (an algorithm it does not have, no memory) is no verdict about an entry, and ends the batch as itself (KS-B2). */
 async function safeVerify(event: SignedKashEvent, publicKey: Uint8Array): Promise<boolean> {
   try {
     return await verifyEvent(event, publicKey);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err;
     return false;
   }
 }
@@ -529,7 +539,7 @@ function buildSignablePayload(
   if (typeof dst !== "string" || dst.length === 0) {
     throw new KashCryptoError("dst must be a non-empty string.", "INVALID_INPUT");
   }
-  const dstBytes = TEXT_ENCODER.encode(dst);
+  const dstBytes = encodeUtf8(dst);
   const payloadBytes = canonicalizeBytes({ header, body });
   const out = new Uint8Array(dstBytes.length + payloadBytes.length);
   out.set(dstBytes, 0);
@@ -551,6 +561,7 @@ async function importEd25519PrivateKey(seed: Uint8Array): Promise<CryptoKey> {
       ["sign"],
     );
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     rethrowIfUnavailable(err, "Ed25519");
     throw new KashCryptoError(
       "WebCrypto rejected the Ed25519 private key (seed bytes do not form a valid key).",
@@ -566,6 +577,9 @@ function encodeSignatureBytes(bytes: Uint8Array, encoding: SignatureEncoding): s
   return encodeBase64Url(bytes);
 }
 
+/** The most digits a signature's 64 bytes can have in base58. One digit more spells at least 65 bytes. */
+const MOST_SIGNATURE_DIGITS = 88;
+
 function decodeSignatureBytes(s: string, encoding: SignatureEncoding): Uint8Array {
   if (encoding === "multibase") {
     if (!s.startsWith("z")) {
@@ -574,7 +588,8 @@ function decodeSignatureBytes(s: string, encoding: SignatureEncoding): Uint8Arra
         "INVALID_INPUT",
       );
     }
-    return decodeBase58(s.slice(1));
+    // Longer than any signature: no bytes at all, which is a wrong length like any other, and a non-match.
+    return decodeBase58UpTo(s.slice(1), MOST_SIGNATURE_DIGITS) ?? new Uint8Array();
   }
   if (encoding === "hex") return decodeHex(s);
   return decodeBase64Url(s);

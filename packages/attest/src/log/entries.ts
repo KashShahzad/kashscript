@@ -18,6 +18,7 @@
 import { canonicalizeBytes } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
+import { utf8 } from "../utf8";
 import { rfc6962LeafHash } from "../witness/rfc6962";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
@@ -141,7 +142,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** The rules an entry must meet before it becomes a leaf. Empty means admitted. Never throws. */
+/** The rules an entry must meet before it becomes a leaf. Empty means admitted. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function logEntryFaults(entry: unknown): readonly LogEntryFault[] {
   const out: LogEntryFault[] = [];
   const fault = (code: LogEntryFaultCode, path: string, message: string): void => {
@@ -199,13 +200,12 @@ export function claimedTimeOf(entry: LogEntry): number {
 
 /* ── the leaf and the salt ─────────────────────────────────────────────── */
 
-const enc = new TextEncoder();
 
 /** The bytes under the leaf prefix: the tag, then the entry in RFC 8785 canonical form. */
 export function logLeafData(entry: LogEntry): Uint8Array {
   const faults = logEntryFaults(entry);
   if (faults.length > 0) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`not a log entry: ${faults.map((f) => f.message).join("; ")}`) : "");
-  const tag = enc.encode(LOG_ENTRY_LEAF_DST);
+  const tag = utf8(LOG_ENTRY_LEAF_DST);
   const body = canonicalizeBytes(entry);
   const out = new Uint8Array(tag.length + body.length);
   out.set(tag, 0);
@@ -231,7 +231,7 @@ export function newLogSalt(): string {
 export async function saltedRecordHash(saltHex: string, recordHashHex: string): Promise<string> {
   if (typeof saltHex !== "string" || !HEX64.test(saltHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a log salt is 32 bytes, as 64 lowercase hex characters") : "");
   if (typeof recordHashHex !== "string" || !HEX64.test(recordHashHex)) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a record hash is 64 lowercase hex characters") : "");
-  const tag = enc.encode(LOG_SALT_DST);
+  const tag = utf8(LOG_SALT_DST);
   const buf = new Uint8Array(tag.length + 64);
   buf.set(tag, 0);
   buf.set(hexToBytes(saltHex), tag.length);

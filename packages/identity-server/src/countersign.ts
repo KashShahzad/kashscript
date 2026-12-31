@@ -64,6 +64,7 @@ import {
   canonicalizeBytes,
   deriveDid,
   generateKeyPair,
+  rethrowIfOutOfRoom,
   signEventWith,
   type EventSigner,
   type KashKeyPair,
@@ -78,21 +79,26 @@ import {
   COUNTERSIGN_BUNDLE_FORMAT,
   base64ToBytes,
   bytesToBase64 as attestBytesToBase64,
+  canonicalSignerOf,
   countersignRequestDigest,
   pae,
   sha256Hex,
   signRaw,
+  verifyCountersignBundle,
+  verifyRaw,
   type CountersignAcceptanceBody,
   type CountersignBundle,
   type CountersignDisclosure,
   type CountersignKeyClaim,
   type CountersignRequestBody,
   type DsseEnvelope,
+  type DsseSignature,
   type KeyCustody,
   type SignedCountersignAcceptance,
   type SignedCountersignRequest,
   type SignedCountersignWithdrawal,
 } from "@kashscript/attest";
+import { notJudged } from "@kashscript/attest/errors";
 import { KashscriptIdentityMalformedPayloadError } from "./errors";
 import { bytesToBase64, nowUnix, utf8Encode } from "./internal";
 import type { Did, UnixSeconds } from "./types";
@@ -365,9 +371,18 @@ function eventSignerOf(k: CountersignSigningKey): EventSigner {
   return isSeedKey(k) ? { alg: "ed25519", privateKey: k.privateKey } : { alg: "ed25519", publicKey: k.publicKey, sign: k.sign };
 }
 
-/** A raw Ed25519 signature over `message` (the DSSE countersignature): by seed, or by service, checked either way. */
-function rawSignatureBy(k: CountersignSigningKey, message: Uint8Array): Promise<Uint8Array> {
-  return isSeedKey(k) ? signRaw(message, k.privateKey, k.publicKey) : signBytes({ alg: "Ed25519", publicKey: k.publicKey, sign: k.sign }, message, "raw");
+/**
+ * A raw Ed25519 signature over `message` (the DSSE countersignature): by seed, or by service, checked either way under
+ * the public key the caller gave. A seed's is checked here (KS-B3): a runtime may take a seed and another key's public
+ * half together and say nothing, and the signature it then gives is one no reader finds to be that public key's.
+ */
+async function rawSignatureBy(k: CountersignSigningKey, message: Uint8Array): Promise<Uint8Array> {
+  if (!isSeedKey(k)) return signBytes({ alg: "Ed25519", publicKey: k.publicKey, sign: k.sign }, message, "raw");
+  const signature = await signRaw(message, k.privateKey, k.publicKey);
+  if (!(await verifyRaw(signature, message, k.publicKey))) {
+    throw new KashscriptIdentityMalformedPayloadError("signingKey", new Error("its private half is not that of the public key beside it"));
+  }
+  return signature;
 }
 
 /** The requester's signer: exactly one of a seed or an `EventSigner` (a key service, or hardware). */
@@ -509,6 +524,7 @@ export function decodeCompactCountersignRequest(compactB64u: string): SignedCoun
   try {
     parsed = JSON.parse(json);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashscriptIdentityMalformedPayloadError("compactB64u", err);
   }
   const candidate = parsed as SignedCountersignRequest;
@@ -551,8 +567,49 @@ export type AcceptCountersignRequestResult =
         | "REQUEST_EXPIRED"
         | "REQUEST_NOT_YET_VALID"
         | "SUBJECT_MISMATCH"
-        | "ALREADY_COUNTERSIGNED";
+        | "ALREADY_COUNTERSIGNED"
+        /** Attest's own two words for a request alone (KS-B3): not signed by the requester it names, or open longer than `COUNTERSIGN_MAX_TTL_SECONDS`. */
+        | "REQUEST_SIGNATURE_INVALID"
+        | "REQUEST_WINDOW_TOO_LONG";
     };
+
+/** One name for one key: the `did:kash` of the key a name names, under either spelling and with or without a fragment. A name that names no key stands as it is. */
+const oneName = (keyid: string): string => canonicalSignerOf(keyid) ?? keyid;
+
+/**
+ * Whether an entry of an envelope's list holds this key's signature over the record, whatever name it stands under. Asked
+ * of the key and not of the bytes (KS-B3): a key service may take a new nonce for each signature, and then one key's
+ * signature of one text never has the same bytes twice. What is no signature holds none.
+ */
+async function holdsSignatureOf(entry: unknown, publicKey: Uint8Array, message: Uint8Array): Promise<boolean> {
+  const sig = (entry as { readonly sig?: unknown } | null | undefined)?.sig;
+  if (typeof sig !== "string") return false;
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(sig);
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    return false;
+  }
+  return verifyRaw(bytes, message, publicKey);
+}
+
+/**
+ * What attest's own reader finds wrong with a request alone, or null (KS-B3): with no record and no acceptance beside it,
+ * only the request is judged, and by the one rule a stranger holds the finished record to. A runtime that cannot run the
+ * requester's algorithm has judged nothing, and says that of itself (`ALG_UNAVAILABLE`).
+ */
+async function faultOfRequest(request: SignedCountersignRequest): Promise<"REQUEST_SIGNATURE_INVALID" | "REQUEST_WINDOW_TOO_LONG" | null> {
+  const { requestSignatureOk, reasons } = await verifyCountersignBundle({
+    formatVersion: COUNTERSIGN_BUNDLE_FORMAT,
+    subject: { payloadType: "", payload: "", signatures: [] },
+    request,
+    acceptances: [],
+  });
+  if (reasons.includes("RUNTIME_CANNOT_CHECK")) throw notJudged();
+  if (!requestSignatureOk) return "REQUEST_SIGNATURE_INVALID";
+  return reasons.includes("REQUEST_WINDOW_TOO_LONG") ? "REQUEST_WINDOW_TOO_LONG" : null;
+}
 
 /**
  * The one click.
@@ -564,6 +621,34 @@ export type AcceptCountersignRequestResult =
  * Refuses outside the request's window, and refuses when the request does not
  * describe this envelope. Both checks are repeated by the verifier, because a
  * check made only at signing time is a check a stranger cannot repeat.
+ *
+ * **A request is signed for only where attest itself would take it (KS-B3).**
+ * One that the requester it names did not sign, or that was changed since, is
+ * refused (`REQUEST_SIGNATURE_INVALID`): nobody stands behind the words the
+ * signer is shown. So is one open longer than `COUNTERSIGN_MAX_TTL_SECONDS`
+ * (`REQUEST_WINDOW_TOO_LONG`), whose finished record no verifier takes. Both are
+ * attest's own words, given by its own reader, and both are asked after every
+ * other refusal and before the key is.
+ *
+ * **One key signs one record once (KS-B2).** The names on the record are
+ * compared by the key they name, never as they are written, and before the key
+ * is asked for anything. The key's own name counts beside the one it is handed
+ * in under. A signature of this key's that stands under a name naming no key is
+ * known by the key that made it, whatever its bytes are (KS-B3).
+ *
+ * **A key signs under no other key's name (KS-B3).** Where the `did` handed in
+ * names a key, that key is the public key beside it, or this throws. A name that
+ * names none (a `did:web`, a label) is the caller's own to answer for: the
+ * reader holds its key by other means. What the key signs is checked under that
+ * public key, from a seed as from a key service: where it does not check, this
+ * throws and nothing is handed back.
+ *
+ * **What is handed back was signed while the request was open (KS-B2).** The
+ * window is looked at again after each of the two signatures, since a key
+ * service may take its time. Where it has ended, or the clock was set back,
+ * nothing is handed back. The acceptance says when the record was signed: the
+ * time just after the countersignature. A caller that gives `nowSec` has that
+ * time stated, and what the signing took since is counted against the window.
  */
 export async function acceptCountersignRequest(
   input: AcceptCountersignRequestInput,
@@ -572,17 +657,27 @@ export async function acceptCountersignRequest(
   if (typeof request?.body !== "object" || request.body === null) {
     throw new KashscriptIdentityMalformedPayloadError("request");
   }
-  if (typeof subject?.payload !== "string" || typeof subject.payloadType !== "string") {
+  if (typeof subject?.payload !== "string" || typeof subject.payloadType !== "string" || !Array.isArray(subject.signatures)) {
     throw new KashscriptIdentityMalformedPayloadError("subject");
   }
   if (!isUsableKey(signingKey)) {
     throw new KashscriptIdentityMalformedPayloadError("signingKey");
   }
 
-  const nowSec = input.nowSec ?? nowUnix();
   const body = request.body;
-  if (nowSec < body.issuedAtUnix) return { ok: false, reason: "REQUEST_NOT_YET_VALID" };
-  if (nowSec > body.expiresAtUnix) return { ok: false, reason: "REQUEST_EXPIRED" };
+  const began = Date.now();
+  const given: UnixSeconds | null = input.nowSec ?? null;
+  /** The time by the runtime's clock, or the caller's own with what has gone by since. */
+  const now = (): UnixSeconds => (given === null ? nowUnix() : given + Math.max(0, Math.floor((Date.now() - began) / 1000)));
+  /** Why the request is not open at a time, or null. An end that is no number is no end, though text and lists compare as numbers do: such a request was never open. */
+  const shutAt = (sec: UnixSeconds): "REQUEST_NOT_YET_VALID" | "REQUEST_EXPIRED" | null =>
+    typeof body.issuedAtUnix !== "number" || !(sec >= body.issuedAtUnix)
+      ? "REQUEST_NOT_YET_VALID"
+      : typeof body.expiresAtUnix !== "number" || !(sec <= body.expiresAtUnix)
+        ? "REQUEST_EXPIRED"
+        : null;
+  const shut = shutAt(now());
+  if (shut !== null) return { ok: false, reason: shut };
 
   const payloadBytes = base64ToBytes(subject.payload);
   const subjectDigestSha256 = await sha256Hex(payloadBytes);
@@ -592,12 +687,26 @@ export async function acceptCountersignRequest(
   ) {
     return { ok: false, reason: "SUBJECT_MISMATCH" };
   }
-  if (subject.signatures.some((s) => s.keyid === signingKey.did)) {
+  const own: ReadonlySet<string> = new Set([oneName(signingKey.did), deriveDid(signingKey.publicKey)]);
+  if (subject.signatures.some((s: Partial<DsseSignature> | null | undefined) => typeof s?.keyid === "string" && own.has(oneName(s.keyid)))) {
     return { ok: false, reason: "ALREADY_COUNTERSIGNED" };
   }
+  const message = pae(subject.payloadType, payloadBytes);
+  for (const s of subject.signatures) {
+    if (await holdsSignatureOf(s, signingKey.publicKey, message)) return { ok: false, reason: "ALREADY_COUNTERSIGNED" };
+  }
+  const named = canonicalSignerOf(signingKey.did);
+  if (named !== null && named !== deriveDid(signingKey.publicKey)) {
+    throw new KashscriptIdentityMalformedPayloadError("signingKey", new Error("its `did` names another key than the public key beside it"));
+  }
+  const fault = await faultOfRequest(request);
+  if (fault !== null) return { ok: false, reason: fault };
 
   // 1. The countersignature — the same bytes, a different key (by seed, or by a key service, checked either way).
-  const countersignature = await rawSignatureBy(signingKey, pae(subject.payloadType, payloadBytes));
+  const countersignature = await rawSignatureBy(signingKey, message);
+  const signedAt = now();
+  const shutMeanwhile = shutAt(signedAt);
+  if (shutMeanwhile !== null) return { ok: false, reason: shutMeanwhile };
   const envelope: DsseEnvelope = {
     payloadType: subject.payloadType,
     payload: subject.payload,
@@ -616,10 +725,12 @@ export async function acceptCountersignRequest(
     subjectDigestSha256,
     countersignerDid: signingKey.did,
     keyCustody: signingKey.custody,
-    signedAtUnix: nowSec,
+    signedAtUnix: given ?? signedAt,
   };
   const header = { typ: "countersign", v: 1 } as const;
   const signature = await signEventWith(header, acceptanceBody, eventSignerOf(signingKey), { dst: DST_COUNTERSIGN_ACCEPTANCE });
+  const shutAfter = shutAt(now());
+  if (shutAfter !== null) return { ok: false, reason: shutAfter };
 
   return {
     ok: true,

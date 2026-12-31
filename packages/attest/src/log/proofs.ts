@@ -7,8 +7,10 @@
  * carried inside the proof.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { hexToBytes } from "../chain";
 import type { DsseEnvelope } from "../dsse";
+import { LOG_KEY_NOT_RUN } from "../not-judged";
 import { rfc6962VerifyConsistency, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { witnessVerdictsFor, type BitcoinHeader, type LogWitness, type Rfc3161SignatureCheck, type WitnessVerdict } from "../witness/verdict";
 import { checkpointPayloadOf, verifyCheckpoint, type CheckpointReport } from "./checkpoint";
@@ -61,6 +63,8 @@ export type LogInclusionFailureReason =
   | "MALFORMED_PROOF"
   | "ENTRY_REFUSED"
   | "CHECKPOINT_INVALID"
+  /** This runtime cannot run the log key's algorithm. Nothing was judged of the checkpoint, nor of what rests on it (KS-B3). */
+  | "RUNTIME_CANNOT_CHECK"
   | "LOG_ID_MISMATCH"
   | "NOT_INCLUDED"
   /** The entry's claimed time is not supported by the witness (plan decision 6). */
@@ -141,6 +145,7 @@ export async function verifyLogInclusion(proof: unknown, opts: VerifyLogInclusio
     rootHash: checkpoint.rootHash,
     checkpoint,
   };
+  if (checkpoint.reason === "RUNTIME_CANNOT_CHECK") return failedInclusion("RUNTIME_CANNOT_CHECK", LOG_KEY_NOT_RUN, partial);
   if (!checkpoint.ok) return failedInclusion("CHECKPOINT_INVALID", `the checkpoint does not verify (${checkpoint.reason})`, partial);
   if (checkpoint.logId !== p.logId) return failedInclusion("LOG_ID_MISMATCH", "the proof names one log and its checkpoint another", partial);
   if (checkpoint.treeSize !== p.treeSize) return failedInclusion("NOT_INCLUDED", `the proof is for a head of ${p.treeSize}, the checkpoint signs one of ${checkpoint.treeSize}`, partial);
@@ -148,7 +153,8 @@ export async function verifyLogInclusion(proof: unknown, opts: VerifyLogInclusio
   let included = false;
   try {
     included = await rfc6962VerifyInclusion(await logLeafHash(entry), p.leafIndex, p.treeSize, (p.path as string[]).map(hexToBytes), hexToBytes(checkpoint.rootHash!));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     included = false;
   }
   if (!included) return failedInclusion("NOT_INCLUDED", `the path does not lead from this entry's leaf to the root the checkpoint signs (leaf ${p.leafIndex} of ${p.treeSize})`, partial);
@@ -183,7 +189,13 @@ export async function verifyLogInclusion(proof: unknown, opts: VerifyLogInclusio
   return { ok: true, reason: null, logId: p.logId as string, entry, leafIndex: p.leafIndex, treeSize: p.treeSize, rootHash: checkpoint.rootHash, included, checkpoint, witnesses, time, notes };
 }
 
-export type LogConsistencyFailureReason = "MALFORMED_PROOF" | "CHECKPOINT_INVALID" | "LOG_ID_MISMATCH" | "NOT_CONSISTENT";
+export type LogConsistencyFailureReason =
+  | "MALFORMED_PROOF"
+  | "CHECKPOINT_INVALID"
+  /** This runtime cannot run the log key's algorithm. Nothing was judged of either head (KS-B3). */
+  | "RUNTIME_CANNOT_CHECK"
+  | "LOG_ID_MISMATCH"
+  | "NOT_CONSISTENT";
 
 export interface LogConsistencyReport {
   readonly ok: boolean;
@@ -196,7 +208,7 @@ export interface LogConsistencyReport {
   readonly notes: readonly string[];
 }
 
-/** Verify that the second checkpoint extends the first, by the proof's path. Offline; never throws. */
+/** Verify that the second checkpoint extends the first, by the proof's path. Offline; throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function verifyLogConsistency(proof: unknown, opts: { readonly logId?: string } = {}): Promise<LogConsistencyReport> {
   const fail = (reason: LogConsistencyFailureReason, note: string, partial: Partial<LogConsistencyReport> = {}): LogConsistencyReport => ({
     ok: false,
@@ -218,6 +230,7 @@ export async function verifyLogConsistency(proof: unknown, opts: { readonly logI
   const first = await verifyCheckpoint(heads.first, logOpt);
   const second = await verifyCheckpoint(heads.second, logOpt);
   const partial = { logId: typeof p.logId === "string" ? p.logId : null, first, second };
+  if (first.reason === "RUNTIME_CANNOT_CHECK" || second.reason === "RUNTIME_CANNOT_CHECK") return fail("RUNTIME_CANNOT_CHECK", LOG_KEY_NOT_RUN, partial);
   if (!first.ok || !second.ok) return fail("CHECKPOINT_INVALID", `a checkpoint does not verify (${first.reason ?? second.reason})`, partial);
   if (first.logId !== p.logId || second.logId !== p.logId) return fail("LOG_ID_MISMATCH", "the proof names one log and a checkpoint another", partial);
   if (first.treeSize !== p.first || second.treeSize !== p.second) return fail("NOT_CONSISTENT", "the checkpoints sign other sizes than the proof names", partial);

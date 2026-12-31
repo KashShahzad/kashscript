@@ -272,7 +272,7 @@ export interface RebuiltLog {
   rootAt(size: number): Promise<string>;
 }
 
-/** Rebuild the tree from the entries alone — the whole of what a mirror or an auditor needs. Never throws. */
+/** Rebuild the tree from the entries alone — the whole of what a mirror or an auditor needs. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function rebuildFromEntries(entries: readonly unknown[]): Promise<RebuiltLog> {
   const refused: { index: number; message: string }[] = [];
   const leafHashes: Uint8Array[] = [];

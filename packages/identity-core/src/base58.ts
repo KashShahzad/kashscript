@@ -43,7 +43,11 @@ export function encodeBase58(bytes: Uint8Array): string {
   return chars.reverse().join("");
 }
 
-/** Decode a base58btc string. Throws {@link KashCryptoError} (`INVALID_ENCODING`) on malformed input. */
+/**
+ * Decode a base58btc string. Throws {@link KashCryptoError} (`INVALID_ENCODING`) on malformed input. It takes a text of
+ * any length, and each digit costs more than the one before it: whoever decodes a stranger's text says how long it may
+ * be, with {@link decodeBase58UpTo}.
+ */
 export function decodeBase58(input: string): Uint8Array {
   if (input.length === 0) return new Uint8Array();
 
@@ -76,4 +80,17 @@ export function decodeBase58(input: string): Uint8Array {
   // Leading zero bytes are already zero from initialisation; just write the tail.
   out.set(tail, zeros);
   return out;
+}
+
+const NOT_BASE58 = /[^1-9A-HJ-NP-Za-km-z]/;
+
+/**
+ * Decode a stranger's base58btc of at most `most` digits, or answer null for a longer one without decoding any of it
+ * (KS-B2). A text that is no base58 throws `INVALID_ENCODING` whatever its length, as {@link decodeBase58} does.
+ */
+export function decodeBase58UpTo(input: string, most: number): Uint8Array | null {
+  if (input.length <= most) return decodeBase58(input);
+  const at = input.search(NOT_BASE58);
+  if (at >= 0) throw new KashCryptoError(`Invalid base58 character "${input[at]}" at position ${at}`, "INVALID_ENCODING");
+  return null;
 }

@@ -16,4 +16,5 @@ export * from "./prover";
 export * from "./verifier";
 export * from "./circuits";
 
-export const IDENTITY_ZKP_VERSION = "0.2.3" as const;
+/** The package's own version, held to its `package.json` by a test (KS-B2). */
+export const IDENTITY_ZKP_VERSION = "0.2.5" as const;

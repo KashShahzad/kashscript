@@ -14,8 +14,9 @@
  */
 
 import { bytesToBase64Url, bytesToHex } from "./crypto/bytes";
-import type { KeyRegistry } from "./keys";
+import { signerOf, type KeyRegistry } from "./keys";
 import type { Clock, Random } from "./platform";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 import { PREFIX, type Vault } from "./vault";
 
 export type ProofChoice = "unset" | "on" | "off";
@@ -42,16 +43,25 @@ export interface Relationship {
   readonly keySlot?: string;
 }
 
-/** An https URL's origin, so every link from one place names one relationship. */
+/** An https URL's origin, so every link from one place names one relationship: never the whole link for want of memory to read it. */
 export function counterpartyOf(value: string): string {
   try {
     const u = new URL(value);
     if (u.protocol === "https:") return u.origin;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     /* not a URL — an identifier */
   }
   return value;
 }
+
+/**
+ * Of these places, the one a key names: by its identifier, in either spelling (KS-W2), and by nothing else. Such a place
+ * was made for whoever holds that key, so the person's key for it was made for them. The one rule for a host's request
+ * (`countersign`) and for a host's own address (`receive`, KS-W4). `signer` is a key's one name.
+ */
+export const namedBy = (places: readonly Relationship[], signer: string): Relationship | null =>
+  places.find((r) => r.counterparty === signer) ?? places.find((r) => signerOf(r.counterparty) === signer) ?? null;
 
 export class Relationships {
   /** Called once with each new relationship key — recovery names its helpers then (PL-2). */
@@ -75,6 +85,11 @@ export class Relationships {
 
   async list(): Promise<readonly Relationship[]> {
     return (await this.vault.all<Relationship>(PREFIX.relationship)).map((r) => r.value);
+  }
+
+  /** Every place, the first the wallet met first. */
+  async inOrder(): Promise<readonly Relationship[]> {
+    return [...(await this.list())].sort((a, b) => a.createdAtUnix - b.createdAtUnix || (a.slot < b.slot ? -1 : 1));
   }
 
   async find(counterparty: string): Promise<Relationship | null> {

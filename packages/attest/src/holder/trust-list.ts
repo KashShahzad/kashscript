@@ -22,7 +22,7 @@ import { AttestError } from "../errors";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { isRegisteredDst } from "../dst";
 import { decodeEnvelopePayload } from "../envelope-payload";
-import { isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { canonicalSignerOf } from "../signing";
 import { selfCertifyingTypedKey, stripFragment, typedKeyOf, type ListedKey, type PublicKeyEntry } from "./keys";
 
@@ -237,6 +237,7 @@ export async function verifyTrustList(
     const res = await verifyEnvelope(envelope, (kid) => (canonicalSignerOf(kid) === canonicalPublisher ? publisherKey : null));
     verified = res.verifiedKeyids;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     return failed("MALFORMED_TRUST_LIST", "envelope does not parse", partial);
   }

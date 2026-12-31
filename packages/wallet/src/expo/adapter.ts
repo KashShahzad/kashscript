@@ -20,6 +20,7 @@
  */
 
 import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url, bytesToHex, buf, concat, utf8 } from "../crypto/bytes";
+import { rethrowIfOutOfRoom } from "../runtimes-own";
 import type { Copy } from "../copy";
 import type { BlobStore, HardwareRoot, HardwareSigners, RootInfo, RootProvider, RootWhere, Transport, WalletPlatform } from "../platform";
 import { systemClock, systemRandom } from "../platform";
@@ -157,7 +158,8 @@ const PKCS8_ED25519 = Uint8Array.of(0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x
 async function probe(name: string, run: () => Promise<unknown>, missing: string[]): Promise<void> {
   try {
     await run();
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     missing.push(name);
   }
 }
@@ -165,7 +167,8 @@ async function probe(name: string, run: () => Promise<unknown>, missing: string[
 /**
  * What the JavaScript runtime must provide. React Native has no WebCrypto of
  * its own; `react-native-quick-crypto` lists every algorithm below as
- * supported (⚠ verify the version at PL-9). Run before anything else.
+ * supported (⚠ verify the version at PL-9). Run before anything else. A phone out of memory for a moment is not said to
+ * lack an algorithm: its own error is thrown, and the check is run again (KS-B3).
  */
 export async function checkRuntime(): Promise<RuntimeCheck> {
   const missing: string[] = [];

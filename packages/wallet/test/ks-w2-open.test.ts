@@ -5,13 +5,14 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { DST_REGISTRY } from "@kashscript/attest/dst";
-import { COUNTERSIGN_BUNDLE_FORMAT, countersignRequestDigest, DST_COUNTERSIGN_ACCEPTANCE } from "@kashscript/attest/countersign";
+import { COUNTERSIGN_BUNDLE_FORMAT, countersignRequestDigest, DST_COUNTERSIGN_ACCEPTANCE, verifyCountersignBundle } from "@kashscript/attest/countersign";
 import { bytesToBase64Url } from "@kashscript/attest/ed25519";
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
+import { deriveDidKey, parseDidKey } from "@kashscript/identity-core";
 import { ERROR_MESSAGES } from "../src/errors";
 import { COUNTERSIGNABLE_PAYLOAD_TYPES, COUNTERSIGN_LIMITS, HOLDER_SIGNABLE_PAYLOAD_TYPES, MAX_SIGNED_PAYLOAD_BYTES } from "../src/index";
 import { acceptAndHold } from "./helpers";
-import { ACCEPTED, accepted, AGENT_RECEIPT, alsoSignedBy, aPhone, askFor, b64, coreOf, DAY, HEADER, HOUR, namedOnTheWeb, party, recordOf, recordOver, refusal, stay, T0, utf8, withoutEd25519, WORK, type Party, type Phone } from "./ks-w2-host";
+import { ACCEPTED, accepted, AGENT_RECEIPT, alsoSignedBy, aPhone, askFor, b64, bundleOf, coreOf, DAY, HEADER, HOUR, namedOnTheWeb, party, recordOf, recordOver, refusal, stay, T0, utf8, withoutEd25519, WORK, type Party, type Phone } from "./ks-w2-host";
 
 let phone: Phone;
 let host: Party;
@@ -92,6 +93,21 @@ describe("a request that is good is read into a view, and nothing is signed", ()
     const view = await phone.wallet.countersign.open(await askFor(host, record, { requesterDid: `${host.did}#sig-1` }), record);
     expect(view.requester).toBe(host.did);
     expect(view.counterparty).toBe(host.did);
+  });
+
+  test("a requester that names itself by the other spelling of its key is one party by its one name, and a yes to it is a checked one (KS-B2)", async () => {
+    for (const alg of ["Ed25519", "ES256"] as const) {
+      const p = await aPhone({ seed: `the other spelling, ${alg}` });
+      const by = await party(alg);
+      const didKey = deriveDidKey(parseDidKey(by.did));
+      const named: Party = { ...by, did: didKey, dsse: { ...by.dsse, keyid: didKey } };
+      await p.wallet.proof.set(by.did, "on", "A guesthouse that asks by its did:key");
+      const about = await recordOf(named);
+      const view = await p.wallet.countersign.open(await askFor(named, about), about);
+      expect([alg, view.requester, view.counterparty]).toEqual([alg, by.did, by.did]);
+      const { ok, twoSignatureProof, requesterDid } = await verifyCountersignBundle(bundleOf((await accepted(p, view)).body));
+      expect([alg, ok, twoSignatureProof, requesterDid]).toEqual([alg, true, true, by.did]);
+    }
   });
 
   test("a place the wallet knows is named by the wallet's own name for it: by its identifier, by another spelling of it, or by its session key", async () => {

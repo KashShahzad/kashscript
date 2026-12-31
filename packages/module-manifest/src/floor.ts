@@ -10,6 +10,8 @@
 // hostile manifest chooses its names.
 // ============================================================================
 
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
+
 import { type ActDecl, type Consequence, type Manifest, whoIsRoles } from "./format.ts";
 
 /** The order the floor is measured in. `about-a-person` is above `binds`: it is the most guarded (d84 P3). */
@@ -148,7 +150,8 @@ export function readInForce(value: unknown): InForce {
 export function heldInForce(value: unknown): InForce {
   try {
     return readInForce(value);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     throw new TypeError("The acts in force are the checker's own input: pass NONE_IN_FORCE when there are none.");
   }
 }

@@ -20,7 +20,7 @@
  * builtin not listed in `BUILTINS`.
  */
 
-import { Decimal } from "./decimal";
+import { Decimal, MOST_NUMBER_CHARACTERS, SIGNIFICANT } from "./decimal";
 import { FeelSyntaxError, lex, type Token } from "./lexer";
 import { LOCAL_OR_ZONED_DT_RE } from "./temporal";
 import { utf8 } from "../utf8";
@@ -344,9 +344,13 @@ class Parser {
   private primary(): Node {
     const t = this.peek();
     switch (t.kind) {
-      case "number":
+      case "number": {
         this.next();
-        return { k: "num", v: Decimal.parse(t.text)! };
+        const v = Decimal.parse(t.text);
+        // FEEL itself would round it. A rule says the number it means, so this one is refused, by name (KS-B3).
+        if (v === null) throw new FeelSyntaxError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a number of more than ${SIGNIFICANT} significant digits, or longer than ${MOST_NUMBER_CHARACTERS} characters, is not in the subset`) : "", t.pos, true);
+        return { k: "num", v };
+      }
       case "string":
         this.next();
         return { k: "str", v: t.value! };

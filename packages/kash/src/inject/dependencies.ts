@@ -8,6 +8,7 @@
 
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import type { PackageManager } from "../utils/env";
@@ -140,6 +141,7 @@ async function readPackageJson(pkgPath: string): Promise<Record<string, unknown>
     const raw = await fs.readFile(pkgPath, "utf-8");
     return JSON.parse(raw) as Record<string, unknown>;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`Cannot read ${pkgPath}.`, "INVALID_INPUT", err);
   }
 }

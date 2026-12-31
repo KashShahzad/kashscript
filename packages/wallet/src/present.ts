@@ -87,6 +87,7 @@ import { asVerifierEncKey, encryptEcdhEs, type JweEnc, type VerifierEncKey } fro
 import { readLeaf, verifyEs256WithSpki } from "./crypto/x509";
 import { isWalletError, WalletError, type WalletErrorCode } from "./errors";
 import type { HeldEntry } from "./records";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "./runtimes-own";
 import { said } from "./said";
 import { timeState } from "./times";
 import type { LibraryState } from "./trust";
@@ -157,7 +158,8 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 function sameJson(theirs: unknown, ours: unknown): boolean {
   try {
     return canonicalize(theirs) === canonicalize(ours);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return false;
   }
 }
@@ -166,7 +168,8 @@ function parseJsonParam(v: unknown): unknown {
   if (typeof v !== "string") return v;
   try {
     return JSON.parse(v);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return undefined;
   }
 }
@@ -176,7 +179,8 @@ function httpsUrl(v: unknown): URL | null {
   try {
     const u = new URL(v);
     return u.protocol === "https:" ? u : null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -190,14 +194,16 @@ function outerFields(input: string | Readonly<Record<string, unknown>>): Record<
   if (text.startsWith("{")) {
     try {
       return JSON.parse(text) as Record<string, unknown>;
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       throw new WalletError("REQUEST_INVALID", "not JSON");
     }
   }
   let url: URL;
   try {
     url = new URL(text);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     throw new WalletError("REQUEST_INVALID", "not a link");
   }
   return Object.fromEntries(url.searchParams.entries());
@@ -218,7 +224,8 @@ function decodeJwt(jwt: string): DecodedJwt | null {
       const bytes = partBytes(p);
       const v = bytes === null ? null : JSON.parse(utf8Decode(bytes) ?? "");
       return isPlainObject(v) ? v : null;
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       return null;
     }
   };
@@ -266,7 +273,8 @@ interface CandidateCopy {
 function saidOf(view: AskView): string | null {
   try {
     return JSON.stringify([view.request, view.reply, view.chosen]);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -477,6 +485,8 @@ export class Present {
     try {
       leaf = await readLeaf(x5c[0]);
     } catch (e) {
+      rethrowIfOutOfRoom(e);
+      if (isAlgorithmUnsupported(e)) throw e;
       return `the request's certificate cannot be read: ${(e as Error).message}`;
     }
     if (prefix === "x509_hash:" && leaf.sha256 !== value) return "the certificate's hash is not the one the client identifier names";

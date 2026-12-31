@@ -8,7 +8,7 @@
  * import + SPKI-PEM helpers) so there is exactly one raw-Ed25519 implementation.
  */
 
-import { ed25519Precheck, rethrowIfUnavailable } from "@kashscript/identity-core";
+import { ed25519Precheck, rethrowIfOutOfRoom, rethrowIfUnavailable } from "@kashscript/identity-core";
 import { AttestError } from "./errors";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
@@ -26,7 +26,8 @@ export function base64ToBytes(b64: string): Uint8Array {
   let bin: string;
   try {
     bin = atob(b64);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("value is not valid base64") : "");
   }
   const out = new Uint8Array(bin.length);

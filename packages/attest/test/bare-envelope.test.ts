@@ -99,7 +99,8 @@ describe("an envelope read from text", () => {
   });
 
   test("a name given twice many times over, deep inside a member DSSE does not define, costs no more than its length", () => {
-    // 160 KB that anyone can write. Read at a copy of each repeat's whole path, it is 400 million steps copied.
+    // Anyone can write this. A repeat below the longest path asked for is passed over with no path built, and the longest
+    // one asked for is that of DSSE's own members.
     const n = 20_000;
     const text = `{"x":${"[".repeat(n)}{"a":0${',"a":0'.repeat(n)}}${"]".repeat(n)},"payloadType":"t","payload":"","signatures":[]}`;
     const from = performance.now();

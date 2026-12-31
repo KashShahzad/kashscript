@@ -45,6 +45,8 @@ import {
   type CohortClaimInput,
   type CohortViolationCode,
 } from "../src/profiles";
+import { attestWithout } from "./helpers/attest-without";
+import { lacking } from "./helpers/no-algorithm";
 
 const PKG = join(import.meta.dir, "..");
 const WIN = process.platform === "win32";
@@ -488,6 +490,17 @@ describe("cohort profile — the countersigned record", () => {
     expect(r.violations.map((v) => v.code)).toEqual(["NOT_A_COHORT_RECORD"]);
   });
 
+  it("a runtime without Ed25519 judged no signature, so nobody is said not to have signed (KS-B3)", async () => {
+    const w = await world();
+    const record = await issued(w);
+    const there = await lacking("Ed25519", () => verifyCohortRecord(record, { nowSec: NOW }));
+    expect([there.ok, there.countersign.reason, there.violations]).toEqual([false, "RUNTIME_CANNOT_CHECK", []]);
+    // What the file itself says is read all the same: its claim, and that it names another holder than the one asked for.
+    expect(there.claim).toEqual((await verifyCohortRecord(record, { nowSec: NOW })).claim);
+    const others = await lacking("Ed25519", () => verifyCohortRecord(record, { nowSec: NOW, holderDid: w.station.did }));
+    expect(others.violations.map((v) => v.code)).toEqual(["NOT_THIS_HOLDER"]);
+  });
+
   it("returns a report for junk, and never throws", async () => {
     for (const junk of [null, "x", {}, { formatVersion: COUNTERSIGN_BUNDLE_FORMAT }]) {
       const r = await verifyCohortRecord(junk);
@@ -533,6 +546,13 @@ describe("cohort profile — attest verify, offline", () => {
     expect(r.stdout).toContain("profile            : every rule holds");
     expect(r.stdout).toContain("does not prove     : how well anyone learned");
     expect(r.stdout.trimEnd().split("\n").pop()).toMatch(/^RESULT: PASS/);
+  });
+
+  it("a runtime without Ed25519 prints nothing against the record, and ends as where a file cannot be read (KS-B3)", async () => {
+    const path = join(dir, "unjudged.json");
+    writeFileSync(path, JSON.stringify(await issued(await world())));
+    const { status, against, stdout, stderr } = attestWithout("Ed25519", ["verify", path]);
+    expect([status, against, stdout, /this runtime/i.test(stderr)]).toEqual([2, false, "", true]);
   });
 
   it("a tampered copy fails (exit 1)", async () => {

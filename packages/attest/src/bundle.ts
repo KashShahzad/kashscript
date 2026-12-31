@@ -12,6 +12,7 @@
  * export-side `exportAuditTrail` — which needs a live store — stays venture/hudhud).
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import {
   DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE,
   signEnvelope,
@@ -82,8 +83,10 @@ export async function importAndVerify(exp: AuditTrailExport): Promise<ForensicSc
  * review, F4). `SIGNER_MISNAMED`: a name that is a key — a `did:kash` or `did:key`, with or without a `#fragment` —
  * listed in the file beside another key, or shown to have been signed under by another key. A name that names no
  * key (a label such as `visa:<hex>`, or a colon name) is read beside the key it is given, as it always was.
+ * `PAYLOAD_TYPE_MISMATCH` (KS-B3): the envelope was signed as another kind of record than an audit export. DSSE signs
+ * the type with the payload, so that bytes signed as one thing are never read as another.
  */
-export type AuditBundleFailureReason = "SIGNER_MISNAMED";
+export type AuditBundleFailureReason = "SIGNER_MISNAMED" | "PAYLOAD_TYPE_MISMATCH";
 
 export interface AuditBundleVerifyOptions {
   /**
@@ -98,9 +101,9 @@ export interface AuditBundleVerifyOptions {
 }
 
 export interface AuditBundleVerifyReport {
-  /** The envelope, the chain and the anchor are consistent with one another, and no name is misused (`reason` null). */
+  /** The envelope, the chain and the anchor are consistent with one another, no name is misused, and it was signed as an audit export (`reason` null). */
   readonly ok: boolean;
-  /** Why the bundle is refused when its parts are consistent but a name is not; null otherwise. */
+  /** Why the bundle is refused when its parts are consistent but a name, or the type it was signed as, is not; null otherwise. A misused name is said first. */
   readonly reason: AuditBundleFailureReason | null;
   /**
    * A key that verified came from inside the file, or no trusted key was supplied:
@@ -130,7 +133,8 @@ function decodeClaimedExport(envelope: DsseEnvelope): {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return JSON.parse(new TextDecoder().decode(bytes)) as { dids?: ReadonlyArray<AuditTrailDidEntry> };
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return {};
   }
 }
@@ -165,7 +169,8 @@ export async function verifyAuditBundle(
       }
       if (trusted !== undefined) given.add(keyid);
       return bytes;
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       return null;
     }
   };
@@ -197,7 +202,8 @@ export async function verifyAuditBundle(
     let bytes: Uint8Array;
     try {
       bytes = hexToBytes(publicKeyHex);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       continue;
     }
     if (!bytesHeldToName(did, bytes)) reason = "SIGNER_MISNAMED";
@@ -206,6 +212,7 @@ export async function verifyAuditBundle(
     const underAnother = await verifyEnvelope(envelope, (keyid) => offeredAnother.get(keyid) ?? null);
     if (underAnother.ok) reason = "SIGNER_MISNAMED";
   }
+  if (reason === null && envelope.payloadType !== DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE) reason = "PAYLOAD_TYPE_MISMATCH";
   const requiredSignerVerified =
     options.requireSignerDid === undefined
       ? true

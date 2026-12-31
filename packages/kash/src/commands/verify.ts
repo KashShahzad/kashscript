@@ -3,8 +3,8 @@
  *
  * Not a re-implementation and not a re-print: the verdict, the plain layer and
  * the exit code are attest's, unchanged — 0 PASS · 1 verification FAILED · 2
- * usage or IO error (also what this returns when the verifier cannot be found
- * or started) · 3 INTEGRITY ONLY (an audit bundle or report checked with no key;
+ * usage or IO error, or a runtime without an algorithm the file needs (also what
+ * this returns when the verifier cannot be found or started) · 3 INTEGRITY ONLY (an audit bundle or report checked with no key;
  * AU-3, A7-06 — never a cohort record, whose keys are self-certifying). Anyone
  * can run `attest verify <file>` and get the same.
  *
@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 
@@ -37,6 +38,7 @@ function attestPackageDir(): string {
   try {
     dir = dirname(require.resolve(NAME));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${NAME} is not installed next to kash, so there is no verifier to run.`, "VERIFIER_NOT_FOUND", err);
   }
   for (let i = 0; i < 6; i++) {
@@ -44,7 +46,8 @@ function attestPackageDir(): string {
     if (existsSync(pj)) {
       try {
         if ((JSON.parse(readFileSync(pj, "utf8")) as { name?: string }).name === NAME) return dir;
-      } catch {
+      } catch (err) {
+        rethrowIfOutOfRoom(err);
         /* keep walking */
       }
     }

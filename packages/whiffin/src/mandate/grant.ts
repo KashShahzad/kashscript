@@ -13,6 +13,7 @@
 // ============================================================================
 
 import {
+  encodeUtf8,
   generateKeyPair,
   importKey,
   signEvent,
@@ -50,8 +51,6 @@ export function isArrivalClause(x: unknown): x is ArrivalClause {
 
 /** The operator's grant-authority key pair ({ privateKey, publicKey }). */
 export type GrantAuthorityKeyPair = KashKeyPair;
-
-const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 function bytesToHex(b: Uint8Array): string {
   let out = "";
@@ -141,7 +140,7 @@ export async function loadGrantAuthorityKeyPair(jwkBase64: string): Promise<Gran
 const VENDOR_LEAF_KEY = "vendorDid";
 /** Fixed, non-empty salt for vendor-allowlist leaves — satisfies identity-zkp's
  *  non-empty-salt rule and keeps these leaves non-collidable with other uses. */
-const VENDOR_LEAF_SALT = utf8("kash-vendor-allowlist-v1");
+const VENDOR_LEAF_SALT = encodeUtf8("kash-vendor-allowlist-v1");
 
 async function vendorLeaf(vendorDid: string): Promise<Uint8Array> {
   return hashLeaf(VENDOR_LEAF_KEY, vendorDid, VENDOR_LEAF_SALT);

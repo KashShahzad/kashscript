@@ -56,6 +56,7 @@ import {
 import { bytesToHex } from "../../crypto/bytes";
 import type { Clock, HttpRequest, HttpResponse } from "../../platform";
 import { PracticeIssuer } from "./issuer";
+import { rethrowIfOutOfRoom } from "../../runtimes-own";
 import { formOf, json } from "./network";
 
 const DAY = 86_400;
@@ -253,7 +254,8 @@ export class PracticeDesk {
     let vp: unknown;
     try {
       vp = JSON.parse(form.get("vp_token") ?? "null");
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       return json(400, { error: "invalid_request" });
     }
     const now = this.now();

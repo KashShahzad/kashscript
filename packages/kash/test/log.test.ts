@@ -451,6 +451,16 @@ describe("kash log witness and upgrade — the only two commands that go online,
     expect(readdirSync(join(dir, "witness"))).toHaveLength(before);
   }, 120_000);
 
+  it("--tsa-root: a token whose signature nobody could judge is not kept, and not called one that does not verify (KS-B3)", async () => {
+    const before = readdirSync(join(dir, "witness")).length;
+    const root = join(ATTEST, "test", "vectors", "log", "sample-tsa-root.crt");
+    const unstarted = () => ({ rootSha256: "0".repeat(64), check: async () => Promise.reject(new Error("openssl could not be started")) });
+    const r = await caught(() => runLogWitness(dir, { ots: false, tsa: TSA, tsaRoot: root, fetch: witnesses(Math.floor(Date.now() / 1000)).fetch, checkAgainst: unstarted }));
+    expect((r.error as { code?: string }).code).toBe("WITNESS_FAILED");
+    expect((r.error as Error).message).toBe("RFC 3161: the token's signature was not checked: openssl could not be started. It was not kept");
+    expect(readdirSync(join(dir, "witness"))).toHaveLength(before);
+  }, 120_000);
+
   it("the proof carries its head's witnesses", async () => {
     const r = await caught(() => runLogProof(dir, "0"));
     expect(r.error).toBeNull();

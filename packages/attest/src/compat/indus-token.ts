@@ -14,6 +14,7 @@
  * text is held by nothing else.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesHeldToName } from "../check-keys";
 import { AttestError } from "../errors";
 import { base64UrlToBytes, bytesToBase64Url, verifyRaw } from "../ed25519";
@@ -65,7 +66,8 @@ export function parseIndusToken(token: string): ParsedIndusToken {
     header = JSON.parse(partText(headerB64u));
     body = JSON.parse(partText(bodyB64u));
     partBytes(sigB64u);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("header/body are not valid base64url JSON, or a segment is not in base64url's one spelling") : "");
   }
   if (!isPlainObject(header) || !isPlainObject(body)) throw new AttestError("MALFORMED_TOKEN", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("header/body are not JSON objects") : "");
@@ -74,11 +76,10 @@ export function parseIndusToken(token: string): ParsedIndusToken {
 
 /** `DST ‖ 0x00 ‖ headerB64u ‖ "." ‖ bodyB64u` — over the received strings verbatim. */
 function signingInput(dst: string, headerB64u: string, bodyB64u: string): Uint8Array {
-  const enc = new TextEncoder();
-  const d = enc.encode(dst);
-  const h = enc.encode(headerB64u);
-  const dot = enc.encode(".");
-  const b = enc.encode(bodyB64u);
+  const d = utf8(dst);
+  const h = utf8(headerB64u);
+  const dot = utf8(".");
+  const b = utf8(bodyB64u);
   const out = new Uint8Array(d.length + 1 + h.length + dot.length + b.length);
   let o = 0;
   out.set(d, o); o += d.length;
@@ -100,14 +101,15 @@ export interface Jwks {
   readonly keys: ReadonlyArray<Jwk>;
 }
 
-/** Resolve a JWKS entry (by `kid`, or the first key) to a raw 32-byte pubkey. Null where the set, or the entry, is none. Never throws. */
+/** Resolve a JWKS entry (by `kid`, or the first key) to a raw 32-byte pubkey. Null where the set, or the entry, is none. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function publicKeyFromJwks(jwks: Jwks, kid?: string): Uint8Array | null {
   const keys: readonly unknown[] = isPlainObject(jwks) && Array.isArray(jwks.keys) ? jwks.keys : [];
   const key = kid !== undefined ? keys.find((k) => isPlainObject(k) && k.kid === kid) : keys[0];
   if (!isPlainObject(key) || typeof key.x !== "string") return null;
   try {
     return base64UrlToBytes(key.x);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

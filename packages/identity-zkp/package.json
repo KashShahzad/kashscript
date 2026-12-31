@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/identity-zkp",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Zero-knowledge primitives for did:kash — selective disclosure via Merkle commitments, plus a Web Worker-dispatched prover/verifier for Groth16 / PLONK circuits.",
   "type": "module",
   "main": "./src/index.ts",

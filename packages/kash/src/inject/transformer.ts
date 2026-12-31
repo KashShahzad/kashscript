@@ -22,6 +22,7 @@
  */
 
 import { promises as fs } from "node:fs";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { safeWriteJson, type SafeWriteOptions, type SafeWriteResult } from "../utils/backup";
@@ -86,6 +87,7 @@ export async function applyJsonPatches(
     const raw = await fs.readFile(filePath, "utf-8");
     original = JSON.parse(raw) as Record<string, unknown>;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     const e = err as NodeJS.ErrnoException;
     if (e.code === "ENOENT") {
       original = {};

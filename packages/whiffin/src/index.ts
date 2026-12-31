@@ -30,4 +30,4 @@ export * from "./rails";
 export * from "./report";
 
 /** The package's own version. A test holds it equal to package.json. */
-export const WHIFFIN_VERSION = "0.2.2" as const;
+export const WHIFFIN_VERSION = "0.2.3" as const;

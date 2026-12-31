@@ -14,6 +14,7 @@
 import { canonicalizeBytes } from "@kashscript/identity-core";
 import { S, type ObjectSchema } from "@kashscript/lexicons/schema";
 import { sha256Hex } from "../chain";
+import { utf8 } from "../utf8";
 import { MAX_COINBASE_BYTES, MAX_COINBASE_PATH, MAX_DRAW_GAP, type DrawCoinbase } from "./beacon";
 import { ALPHA_MAX_DEN, BATCH_MAX_SAMPLE, BATCH_MAX_SIZE, type Alpha } from "./chance";
 
@@ -72,11 +73,10 @@ export interface Batch {
 
 export const isCensus = (seal: BatchSeal): boolean => seal.plan.sample === seal.size;
 
-const enc = new TextEncoder();
 
 /** The seal's digest, as 64 hex characters: what the stamp is over and the receipt's reference names. */
 export async function sealDigestOf(seal: BatchSeal): Promise<string> {
-  const tag = enc.encode(SEAL_DOMAIN);
+  const tag = utf8(SEAL_DOMAIN);
   const body = canonicalizeBytes(seal);
   const msg = new Uint8Array(tag.length + body.length);
   msg.set(tag, 0);

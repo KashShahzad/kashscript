@@ -53,7 +53,8 @@ const isPath = (p: unknown): p is readonly string[] => Array.isArray(p) && p.eve
  * this ledger's; the opening is its first row, signed by the host's key; every take is a seat's own row — the given
  * seat's, where the device knows one — and counts only as evidence counts a take (OS-11t): signed by the device its
  * actor names, its passkey the key it names, under a sign-in that passkey made at this address. Anything else reads as
- * nothing: null, whole.
+ * nothing: null, whole. A runtime that cannot run an algorithm these signatures need throws `ALG_UNAVAILABLE`, and says
+ * of no row that it is not this ledger's (KS-B3).
  */
 export async function placedRows(
   placed: unknown,

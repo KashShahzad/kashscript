@@ -20,7 +20,7 @@
  * if they are carried in the file or passed in by a caller that fetched them.
  */
 
-import { canonicalize, isAlgorithmUnsupported, verifyEventForKey, type SignedKashEvent } from "@kashscript/identity-core";
+import { canonicalize, isAlgorithmUnsupported, rethrowIfOutOfRoom, verifyEventForKey, type SignedKashEvent } from "@kashscript/identity-core";
 import { base64ToBytes, base64UrlToBytes } from "../ed25519";
 import { AttestError } from "../errors";
 import { artifactNestsTooDeep, bareArtifact, contentIdOf, recordIdOf } from "./record-id";
@@ -31,6 +31,7 @@ import { isRegisteredDst, lookupDst, type DstFamily } from "../dst";
 import { verifyCountersignBundle, type CountersignBundle } from "../countersign";
 import { askedOnce, heldResolver, namedKey } from "../check-keys";
 import { heldSigners } from "../held";
+import { notJudged } from "../not-judged";
 import {
   verifyHelperSet,
   verifySuccessionSet,
@@ -47,7 +48,7 @@ import { verifySessionReceipt, type SessionReceiptReport } from "../exchange/ses
 import { SESSION_EVENT_DST } from "../exchange/constants";
 import { validatePresentationLog, type PresentationLogEntry } from "../exchange/presentation-log";
 import { keyOfResolved, makeKeyResolver, stripFragment, typedKeyOf, type KeyResolver, type KeySource, type PublicKeyEntry } from "./keys";
-import type { KashPublicKey } from "../signing";
+import { canonicalSignerOf, type KashPublicKey } from "../signing";
 import {
   lookupListing,
   trustListKeyMap,
@@ -61,7 +62,6 @@ import {
 } from "./trust-list";
 import { checkStatus, statusEntryOf, verifyStatusList, type StatusListEntry, type StatusListReport, type StatusVerdict } from "./status-list";
 import { STATUS_LIST_MAX_BYTES, gunzip, type InflateFunction } from "./gzip";
-import { withWholeTag } from "../utf8";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
 declare const KASH_DIAG: boolean | undefined;
@@ -306,6 +306,7 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
     verified = [...new Set(res.verifiedKeyids)];
     payload = res.payloadJson;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     return { ...emptyAnalysis("MALFORMED_ARTIFACT", "the envelope does not parse"), tag: env.payloadType };
   }
@@ -320,7 +321,8 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
     let bytes: Uint8Array = new Uint8Array(0);
     try {
       bytes = base64ToBytes(env.payload);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // bytes that do not decode name nobody
     }
     if (heldSigners(names, { payload: bytes, signedTheirName: new Set() }).length >= 2) {
@@ -351,19 +353,25 @@ async function analyseDsse(value: unknown, ctx: HeldRecordContext): Promise<Anal
 async function analyseCountersign(value: unknown): Promise<Analysis> {
   const report = await verifyCountersignBundle(value as CountersignBundle);
   if (report.reason === "MALFORMED_BUNDLE") return emptyAnalysis("MALFORMED_ARTIFACT", report.notes[0]);
+  // What this runtime cannot check it does not judge: a bundle says so as a record with one signature does (KS-B2).
+  if (report.reason === "RUNTIME_CANNOT_CHECK") throw notJudged();
   // A withdrawal presented from before the signing is the countersign
   // mechanic's own revocation: the signatures still verify, and the status
-  // says withdrawn. Nothing about the bundle's verifier changes.
+  // says withdrawn. It is the bundle's reason only where nothing else is wrong,
+  // so what is kept as withdrawn holds no acceptance that does not check (KS-B2).
   const withdrawn = report.reason === "WITHDRAWN_BEFORE_SIGNING";
   const signatureOk = report.ok || withdrawn;
   const notes: string[] = [...report.notes];
-  if (report.withdrawalPresented && !report.withdrawnBeforeSigning && report.withdrawalSignatureOk) {
+  // Said of a time that reads: where it does not, the report has said so, and this would be a claim nobody made (KS-B3).
+  const withdrawnAt = (value as CountersignBundle).withdrawal?.body?.withdrawnAtUnix as unknown;
+  if (report.withdrawalSignatureOk === true && !report.withdrawnBeforeSigning && typeof withdrawnAt === "number") {
     notes.push("a withdrawal of the request was presented, dated after the signing — it does not withdraw this record");
   }
   let payload: unknown = null;
   try {
     payload = JSON.parse(new TextDecoder().decode(base64ToBytes((value as CountersignBundle).subject.payload)));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     // A record is JSON: a subject that is not is malformed here, whatever the bundle's signatures say (AU-3, A7-04).
     return { ...emptyAnalysis("MALFORMED_ARTIFACT", "the subject's payload is not JSON"), tag: report.subjectPayloadType };
   }
@@ -408,8 +416,9 @@ async function analyseKashEvent(value: unknown, ctx: HeldRecordContext): Promise
   let ok = false;
   if (key !== null) {
     try {
-      ok = await verifyEventForKey(withWholeTag(event), keyOfResolved(key));
+      ok = await verifyEventForKey(event, keyOfResolved(key));
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       if (isAlgorithmUnsupported(err)) throw err;
       ok = false;
     }
@@ -449,6 +458,7 @@ async function analyseIndusToken(value: unknown, ctx: HeldRecordContext): Promis
   try {
     parsed = parseIndusToken(value);
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return emptyAnalysis("MALFORMED_ARTIFACT", e instanceof Error ? e.message : "unparseable token");
   }
   const kid = typeof parsed.header.kid === "string" ? parsed.header.kid : null;
@@ -498,6 +508,7 @@ async function analyseSdJwt(value: unknown, ctx: HeldRecordContext): Promise<Ana
   // The reader's own words: not an SD-JWT at all, one nested past what it walks (KS-A1c), or one that names a
   // member twice (KS-A1b).
   if (r.reason === "MALFORMED_SD_JWT") return emptyAnalysis("MALFORMED_ARTIFACT", r.notes[0] ?? "not an SD-JWT");
+  if (r.reason === "RUNTIME_CANNOT_CHECK") throw notJudged(); // as a bundle and an envelope do (KS-B3)
   const signer = r.issuer === null ? null : stripFragment(r.issuer);
   // A NumericDate may be a fraction (RFC 7519 §2), and a manifest's dates are whole seconds: the ceiling is the
   // whole second at or before it, so nothing is held past what the issuer signed (KS-A1b).
@@ -522,6 +533,7 @@ async function analyseSdJwt(value: unknown, ctx: HeldRecordContext): Promise<Ana
 async function analyseSession(value: unknown, ctx: HeldRecordContext): Promise<Analysis> {
   const r = await verifySessionReceipt(value, { nowSec: ctx.nowSec });
   if (r.faults.some((f) => f.fault === "MALFORMED_RECEIPT")) return emptyAnalysis("MALFORMED_ARTIFACT", "not a session receipt");
+  if (r.faults.some((f) => f.fault === "RUNTIME_CANNOT_CHECK")) throw notJudged(); // the same (KS-B3)
   const parties = r.parties === null ? [] : [r.parties.establishment, r.parties.person];
   return {
     tag: SESSION_EVENT_DST,
@@ -570,7 +582,8 @@ function hasCanonicalForm(value: unknown): boolean {
   try {
     canonicalize(value);
     return true;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }
@@ -624,6 +637,7 @@ export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordCont
     if (artifact !== null && !tooDeep) computedId = await recordIdOf(artifact);
     a = tooDeep ? emptyAnalysis("MALFORMED_ARTIFACT", `the artifact ${NESTS_TOO_DEEP}`) : await analyse(artifact, ctx);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     // One record anyone could have mangled never stops the rest of a wallet from being judged (AU-3, A7-04).
     if (isAlgorithmUnsupported(err)) throw err;
     a = emptyAnalysis("MALFORMED_ARTIFACT", `the artifact could not be read: ${err instanceof Error ? err.message : String(err)}`);
@@ -666,9 +680,10 @@ export async function verifyHeldRecord(record: HeldRecord, given: HeldRecordCont
     // The class comes from the bytes. Editing the manifest cannot make an IGEO1
     // check-in countersigned, or anything else stronger than it is.
     if (a.attestation !== null && m.type.attestation !== a.attestation) reasons.push("MANIFEST_CLASS_MISMATCH");
-    // The manifest's issuer must be a signer the bytes name (either party, for a session).
+    // The manifest's issuer must be a signer the bytes name (either party, for a session), under either spelling of its key (KS-B2).
     const named = a.signerCandidates.length > 0 ? a.signerCandidates : a.signer === null ? [] : [a.signer];
-    if (named.length > 0 && !named.map(stripFragment).includes(stripFragment(m.issuer))) reasons.push("MANIFEST_ISSUER_MISMATCH");
+    const oneName = (did: string): string => canonicalSignerOf(did) ?? stripFragment(did);
+    if (named.length > 0 && !named.map(oneName).includes(oneName(m.issuer))) reasons.push("MANIFEST_ISSUER_MISMATCH");
     if (canonicalize(m.status) !== canonicalize(signedEntry)) reasons.push("MANIFEST_STATUS_MISMATCH");
 
     if (a.recordExpiryUnix !== null) {
@@ -842,7 +857,8 @@ function backupShape(b: unknown): "absent" | "present" | "malformed" {
   try {
     const hdr = JSON.parse(new TextDecoder().decode(base64UrlToBytes(b.protected as string)));
     if (!isPlainObject(hdr) || typeof hdr.alg !== "string" || typeof hdr.enc !== "string") return "malformed";
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return "malformed";
   }
   return "present";
@@ -1008,7 +1024,8 @@ async function verifyHolderExportInner(value: unknown, opts: VerifyHolderExportO
   if (opts.rawText !== undefined) {
     try {
       canonical = opts.rawText === serializeHolderExport(value);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       canonical = false;
     }
     if (!canonical) notes.push("the bytes are not the canonical form — a conforming writer emits sorted RFC 8785 JSON");

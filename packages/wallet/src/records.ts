@@ -11,6 +11,9 @@
  * read bare, under the name it has now, and written bare the next time it is
  * written; its slot never moves.
  *
+ * One record is held once (KS-W4). A receipt a person accepted is kept from that moment, and the host's copy of it, when
+ * it is collected, differs in one member: what it says of a withdrawal. The one kept stays, and takes that on.
+ *
  * Expiry is real (d27.5): a record goes at the earlier of the expiry signed
  * into it and the retention its issuer declared, and `sweep` crypto-shreds it.
  */
@@ -18,7 +21,7 @@
 import { lookupDst, type DstFamily } from "@kashscript/attest/dst";
 import { decodeJws, isSdJwt, parseSdJwt } from "@kashscript/attest/sd-jwt";
 import { isSessionReceipt, verifySessionReceipt } from "@kashscript/attest/exchange";
-import { isCountersignBundle } from "@kashscript/attest/countersign";
+import { isCountersignBundle, type CountersignBundle } from "@kashscript/attest/countersign";
 import { parseIndusToken } from "@kashscript/attest/compat";
 import {
   bareArtifact,
@@ -34,10 +37,12 @@ import {
   type HoldingManifest,
   type RetentionSource,
 } from "@kashscript/attest/holder";
+import { canonicalize } from "@kashscript/identity-core";
 import { base64ToBytes, utf8Decode } from "./crypto/bytes";
 import { isWalletError } from "./errors";
 import type { Clock } from "./platform";
 import { again } from "./readings";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 import { endOf } from "./times";
 import type { TrustStore } from "./trust";
 import type { Vault } from "./vault";
@@ -86,7 +91,8 @@ export function detectKind(value: unknown): ArtifactKind | null {
     try {
       parseIndusToken(text);
       return "indus-token";
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       return null;
     }
   }
@@ -212,9 +218,51 @@ export async function asHeldNow<R extends HeldRecord>(record: R): Promise<R> {
   return manifest === record.manifest && artifact === record.artifact ? record : { ...record, manifest, artifact };
 }
 
+/** Whether two copies are one countersigned record: all that either holds is in the other, but for what each says of a withdrawal. */
+function oneRecord(a: HeldArtifact, b: HeldArtifact): boolean {
+  if (a.kind !== "countersign-bundle" || b.kind !== "countersign-bundle") return false;
+  const [x, y] = [a.value as CountersignBundle, b.value as CountersignBundle];
+  // What was signed first, as text: few records share it, so few are written out whole.
+  return x.subject.payload === y.subject.payload && canonicalize({ ...x, withdrawal: null }) === canonicalize({ ...y, withdrawal: null });
+}
+
+/** All of these that are the record a built one is, what has its name first: more than one only where an earlier version kept two copies of one. */
+function copiesAmong(held: readonly HeldEntry[], { manifest, artifact }: HeldRecord): readonly HeldEntry[] {
+  const named = held.filter((e) => e.manifest.recordId === manifest.recordId);
+  return [...named, ...held.filter((e) => !named.includes(e) && oneRecord(e.artifact, artifact))];
+}
+
+/** Whether the record a built one is stands among these: by its name, or as a copy of one countersigned record (KS-W4). */
+export const isAmong = (held: readonly HeldEntry[], record: HeldRecord): boolean => copiesAmong(held, record).length > 0;
+
+/** Until when a copy is kept: for good, where its manifest names no end. */
+const keptUntil = ({ manifest }: HeldRecord): number => manifest.expiresAtUnix ?? Infinity;
+
+/** When its host withdrew the request a copy answers, as the copy says; never, where it says none, or no time that reads. */
+function withdrawnAt({ kind, value }: HeldArtifact): number {
+  const at: unknown = kind === "countersign-bundle" ? (value as CountersignBundle).withdrawal?.body?.withdrawnAtUnix : undefined;
+  return typeof at === "number" ? at : Infinity;
+}
+
+/**
+ * A copy held, with the withdrawal another copy of it carries: the parts its host signed, and what its signature is said
+ * by, each by name. Whatever else stands beside them was signed by no one, and does not come into the person's record.
+ */
+function withWithdrawalOf(kept: HeldArtifact, other: HeldArtifact): HeldArtifact {
+  const { header, body, signature } = (other.value as CountersignBundle).withdrawal!;
+  const { alg, sig, dst, encoding, kid } = signature;
+  const named = { alg, sig, dst, ...(encoding === undefined ? {} : { encoding }), ...(kid === undefined ? {} : { kid }) };
+  return { ...kept, value: { ...(kept.value as CountersignBundle), withdrawal: { header, body, signature: named } } };
+}
+
 /* ── the store ─────────────────────────────────────────────────────────── */
 
 export class Records {
+  /** The tail of the writes over what is held (KS-W4): in memory, so it ends with the run. */
+  private writing: Promise<unknown> = Promise.resolve();
+  /** What the step of several writes that is under way was given (`together`), or null. */
+  private turn: object | null = null;
+
   constructor(
     private readonly vault: Vault,
     private readonly trust: TrustStore,
@@ -265,12 +313,72 @@ export class Records {
     return { status: "ready", record };
   }
 
-  /** Store a built record, or one an import brought: bare already, both. Holding the same record twice keeps one copy. */
-  async hold(record: HeldRecord, local: RecordLocal): Promise<string> {
-    for (const e of await this.list()) if (e.manifest.recordId === record.manifest.recordId) return e.slot;
+  /**
+   * Store a built record, or one an import brought: bare already, both. Holding the same record twice keeps one copy, the
+   * one kept first, with all the wallet noted of it; of a countersigned one, what any copy says of a withdrawal, and the
+   * longest that any of them is kept, holds for it from then on. `turn` is what `together` gave the step this is part of.
+   */
+  hold(record: HeldRecord, local: RecordLocal, turn?: object): Promise<string> {
+    const step = (): Promise<string> => this.holdNow(record, local);
+    return turn !== undefined && turn === this.turn ? step() : this.alone(step);
+  }
+
+  private async holdNow(record: HeldRecord, local: RecordLocal): Promise<string> {
+    const copies = copiesAmong(await this.list(), record);
+    if (copies.length > 0) {
+      if (record.artifact.kind === "countersign-bundle") await this.agree(copies, record);
+      return copies[0]!.slot;
+    }
     const slot = await this.vault.newSlot();
     await this.vault.putRecord(slot, { manifest: record.manifest, artifact: record.artifact, local });
     return slot;
+  }
+
+  /**
+   * One countersigned record, held and come once more: what any of its copies says is so of each that is held.
+   *
+   * - A withdrawal, as its host signed it. attest has read each copy whole by then, the withdrawal as its host's own. Of
+   *   two the one dated first stands, and none is ever lifted. The record has a new name from here, as its bytes do.
+   * - Until when it is kept: the longest that any of them is, so that no copy that comes, nor the one that came first,
+   *   takes the other's record away sooner.
+   *
+   * The rest of the manifest, and the wallet's own notes, stay.
+   */
+  private async agree(held: readonly HeldEntry[], come: HeldRecord): Promise<void> {
+    const copies: readonly HeldRecord[] = [...held, come];
+    const withdrawn = copies.reduce((a, b) => (withdrawnAt(b.artifact) < withdrawnAt(a.artifact) ? b : a));
+    const longest = copies.reduce((a, b) => (keptUntil(b) > keptUntil(a) ? b : a));
+    for (const e of held) {
+      const [sooner, longer] = [withdrawnAt(withdrawn.artifact) < withdrawnAt(e.artifact), keptUntil(longest) > keptUntil(e)];
+      if (!sooner && !longer) continue;
+      const artifact = sooner ? withWithdrawalOf(e.artifact, withdrawn.artifact) : e.artifact;
+      const recordId = sooner ? await recordIdOf(artifact) : e.manifest.recordId;
+      const { expiresAtUnix, retentionSource } = (longer ? longest : e).manifest;
+      await this.vault.rewriteRecord(e.slot, { manifest: { ...e.manifest, recordId, expiresAtUnix, retentionSource }, artifact, local: e.local });
+    }
+  }
+
+  /**
+   * Several records held as one step, with no other write over a record in between: so two calls never hold one new record
+   * twice, and what a step takes back again nobody else was told is held. Each `hold` in it passes on the `turn` it is
+   * given; one that did not would wait for this very step to end.
+   */
+  together<T>(step: (turn: object) => Promise<T>): Promise<T> {
+    return this.alone(async () => {
+      this.turn = {};
+      try {
+        return await step(this.turn);
+      } finally {
+        this.turn = null;
+      }
+    });
+  }
+
+  /** One read and write over what is held at a time, each reading what the one before it wrote, so none writes back what it was. */
+  private alone<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.writing.then(step);
+    this.writing = run.catch(() => undefined);
+    return run;
   }
 
   /** Every record held that opens. One that does not is never in the way of the others: `unreadable` names it. */
@@ -311,10 +419,12 @@ export class Records {
   }
 
   /** The record's local part written again, under the key it has (`Vault.rewriteRecord`); nothing if it is gone. */
-  async updateLocal(slot: string, local: RecordLocal): Promise<void> {
-    const e = await this.get(slot);
-    if (e === null) return;
-    await this.vault.rewriteRecord(slot, { manifest: e.manifest, artifact: e.artifact, local });
+  updateLocal(slot: string, local: RecordLocal): Promise<void> {
+    return this.alone(async () => {
+      const e = await this.get(slot);
+      if (e === null) return;
+      await this.vault.rewriteRecord(slot, { manifest: e.manifest, artifact: e.artifact, local });
+    });
   }
 
   /** The holder's own deletion, and expiry's: the record's key first, then its bytes. */
@@ -322,16 +432,18 @@ export class Records {
     await this.vault.shredRecord(slot);
   }
 
-  /** Crypto-shred every record past its retention. Returns how many went. */
-  async sweep(): Promise<number> {
-    const now = this.now();
-    let n = 0;
-    for (const e of await this.list()) {
-      if (e.manifest.expiresAtUnix !== null && e.manifest.expiresAtUnix <= now) {
-        await this.remove(e.slot);
-        n++;
+  /** Crypto-shred every record past its retention. Returns how many went. A write of its own, since a copy that comes may keep one longer. */
+  sweep(): Promise<number> {
+    return this.alone(async () => {
+      const now = this.now();
+      let n = 0;
+      for (const e of await this.list()) {
+        if (e.manifest.expiresAtUnix !== null && e.manifest.expiresAtUnix <= now) {
+          await this.remove(e.slot);
+          n++;
+        }
       }
-    }
-    return n;
+      return n;
+    });
   }
 }

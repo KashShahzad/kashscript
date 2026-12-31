@@ -252,8 +252,8 @@ function batchFaults(body: AttestationBody, add: (code: AttestationFaultCode, me
 
   if (!sane) return;
   // Two evaluations each, never a search (batch.md §4): a fault says which way a figure is off; the maker's
-  // limitOf and boundOf find the exact one. A search here let a record shaped to be wrong hold a checker for
-  // minutes (PY-5r).
+  // limitOf and boundOf find the exact one. A search here would let a wrong figure choose how much work its checker
+  // has (PY-5r).
   const chance = (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a chance of ${plan.alpha.num} in ${plan.alpha.den}`) : "";
   const lv = limitVerdict({ size: seal.size, sample: plan.sample, accept: plan.accept, alpha: plan.alpha, limit: plan.limit });
   if (lv !== "exact") {

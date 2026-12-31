@@ -46,8 +46,7 @@
  */
 
 import { KashCryptoError } from "./errors";
-
-const TEXT_ENCODER = new TextEncoder();
+import { encodeUtf8 } from "./utf8";
 
 /**
  * Canonicalise a JSON-compatible value to its RFC 8785 string form.
@@ -61,7 +60,7 @@ export function canonicalize(value: unknown): string {
 
 /** UTF-8 bytes of {@link canonicalize}. */
 export function canonicalizeBytes(value: unknown): Uint8Array {
-  return TEXT_ENCODER.encode(canonicalize(value));
+  return encodeUtf8(canonicalize(value));
 }
 
 /* ── internal serialiser ─────────────────────────────────────────── */

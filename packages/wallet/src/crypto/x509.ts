@@ -11,6 +11,7 @@
  * the leaf's own names, and says so.
  */
 
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "../runtimes-own";
 import { base64ToBytes, bytesToBase64Url } from "./bytes";
 import { buf } from "./bytes";
 
@@ -111,14 +112,17 @@ export async function readLeaf(x5c0: string): Promise<LeafCertificate> {
 /**
  * ES256 over a JWS signing input, under a certificate's P-256 key. WebCrypto's
  * ECDSA accepts either `s` — a verifier's request is not ours to hold to
- * low-S, which attest requires only of what the ecosystem itself signs.
+ * low-S, which attest requires only of what the ecosystem itself signs. False is a signature that does not verify, or a
+ * key that is not P-256; a runtime that has no P-256, or no memory, has judged nothing, and its own error is thrown (KS-B3).
  */
 export async function verifyEs256WithSpki(spki: Uint8Array, signingInput: Uint8Array, rawSignature: Uint8Array): Promise<boolean> {
   if (rawSignature.length !== 64) return false;
   let key: CryptoKey;
   try {
     key = await crypto.subtle.importKey("spki", buf(spki), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
+    rethrowIfUnavailable(e, "P-256");
     return false; // not a P-256 key: nothing this wallet verifies
   }
   return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, buf(rawSignature), buf(signingInput));

@@ -53,6 +53,7 @@ export type WalletErrorCode =
   | "RECOVERY_NOTHING_TO_RECOVER"
   | "RECOVERY_NOT_STARTED"
   | "RUNTIME_UNSUPPORTED"
+  | "RUNTIME_NO_ROOM"
   | "OPEN_ELSEWHERE"
   | "OPEN_ALREADY"
   | "CLOSED"
@@ -109,6 +110,7 @@ export const ERROR_MESSAGES: Readonly<Record<WalletErrorCode, string>> = {
   RECOVERY_NOTHING_TO_RECOVER: "This file holds nothing your helpers can bring back. It was saved before you chose helpers.",
   RECOVERY_NOT_STARTED: "Start getting your keys back first.",
   RUNTIME_UNSUPPORTED: "This app is missing something it needs to keep your keys safe.",
+  RUNTIME_NO_ROOM: "This device ran out of memory for a moment, so what came back couldn't be read. It wasn't refused.",
   OPEN_ELSEWHERE: "Your wallet is open in another tab: use it there, or close that tab and reload this one.",
   OPEN_ALREADY: "Your wallet is already open here. Close the app and open it again, or reload the page.",
   CLOSED: "Your wallet was closed. Close the app and open it again, or reload the page.",
@@ -122,11 +124,14 @@ export class WalletError extends Error {
   readonly code: WalletErrorCode;
   /** For developers: attest reasons, HTTP status, what was missing. Never shown by default. */
   readonly detail: string | null;
+  /** The error behind this one, where the wallet has a word for it: a send that failed may have failed for want of memory (KS-B3). */
+  override readonly cause?: unknown;
 
-  constructor(code: WalletErrorCode, detail: string | null = null) {
+  constructor(code: WalletErrorCode, detail: string | null = null, cause?: unknown) {
     super(ERROR_MESSAGES[code]);
     this.code = code;
     this.detail = detail;
+    if (cause !== undefined) this.cause = cause;
     Object.setPrototypeOf(this, WalletError.prototype);
   }
 }

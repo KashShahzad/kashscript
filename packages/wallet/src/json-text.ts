@@ -7,8 +7,11 @@
  * text once, with no recursion, and answers in words for a developer.
  */
 
-/** The deepest a record nests that is read here: as deep as attest itself walks one. */
-export const DEEPEST_JSON = 64;
+import { DEEPEST_JSON } from "@kashscript/attest/holder";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
+
+/** The deepest a record nests that is read here: as deep as attest itself walks one, by attest's own number (KS-B2). */
+export { DEEPEST_JSON };
 
 /** The longest a number is written. JavaScript writes none in more than 25 characters, and one that needs more is not one it holds. */
 const LONGEST_NUMBER = 40;
@@ -99,7 +102,7 @@ export type JsonReading = { readonly ok: true; readonly value: unknown } | { rea
 
 const fault = (why: string): JsonReading => ({ ok: false, fault: why });
 
-/** Read a JSON text whose value is what its text says, or say why it is not one. */
+/** Read a JSON text whose value is what its text says, or say why it is not one. Out of memory for a moment, it throws the runtime's own error. */
 export function readJsonText(text: string): JsonReading {
   // Walked before it is parsed: a parser that walks by recursion must never be given more levels than this.
   const open: { readonly names: Set<string> | null; naming: boolean }[] = [];
@@ -112,7 +115,8 @@ export function readJsonText(text: string): JsonReading {
       let said: string;
       try {
         said = JSON.parse(text.slice(from, i + 1)) as string;
-      } catch {
+      } catch (e) {
+        rethrowIfOutOfRoom(e);
         return fault("it is not JSON");
       }
       if (hidesText(said)) return fault("a text in it hides or turns round what it says");
@@ -136,7 +140,8 @@ export function readJsonText(text: string): JsonReading {
   }
   try {
     return { ok: true, value: JSON.parse(text) };
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return fault("it is not JSON");
   }
 }

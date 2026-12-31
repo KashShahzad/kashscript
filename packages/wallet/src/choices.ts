@@ -15,6 +15,7 @@
 
 import type { WalletCore } from "./core";
 import type { PendingRecords } from "./receive";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 
 interface Handed {
   /** The pending as the wallet made it, as text: what is kept or discarded, never the app's copy. */
@@ -24,14 +25,17 @@ interface Handed {
    * naming their slots (TM-29y). Null for a handoff with none, whose records are bound to the place's own key.
    */
   readonly entry: string | null;
+  /** The slots of its records that a `keep` held before this device ran out of memory (KS-B3): the choice is not made yet, and they go or stay with it. */
+  readonly held: readonly string[];
 }
 
-/** A choice taken off the open list: the wallet's own pending, its entry, and a way to put it back. */
+/** A choice taken off the open list: the wallet's own pending, its entry, what of it is held already, and a way to put it back. */
 export interface TakenChoice {
   readonly own: PendingRecords;
   readonly entry: string | null;
-  /** The settlement did not happen: the choice is open again, as it was. */
-  readonly putBack: () => void;
+  readonly held: readonly string[];
+  /** The settlement did not happen: the choice is open again, with what of it is held by now. */
+  readonly putBack: (held: Iterable<string>) => void;
 }
 
 const open = new WeakMap<WalletCore, Map<PendingRecords, Handed>>();
@@ -46,7 +50,7 @@ function openIn(core: WalletCore): Map<PendingRecords, Handed> {
 
 /** Hand a keep choice to the app. The wallet keeps its own text of it, and returns the very object it handed out. */
 export function handOut(core: WalletCore, pending: PendingRecords, entry: string | null): PendingRecords {
-  openIn(core).set(pending, { said: JSON.stringify(pending), entry });
+  openIn(core).set(pending, { said: JSON.stringify(pending), entry, held: [] });
   return pending;
 }
 
@@ -63,7 +67,8 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.s
 function textOf(p: unknown): string | null {
   try {
     return JSON.stringify(p) ?? null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -91,8 +96,9 @@ export function take(core: WalletCore, handed: unknown): TakenChoice | null {
   if (found === null) return null;
   const key = found;
   const handedOut = choices.get(key)!;
+  const own = JSON.parse(handedOut.said) as PendingRecords; // read first: a choice that could not be read stays open (KS-B3)
   choices.delete(key);
-  return { own: JSON.parse(handedOut.said) as PendingRecords, entry: handedOut.entry, putBack: () => void choices.set(key, handedOut) };
+  return { own, entry: handedOut.entry, held: handedOut.held, putBack: (held) => void choices.set(key, { ...handedOut, held: [...held] }) };
 }
 
 /** A door's entry ended (`resume` cleared it): its choice, if it was one, is no longer open. */

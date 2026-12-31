@@ -27,14 +27,15 @@
 
 import { AttestError } from "../errors";
 import { bytesToBase64Url } from "../ed25519";
-import { isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { STATUS_LIST_MAX_BYTES, gunzip, gzip, type InflateFunction } from "./gzip";
 import { decodeEnvelopePayload } from "../envelope-payload";
 import { heldResolver } from "../check-keys";
 import { partBytes } from "../one-spelling";
-import { keyOfResolved, type KeyResolver, type KeySource } from "./keys";
-import { isDateable, unixText as iso } from "../unix-time";
+import { keyOfResolved, stripFragment, type KeyResolver, type KeySource } from "./keys";
+import { canonicalSignerOf } from "../signing";
+import { CLOCK_SKEW_SEC, isDateable, unixText as iso } from "../unix-time";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
 declare const KASH_DIAG: boolean | undefined;
@@ -308,6 +309,7 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
     const res = await verifyEnvelope(envelope, (kid) => (kid === p.issuer && key !== null ? keyOfResolved(key) : null));
     signed = res.verifiedKeyids.includes(p.issuer);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     signed = false;
   }
@@ -318,6 +320,7 @@ export async function verifyStatusList(envelope: DsseEnvelope, opts: VerifyStatu
   try {
     bits = await decodeStatusList(p.encodedList, { inflate: opts.inflate });
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     const why = err instanceof AttestError ? `: ${err.message.replace(/^\[[A-Z_]+\]\s*/, "")}` : "";
     return failedList("STATUS_LIST_UNDECODABLE", `encodedList does not decode as multibase base64url GZIP${why}`, source, partial);
   }
@@ -355,15 +358,84 @@ const CLEAR_TEXT: Readonly<Record<StatusPurpose, string>> = {
   withdrawal: "not withdrawn",
 };
 
+/** What a list's report says where its issuer signed it and what it holds cannot be read. Any other fault leaves open who signed it, or what it is. */
+const SIGNED_BUT_UNREAD: ReadonlySet<StatusListFailureReason | null> = new Set<StatusListFailureReason | null>(["STATUS_LIST_UNDECODABLE", "STATUS_LIST_TOO_SMALL"]);
+
+/** Whether its issuer signed this list, whether or not what it holds can be read (KS-B3). One that cannot be read says nothing, and is known to be there. */
+export function issuerSignedList(list: StatusListReport): boolean {
+  return list.ok || SIGNED_BUT_UNREAD.has(list.reason);
+}
+
+/** The lists that speak for an entry, one issuer's together: each that its issuer signed, stands under its address and is for its purpose. */
+function listsFor(entry: StatusListEntry, lists: readonly StatusListReport[]): readonly (readonly StatusListReport[])[] {
+  const byIssuer = new Map<string, StatusListReport[]>();
+  for (const l of lists) {
+    if (!issuerSignedList(l) || l.id !== entry.statusListCredential || l.statusPurpose !== entry.statusPurpose) continue;
+    // One name for one issuer, under either spelling of its key (RW-19 B).
+    const issuer = l.issuer === null ? "" : (canonicalSignerOf(l.issuer) ?? stripFragment(l.issuer));
+    const own = byIssuer.get(issuer);
+    if (own === undefined) byIssuer.set(issuer, [l]);
+    else own.push(l);
+  }
+  return [...byIssuer.values()];
+}
+
+/**
+ * What one issuer's lists say of an entry, from the newest to the older until one says something of it (KS-B3). What an
+ * older list withdraws stands beside a newer one that says nothing, and its *not revoked* does not: then nothing is
+ * known. Of one second, a list that says nothing is read as if it were the newer. `asOfOneTime`, for lists of which none
+ * is known to be the later: all of them are read, as those of one second are.
+ */
+function readFromNewest(lists: readonly StatusListReport[], read: (list: StatusListReport) => StatusVerdict, asOfOneTime: boolean): StatusVerdict | null {
+  const newestFirst = [...lists].sort((a, b) => (b.issuedAtUnix ?? 0) - (a.issuedAtUnix ?? 0));
+  let silent: StatusVerdict | null = null;
+  let said: StatusVerdict | null = null;
+  for (const [i, list] of newestFirst.entries()) {
+    if (said !== null && !asOfOneTime && list.issuedAtUnix !== newestFirst[i - 1]!.issuedAtUnix) break;
+    const v = read(list);
+    if (v.state === "unknown") silent ??= v;
+    else said = said === null ? v : moreCareful(said, v);
+  }
+  if (said === null || silent === null) return said ?? silent;
+  return said.state === "not-revoked" ? silent : { ...said, text: `${said.text} — another list of its issuer's, of ${iso(silent.asOfUnix as number)}, says nothing of it` };
+}
+
+/** Of two verdicts on one record the more careful: withdrawn over not known, and that over standing. Of two alike, the one as of the older time. */
+function moreCareful(a: StatusVerdict, b: StatusVerdict): StatusVerdict {
+  const care = (v: StatusVerdict): number => (v.state === "not-revoked" ? 0 : v.state === "unknown" ? 1 : 2);
+  if (care(a) !== care(b)) return care(a) > care(b) ? a : b;
+  return (b.asOfUnix ?? 0) < (a.asOfUnix ?? 0) ? b : a;
+}
+
 /**
  * The status of one record, from lists already verified. Never touches the
  * network. `lists` may mix carried and fetched lists; the verdict names which.
+ *
+ * **The newest list of each issuer decides (KS-B2),** in whatever order they are
+ * given: a file may hold an older one beside a newer, and a caller may fetch the
+ * newer behind what a file carries. Whose list it should be, this check cannot
+ * tell, since anybody can sign one under any address. So where two issuers' lists
+ * stand under one, the more careful reading stands, and a list of the holder's
+ * own, dated tomorrow, lifts no withdrawal. A caller that knows the issuer gives
+ * that issuer's lists alone.
+ *
+ * **Newest by the reader's own clock (KS-B3).** With `opts.nowSec`, a list dated
+ * more than {@link CLOCK_SKEW_SEC} ahead of it is read beside the newest of those
+ * that are not, never in its place, and the more careful reading stands. Its date
+ * is all it is newer by. Alone, it says what it says. Of several that are ahead
+ * none is known to be the later, since a reader whose own clock is behind has
+ * today's list among them: all are read, as those of one second are.
+ *
+ * **And a newer list that says nothing lifts nothing:** one its issuer signed that
+ * cannot be read, one past its `validUntil` or the caller's `maxAgeSec`, one that
+ * does not reach the record's place. What an older list withdraws then stands, and
+ * says so; its *not revoked* does not.
  *
  * KS-Q4: with `opts.nowSec` the verdict states the list's cache time and
  * whether it has passed — a stale list's reading stands as of its own time and
  * says a fresh list may differ (W3C: `ttl` asks for a refresh and does not end
  * a list's validity). With `opts.maxAgeSec` a list older than that decides
- * nothing. A list past its `validUntil` decides nothing, as before. d91's three
+ * nothing. A list past its `validUntil` decides nothing. d91's three
  * terminal states are named: `expired` (the record's own clock, given in
  * `opts.recordExpiresAtUnix`), `superseded` and `withdrawn`.
  */
@@ -389,19 +461,49 @@ export function checkStatus(entry: StatusListEntry | null, lists: readonly Statu
       text: "no status entry in the signed record — it can be withdrawn only by expiry or a presented revocation",
     };
   }
-  const list = lists.find((l) => l.ok && l.id === entry.statusListCredential && l.statusPurpose === entry.statusPurpose);
-  if (list === undefined) {
-    return {
+  let verdict: StatusVerdict | null = null;
+  for (const own of listsFor(entry, lists)) {
+    const shown = firstShown(own, Number(entry.statusListIndex));
+    const ahead = (l: StatusListReport): boolean => opts.nowSec !== undefined && (l.issuedAtUnix ?? 0) > opts.nowSec + CLOCK_SKEW_SEC;
+    for (const areAhead of [false, true]) {
+      const group = own.filter((l) => ahead(l) === areAhead);
+      const read = readFromNewest(group, (list) => readIn(list, entry, shown, opts), areAhead);
+      if (read !== null) verdict = verdict === null ? read : moreCareful(verdict, read);
+    }
+  }
+  return (
+    verdict ?? {
       ...base,
       state: "unknown",
       asOfUnix: null,
       source: null,
       listId: entry.statusListCredential,
       text: `status not checked — the list ${entry.statusListCredential} was not presented (fetching it is the one networked check)`,
+    }
+  );
+}
+
+/** The time of the earliest of one issuer's lists that shows an entry's bit set, looked for once, when it is first asked for. */
+function firstShown(own: readonly StatusListReport[], index: number): () => number {
+  let first: number | null = null;
+  return () => (first ??= own.reduce((at, l) => (l.issuedAtUnix !== null && l.issuedAtUnix < at && l.bits !== null && index < l.entries && getStatusBit(l.bits, index) ? l.issuedAtUnix : at), Infinity));
+}
+
+/** What one list says of an entry. `shown` is when its issuer's lists under this address first showed the bit set: a withdrawal's window is judged by that one. */
+function readIn(list: StatusListReport, entry: StatusListEntry, shown: () => number, opts: CheckStatusOptions): StatusVerdict {
+  const cacheUntilUnix = list.cacheUntilUnix ?? cacheUntilOf(list.issuedAtUnix as number, list.validUntilUnix, list.ttlMs);
+  if (list.bits === null) {
+    return {
+      state: "unknown",
+      asOfUnix: list.issuedAtUnix,
+      source: list.source,
+      listId: list.id,
+      cacheUntilUnix,
+      stale: true,
+      text: `status unknown — the list its issuer made at ${iso(list.issuedAtUnix as number)} cannot be read`,
     };
   }
-  const cacheUntilUnix = list.cacheUntilUnix ?? cacheUntilOf(list.issuedAtUnix as number, list.validUntilUnix, list.ttlMs);
-  if (!list.current || list.bits === null) {
+  if (!list.current) {
     return {
       state: "unknown",
       asOfUnix: list.issuedAtUnix,
@@ -434,11 +536,12 @@ export function checkStatus(entry: StatusListEntry | null, lists: readonly Statu
   const purpose = entry.statusPurpose;
   if (getStatusBit(list.bits, index)) {
     if (purpose === "withdrawal") {
+      const shownAt = Math.min(asOf, shown());
       const windowText =
         opts.withdrawalWindowSec === undefined || opts.recordSignedAtUnix == null
           ? " — the withdrawal window was not checked here (d84 P4.4's number, set by the founder)"
-          : asOf <= opts.recordSignedAtUnix + opts.withdrawalWindowSec
-            ? " — inside the withdrawal window"
+          : shownAt <= opts.recordSignedAtUnix + opts.withdrawalWindowSec
+            ? ` — inside the withdrawal window${shownAt < asOf ? `, first shown by the list of ${iso(shownAt)}` : ""}`
             : " — this list is dated after the withdrawal window closed: an earlier list, or the trust log, shows whether it came in time";
       return { state: "withdrawn", asOfUnix: asOf, source: list.source, listId: list.id, cacheUntilUnix, stale, text: `withdrawn as of ${iso(asOf)} (${how})${windowText}${staleText}` };
     }

@@ -4,6 +4,7 @@
  * does not carry the DST registry into a page that only reads a head (BUD-2).
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { base64ToBytes } from "./ed25519";
 
 /**
@@ -16,14 +17,15 @@ export function hasEnvelopeShape(value: unknown): value is { readonly payloadTyp
   return typeof payloadType === "string" && typeof payload === "string" && Array.isArray(signatures);
 }
 
-/** JSON inside a DSSE envelope, or null. Never throws. */
+/** JSON inside a DSSE envelope, or null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function decodeEnvelopePayload(envelope: unknown): unknown {
   if (typeof envelope !== "object" || envelope === null || Array.isArray(envelope)) return null;
   const { payload } = envelope as { readonly payload?: unknown };
   if (typeof payload !== "string") return null;
   try {
     return JSON.parse(new TextDecoder().decode(base64ToBytes(payload)));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

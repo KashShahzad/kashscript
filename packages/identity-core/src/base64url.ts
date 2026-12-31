@@ -5,6 +5,7 @@
  * surface of this package is byte-array based.
  */
 
+import { rethrowIfOutOfRoom } from "./runtime";
 import { KashCryptoError } from "./errors";
 
 const B64URL_RE = /^[A-Za-z0-9_-]*$/;
@@ -26,6 +27,7 @@ export function decodeBase64Url(input: string): Uint8Array {
   try {
     binary = atob(base64);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("Base64url decode failed", "INVALID_ENCODING", err);
   }
   const bytes = new Uint8Array(binary.length);

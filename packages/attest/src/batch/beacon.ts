@@ -27,6 +27,7 @@
  * The fetchers at the bottom are the maker's, with `fetch` injected; no check calls them.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes } from "../chain";
 import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
@@ -177,7 +178,7 @@ async function readCoinbase(raw: Uint8Array): Promise<{ readonly txid: Uint8Arra
 
 /**
  * Whether this is the first transaction of the block with this header, and names `height` (BIP34): its path reaches
- * the header's Merkle root, and its input script begins with the height. A problem in words, or null. Never throws.
+ * the header's Merkle root, and its input script begins with the height. A problem in words, or null. Throws nothing but the runtime's own failure to make room (KS-B2).
  */
 export async function checkDrawCoinbase(coinbase: DrawCoinbase | undefined, headerHex: string, height: number): Promise<string | null> {
   try {
@@ -191,6 +192,7 @@ export async function checkDrawCoinbase(coinbase: DrawCoinbase | undefined, head
     try {
       read = await readCoinbase(hexToBytes(tx));
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       return `the draw block's first transaction cannot be read: ${plain(e)}`;
     }
     let node = read.txid;
@@ -203,6 +205,7 @@ export async function checkDrawCoinbase(coinbase: DrawCoinbase | undefined, head
     }
     return null;
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return `the coinbase cannot be checked: ${plain(e)}`;
   }
 }
@@ -231,7 +234,7 @@ export interface DrawBlocksCheck {
   readonly minWorkBits: number;
 }
 
-/** The checks a stranger runs on a sampled batch's draw blocks. Never throws. */
+/** The checks a stranger runs on a sampled batch's draw blocks. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function checkDrawBlocks(i: DrawBlocksInput): Promise<DrawBlocksCheck> {
   const minWorkBits = i.minWorkBits ?? SEED_MIN_WORK_BITS;
   const problems: string[] = [];
@@ -254,6 +257,7 @@ export async function checkDrawBlocks(i: DrawBlocksInput): Promise<DrawBlocksChe
       const h = await checkBitcoinHeader(blocks[k]!, minWorkBits);
       checked.push({ hashHex: h.hashHex, merkleRoot: h.merkleRoot });
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       problems.push(`block ${stampHeight + k}: ${plain(e)}`);
       return done(null, stampHeight);
     }
@@ -282,6 +286,7 @@ export async function checkDrawBlocks(i: DrawBlocksInput): Promise<DrawBlocksChe
       if (!reached) problems.push(`the stamp has no Bitcoin attestation at block ${stampHeight} reaching that header's Merkle root — the seal is not shown to exist before block ${i.drawHeight}`);
     }
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     problems.push(`the stamp cannot be read: ${plain(e)}`);
   }
   return done(checked[checked.length - 1]!.hashHex, stampHeight);

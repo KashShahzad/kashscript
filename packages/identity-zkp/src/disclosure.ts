@@ -65,8 +65,10 @@
 
 import {
   canonicalize,
-  decodeBase58,
+  decodeBase58UpTo,
   encodeBase58,
+  isAlgorithmUnsupported,
+  rethrowIfOutOfRoom,
   type SignedKashEvent,
   verifyEvent,
 } from "@kashscript/identity-core";
@@ -426,7 +428,9 @@ export async function createSelectiveDisclosure(opts: {
  *   4. The original signature validates against the recovered header bytes.
  *
  * Throws {@link KashZkpError} on malformed input; returns `false` only when
- * inputs are well-formed but cryptographically fail to validate.
+ * inputs are well-formed but cryptographically fail to validate. What this
+ * runtime cannot do is neither (KS-B3): without Ed25519 it throws
+ * `KashCryptoError` `ALG_UNAVAILABLE`, and out of memory its own error.
  */
 export async function verifySelectiveDisclosure(
   disclosure: SelectiveDisclosure,
@@ -462,14 +466,14 @@ export async function verifySelectiveDisclosure(
 
     if (d) {
       // Hash the revealed value+salt and trust nothing else.
-      const salt = decodeBase58(d.saltB58);
+      const salt = bytesOf(d.saltB58, MOST_SALT_DIGITS, "A disclosed field's salt");
       const leaf = await hashLeaf(k, d.value, salt);
       leaves[i] = leaf;
       reconstructedBody[k] = d.value;
     } else if (r) {
       // The redacted leaf hash is taken on faith — but its membership is
       // proven against the root, so a malicious holder cannot lie.
-      leaves[i] = decodeBase58(r.leafB58);
+      leaves[i] = bytesOf(r.leafB58, MOST_HASH_DIGITS, "A redacted field's leaf");
     } else {
       throw new KashZkpError(
         `Field "${k}" present in derived order but missing from both disclosed and redacted (logic bug).`,
@@ -542,7 +546,9 @@ export async function verifySelectiveDisclosure(
     };
     try {
       return await verifyEvent(headerOnlyEvent, publicKey);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
+      if (isAlgorithmUnsupported(err)) throw err;
       // verifyEvent throws on host-failure (wrong-length key, malformed
       // signature bytes). A failed verification proper returns false. Treat
       // host-failures as "do not accept" rather than crash the verifier.
@@ -670,6 +676,18 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
 
 /* ── internal helpers ────────────────────────────────────────────── */
 
+/** The most digits that 32 bytes take in base58btc: what is longer is no leaf, no sibling and no root. */
+const MOST_HASH_DIGITS = 44;
+/** The most digits of a salt that are read. One made here is 32 bytes, and hashLeaf takes a longer one. */
+const MOST_SALT_DIGITS = 1_024;
+
+/** A stranger's base58btc text as bytes; one that is longer than what it states can be is not decoded (KS-B3). */
+function bytesOf(text: unknown, most: number, what: string): Uint8Array {
+  const bytes = typeof text === "string" ? decodeBase58UpTo(text, most) : null;
+  if (bytes === null) throw new KashZkpError(`${what} must be base58btc text of at most ${most} digits.`, "INVALID_INPUT");
+  return bytes;
+}
+
 function serialiseProof(leaf: Uint8Array, p: MerkleInclusionProof): DisclosurePath {
   return {
     leafB58:    encodeBase58(leaf),
@@ -680,7 +698,7 @@ function serialiseProof(leaf: Uint8Array, p: MerkleInclusionProof): DisclosurePa
 
 function deserialiseProof(p: DisclosurePath): MerkleInclusionProof {
   return {
-    siblings:  p.siblingsB58.map(decodeBase58),
+    siblings:  p.siblingsB58.map((s) => bytesOf(s, MOST_HASH_DIGITS, "A sibling hash")),
     positions: p.positions,
   };
 }
@@ -704,15 +722,16 @@ function parseHeaderRootFromObject(header: Readonly<Record<string, unknown>>): U
   }
   // Accept both raw base58 and the `z`-prefixed multibase form.
   const stripped = cid.startsWith("z") ? cid.slice(1) : cid;
-  let bytes: Uint8Array;
+  let bytes: Uint8Array | null;
   try {
-    bytes = decodeBase58(stripped);
+    bytes = decodeBase58UpTo(stripped, MOST_HASH_DIGITS);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashZkpError("header.cid is not a valid base58btc root.", "DISCLOSURE_INVALID_ROOT", err);
   }
-  if (bytes.length !== 32) {
+  if (bytes === null || bytes.length !== 32) {
     throw new KashZkpError(
-      `Decoded root must be 32 bytes (got ${bytes.length}).`,
+      `Decoded root must be 32 bytes (got ${bytes === null ? "more" : bytes.length}).`,
       "DISCLOSURE_INVALID_ROOT",
     );
   }

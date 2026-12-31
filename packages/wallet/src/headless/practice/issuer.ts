@@ -20,6 +20,7 @@ import {
 import { decodeJws, keyOfJwk, verifyJws } from "@kashscript/attest/sd-jwt";
 import { bytesToHex, sha256Hex, utf8 } from "../../crypto/bytes";
 import type { Clock, HttpRequest, HttpResponse } from "../../platform";
+import { rethrowIfOutOfRoom } from "../../runtimes-own";
 import { formOf, json, jsonOf } from "./network";
 
 const PRE_AUTH = "urn:ietf:params:oauth:grant-type:pre-authorized_code";
@@ -43,7 +44,8 @@ function provedKey(header: Readonly<Record<string, unknown>>): KashPublicKey | n
   }
   try {
     return typeof header.kid === "string" ? parseDidKey(header.kid) : null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }

@@ -12,6 +12,7 @@
 
 import { sha256Hex } from "../chain";
 import { parseSdJwt } from "../sd-jwt/sd-jwt";
+import { utf8 } from "../utf8";
 import type { AskRule } from "./ask";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
@@ -78,7 +79,7 @@ function isAskRef(v: unknown): v is AskRef {
 export async function credentialCopySha256(sdJwt: string): Promise<string> {
   const p = parseSdJwt(sdJwt);
   if (p === null) throw new Error("not an SD-JWT");
-  return sha256Hex(new TextEncoder().encode(p.issuerJwt));
+  return sha256Hex(utf8(p.issuerJwt));
 }
 
 /**

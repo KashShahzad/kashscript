@@ -15,6 +15,7 @@ import { base64ToBytes, bytesToBase64, concat, sha256Hex, utf8, utf8Decode } fro
 import { WalletError, type WalletErrorCode } from "./errors";
 import { DEEPEST_JSON, hidesText, readJsonText, showsNothing } from "./json-text";
 import { signerOf } from "./keys";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 import { MAX_SIGNED_PAYLOAD_BYTES } from "./sign";
 
 /**
@@ -77,8 +78,8 @@ export function besideKey(keyid: string): string {
 }
 
 /**
- * The one name of the key an acceptance in a kept record says signed it, or null where it names none. attest answers a
- * bundle with its first fault, so one that was withdrawn may hold another beside it that is no acceptance at all.
+ * The one name of the key an acceptance in a kept record says signed it, or null where it names none. A record kept on
+ * an attest before `0.3.0-alpha.14` may hold, beside one that was withdrawn, another that is no acceptance at all.
  */
 export function acceptorOf(acceptance: CountersignBundle["acceptances"][number] | null | undefined): string | null {
   const by: unknown = acceptance?.body?.countersignerDid;
@@ -119,11 +120,12 @@ const refuseAs =
     throw new WalletError(code, why);
   };
 
-/** Run a read of an app's object. Whatever its members throw (a getter, a proxy) is the same refusal as any other. */
+/** Run a read of an app's object. Whatever its members throw (a getter, a proxy) is the same refusal as any other, but a device's own want of memory. */
 function reading<T>(code: WalletErrorCode, read: (refuse: Refuse) => T): T {
   try {
     return read(refuseAs(code));
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     if (e instanceof WalletError) throw e;
     throw new WalletError(code, "it cannot be read");
   }
@@ -264,7 +266,8 @@ export function addressNamed({ body }: SignedCountersignRequest): URL | null {
   let url: URL;
   try {
     url = new URL(line.value);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
   // A parser gives an empty fragment as none, so the sign itself is looked for.

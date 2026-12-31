@@ -13,7 +13,7 @@
  *   <dir>/witness/<size>.tsr        an RFC 3161 token over it (several of a kind: <size>.2.tsr …)
  */
 
-import { canonicalize } from "@kashscript/identity-core";
+import { canonicalize, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytesToBase64 } from "../ed25519";
@@ -56,7 +56,8 @@ export function readLogEntries(dir: string): unknown[] {
       if (line.trim().length === 0) continue;
       try {
         out.push(JSON.parse(line));
-      } catch {
+      } catch (err) {
+        rethrowIfOutOfRoom(err);
         throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${name}: a line is not JSON`) : "");
       }
     }

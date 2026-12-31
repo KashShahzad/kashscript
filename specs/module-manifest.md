@@ -1,15 +1,15 @@
 # The module manifest — module-manifest/2
 
-**`specs/module-manifest.md` — module-manifest/2, text v2.2 (2026-12-16) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
+**`specs/module-manifest.md` — module-manifest/2, text v2.3 (2026-12-27) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
 Code: [`packages/module-manifest/`](../packages/module-manifest/) · conditions in the [FEEL subset](feel-subset.md) · keys named as in [did-kash.md](did-kash.md) · registered names in attest ([attest.md](attest.md)) · conformance cases in `specs/tck/module-manifest@2/`.
 
-> **Its reference is `@kashscript/module-manifest` 0.1.0-alpha.4** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3), with attest 0.3.0-alpha.11 and predicate 0.3.0-alpha.12 as its workspace pins them. It is published under `alpha` by the founder's step. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
+> **Its reference is `@kashscript/module-manifest`, from 0.1.0-alpha.4 on** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3). What §4.6 and §6.2 say of a runtime that has no memory or no algorithm is so from 0.1.0-alpha.6. npm has 0.1.0-alpha.5 `[v 12-27, npm view]`; the package's own changelog says what each version changed, and the founder publishes. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
 
 A module manifest is one strict JSON document. In it, a module or a cartridge declares its objects, acts, roles, views and totals, its settings and set-up steps, and the hashes of its words in three languages. Its publisher signs it. A part that draws or runs a module reads the manifest, checks it, and refuses it whole if one rule fails.
 
 This text is written so that a stranger can build a reader and a checker from it alone. **The source is the authority.** Where the package does something this text does not expect, the text says what the code does, and §11 lists those places.
 
-In this text, **the host** or **a part** is whoever runs the checker, and **the engine** is the service that keeps engagements and issues receipts, which a host reaches through its port. **The reference** is `@kashscript/module-manifest` 0.1.0-alpha.2.
+In this text, **the host** or **a part** is whoever runs the checker, and **the engine** is the service that keeps engagements and issues receipts, which a host reaches through its port. **The reference** is `@kashscript/module-manifest`.
 
 ## Who writes the rules
 
@@ -899,12 +899,16 @@ An object's fields as a condition reads them (`fieldTypesOf`) are `id` (string),
 ### 4.6 Evaluation
 
 A page or a host that evaluates conditions uses:
-- `evaluateCondition(src, vars)`: null on any error or when the step budget ends. Only `true` is met;
+- `evaluateCondition(src, vars)`: null on any error of the condition's own, or when the step budget ends. Only `true` is met;
 - `rowsAsFeel(rows, object)`: each declared field read by its type; a seat is an empty context, and an undeclared field is not read;
 - `toFeel(decl, value)` and `fromFeel(value)`: one value each way;
 - `feelOfJson(json)`: plain JSON, where an instant stays a string.
 
 A checker does not evaluate. It only checks.
+
+**What the runtime could not do is no answer** (0.1.0-alpha.6). Where it has no memory for a step, its own error is thrown, by these and by a condition's check: a condition there was no room to answer is not one that is not met, and one there was no room to read has no problem of its own. A page asks again.
+
+A number written in a condition has the bound every rule's has ([feel-subset.md](feel-subset.md) v1.1): at most 34 significant digits, in at most 64 characters. A longer one is a problem of the condition's (lint 14).
 
 ---
 
@@ -1015,6 +1019,8 @@ The exported names are `SEAT_FIELDS`, `POWERED_BY` and `PERSON_WORDS`. The other
 | 9 | lints | `lintManifest` (§3), with `others`, the table from stage 8, `othersWords` and `inForce` | the lints' problems |
 
 On success it returns `{ ok: true, manifest, words }`, where `words` is the merged table. It throws a `TypeError` when `inForce` is missing (§7).
+
+**It names no problem of the envelope's for what the runtime could not do** (0.1.0-alpha.6). Where the runtime has no memory for a step, its own error is thrown; where it has not the algorithm of the publisher's key, an error whose code is `ALG_UNAVAILABLE`. Nothing was judged then, so a caller neither refuses the manifest nor takes it.
 
 At stage 6 the reference verifies with attest's `verifyEnvelope`, which also verifies a P-256 key's ES256 signature: DER-encoded, low-S. The one signature must be the publisher's.
 
@@ -1875,6 +1881,7 @@ These are what the reference does today. A case is never edited to make code pas
 
 | Version | Date | Change |
 |---|---|---|
+| **module-manifest/2, text v2.3** | 2026-12-27 | **KS-B3.** No name and no case changes, and the format id is unchanged. **One verdict does:** a number written in a condition has at most 34 significant digits, in at most 64 characters, and a longer one is refused by lint 14, as outside the subset ([feel-subset.md](feel-subset.md) v1.1). §4.6 and §6.2 say what a reader does where the runtime has no memory or no algorithm: it throws, and names no problem of the manifest's. A check said *the envelope does not hold JSON* there, a condition was null, and a table of the acts in force was called of the wrong shape. The reference's line names no version that falls behind. The reference is 0.1.0-alpha.6. **Not published.** |
 | **module-manifest/2, text v2.2** | 2026-12-16 | **OS-7id (1/2).** §1.9: one more member of `SHAPES`, `foreign-ulid` (an id the engine minted, exactly a ULID, no `prefix`; a `prefix` beside it is refused by the reader at the check, as `foreign-id` without one is). `foreign-id` and every other name, case and verdict are unchanged; **the format id is unchanged** (a value added to a closed list is not a new shape of the document, see the opening rule). Oreoasis's rule is its ADR-0051. Five cases added (300 to 304: the shape valid, a prefix beside it refused, `foreign-id` with its prefix valid, without it refused, and the shape on a `ref` input refused at `does`); three of the five held on alpha.3 already (301 to 303); 300 and 304 were red there. `cases.json` grows from 4,023,274 to 4,126,004 bytes. The reference is 0.1.0-alpha.4. **Not published.** |
 | **module-manifest/2, text v2.1** | 2026-12-14 | **OS-11t.** §7.3: every check that takes the acts in force holds them to `readInForce`'s shape and throws the one `TypeError` for anything it would refuse, as for a missing table; `readInForce` refuses a table or `classes` that is not a plain object. The format, every name and every case are unchanged. The reference is 0.1.0-alpha.3. |
 | **module-manifest/2, text v2** | 2026-12-14 | **OS-11s.** Written from the source of `@kashscript/module-manifest` 0.1.0-alpha.2 (attest 0.3.0-alpha.11, predicate 0.3.0-alpha.12), the one implementation since the package's ADR-0043. The format id, every registered name and the code are unchanged; the text now says what the code does. **Added to the format:** `signs` is a closed list (§1.9); `does` on an act, required on a cartridge's; `follows` and `engine` on an object; the engine's joint `draft_milestone`; every rows member (`from`, unions, `self`, `id`, look-ups, days, values by cases, `fields`, `present`, nests of nests, offers) and a view's `offer` and `live`; a total's `time` (required), `when` and `keys`; `exports`, an exchange's file as `csv` or `ics`. Groupings lose `project`, and a view or a total may group by an object's kind. **New checks (§3.4):** `rows`, `offers`, `boundary`, `signs`, `does`, `state-guard`, `follows`, `engine`, `exports` and `names`, and wider lints 3, 4, 5, 7, 8, 9, 10 and 14, `refs` (fills from a row), `readers` (every part, nest, look-up and offer, and totals) and `totals`. §4: rows and totals read refs two hops deep, never a nest's rows; a set-up step reads only a seat's state. §5: 18 common keys, a `grouping.<g>` for each kind grouped by, and no words for an object only an exchange's file writes; the money words widened (Oreoasis ADR-0046 §2). §8 is now *What a host keeps*: rows, readers, offers, objects and the compiler left the package in 0.1.0-alpha.2. **The bases** gain only what they must to stay valid: the module a `lentAt` time, the view's `offer` and the total's `time`; the cartridge `fixedAt`, `does` on both acts, the view's `offer` and `rows`, and its total's `time`, grouped by `tool` (with `grouping.tool` written and `grouping.project` gone). §9 and §10.5 are recomputed. **The cases** grow from 166 to 299: 133 new, 37 of them valid, one family for each addition, each with a valid case and planted faults. `cases.json` grows from 1,732,589 to 4,023,274 bytes. Rows 160 to 166, already in the generator but missing from §10.6's table, are now listed. **Six existing cases move**, their names and changes kept: #64 `reader-view-group-by`, from `reader` to `lint-3, words-written` at the same path, because a `groupBy` is a WORD the lints read (Oreoasis ADR-0044 §5); #71 `reader-rows-nest`, from `reader` to `lint-14` at the same path, because a nest may hold nests (Oreoasis ADR-0041 §7); #98 `lint-9-floor-boundary` adds `boundary`, because an act that crosses the boundary runs only through the engine's port (Oreoasis ADR-0045 §3); #125 `refs-view-field` adds `rows`, because a row sends the view's fields and this one is sent from nowhere (Oreoasis ADR-0040 §1 and ADR-0041 §7); #130 `refs-cartridge-without-module` adds `lint-3`, because its total groups by a kind it cannot find (Oreoasis ADR-0044 §5); #166 `lint-15-setup-seat-key` adds `rows`, because every view declares its rows (Oreoasis ADR-0040 §1). §11 drops what was the host's, and adds the core told by its name, a total's `when`, the two code patterns and ordering by an id. **Not published.** |

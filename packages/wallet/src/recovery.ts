@@ -54,6 +54,7 @@ import type { WalletCore } from "./core";
 import { fill } from "./copy";
 import { WalletError } from "./errors";
 import type { Relationship } from "./relationships";
+import { mustBeJudged, rethrowIfOutOfRoom } from "./runtimes-own";
 import { PREFIX, RECOVERY, RECOVERY_PENDING } from "./vault";
 
 /** Keys a helper makes for one person: one per place of theirs, never reused. */
@@ -369,7 +370,8 @@ export class Recovery {
   async answer(request: RecoveryRequest): Promise<HelperView> {
     const entry = await this.helpingFor(request);
     // A request holding a number no double does has no canonical form, and so no code to compare (KS-W1).
-    const code = await recoveryCode(request).catch(() => {
+    const code = await recoveryCode(request).catch((e: unknown) => {
+      rethrowIfOutOfRoom(e);
       throw new WalletError("REQUEST_INVALID", "not a recovery request");
     });
     return { code, places: request.claims.length, label: entry.label, request };
@@ -401,7 +403,9 @@ export class Recovery {
     const approvals: { claimSha256: string; did: string; signature: KashEventSignature }[] = [];
     for (const claim of view.request.claims) {
       const check = await verifyKeyClaim(claim);
-      if (!check.successorSignatureOk || (check.reason !== null && check.reason !== "BELOW_QUORUM") || !(await verifyHelperSet(claim.helperSet)).ok) {
+      const set = await verifyHelperSet(claim.helperSet);
+      mustBeJudged([check.reason]); // a claim's report says it of its helper set too
+      if (!check.successorSignatureOk || (check.reason !== null && check.reason !== "BELOW_QUORUM") || !set.ok) {
         throw new WalletError("REQUEST_INVALID", `a claim does not check out: ${check.reason ?? "its helper set"}`);
       }
       const mine = entry.keys.filter((k) => claim.helperSet.body.helpers.includes(k));
@@ -426,7 +430,8 @@ export class Recovery {
     let value: unknown;
     try {
       value = JSON.parse(savedCopy);
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       throw new WalletError("IMPORT_INVALID", "not JSON");
     }
     if (!isHolderExport(value)) throw new WalletError("IMPORT_INVALID", "not a holder export");
@@ -465,7 +470,12 @@ export class Recovery {
     }
     const done: PendingClaim[] = [];
     const waiting: PendingClaim[] = [];
-    for (const p of merged) ((await verifyKeyClaim(p.claim)).ok ? done : waiting).push(p);
+    for (const p of merged) {
+      const check = await verifyKeyClaim(p.claim);
+      // Asked of each before anything is written: one this device cannot check is not one that waits for a helper (KS-B3).
+      mustBeJudged([check.reason]);
+      (check.ok ? done : waiting).push(p);
+    }
     if (done.length === 0) {
       await this.core.vault.put(RECOVERY_PENDING, { ...pending, claims: merged } satisfies Pending);
       return { status: "waiting", recovered: 0, waiting: waiting.length };

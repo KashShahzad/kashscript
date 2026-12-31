@@ -20,8 +20,10 @@
  * can make this file compute, keep or ask is limited (OS-3h): see *the limits*.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes } from "../chain";
 import { AttestError } from "../errors";
+import { utf8 } from "../utf8";
 import { ripemd160 } from "./ripemd160";
 import type { WitnessVerdict } from "./verdict";
 
@@ -30,10 +32,9 @@ declare const KASH_DIAG: boolean | undefined;
 
 /* ── the format ────────────────────────────────────────────────────────── */
 
-const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { ignoreBOM: true });
 
-export const OTS_MAGIC: Uint8Array = Uint8Array.from([0x00, ...enc.encode("OpenTimestamps"), 0x00, 0x00, ...enc.encode("Proof"), 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94]);
+export const OTS_MAGIC: Uint8Array = Uint8Array.from([0x00, ...utf8("OpenTimestamps"), 0x00, 0x00, ...utf8("Proof"), 0x00, 0xbf, 0x89, 0xe2, 0xe8, 0x84, 0xe8, 0x92, 0x94]);
 export const OTS_MAJOR_VERSION = 1;
 
 const TAG_SHA1 = 0x02;
@@ -190,7 +191,7 @@ const varbytesLength = (n: number): number => varuintLength(n) + n;
 /** How many bytes an attestation's payload is, without writing it. */
 function payloadLength(a: OtsAttestation): number {
   switch (a.kind) {
-    case "pending": return varbytesLength(enc.encode(a.uri).length);
+    case "pending": return varbytesLength(utf8(a.uri).length);
     case "bitcoin":
     case "litecoin": return varuintLength(a.height);
     case "ethereum":
@@ -346,7 +347,7 @@ function attestationTag(a: OtsAttestation): string {
 function attestationPayload(a: OtsAttestation): Uint8Array {
   const w = new Writer();
   switch (a.kind) {
-    case "pending": w.varbytes(enc.encode(a.uri)); break;
+    case "pending": w.varbytes(utf8(a.uri)); break;
     case "bitcoin":
     case "litecoin": w.varuint(a.height); break;
     case "ethereum":
@@ -358,7 +359,7 @@ function attestationPayload(a: OtsAttestation): Uint8Array {
 function compareAttestations(a: OtsAttestation, b: OtsAttestation): number {
   const byTag = compareBytes(hexToBytes(attestationTag(a)), hexToBytes(attestationTag(b)));
   if (byTag !== 0) return byTag;
-  if (a.kind === "pending" && b.kind === "pending") return compareBytes(enc.encode(a.uri), enc.encode(b.uri));
+  if (a.kind === "pending" && b.kind === "pending") return compareBytes(utf8(a.uri), utf8(b.uri));
   if ((a.kind === "bitcoin" || a.kind === "litecoin") && (b.kind === "bitcoin" || b.kind === "litecoin")) return a.height - b.height;
   return compareBytes(attestationPayload(a), attestationPayload(b));
 }
@@ -431,7 +432,7 @@ export async function applyOtsOp(op: OtsOp, msg: Uint8Array): Promise<Uint8Array
     case "reverse": return Uint8Array.from(msg).reverse();
     case "hexlify":
       if (2 * msg.length > MAX_MSG_LENGTH) throw new AttestError("MALFORMED_PAYLOAD", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a message grew past the format's limit") : "");
-      return enc.encode(bytesToHex(msg));
+      return utf8(bytesToHex(msg));
     case "append": return concat(msg, op.arg);
     case "prepend": return concat(op.arg, msg);
   }
@@ -529,7 +530,8 @@ function heightOf(a: OtsAttestation): number | null {
     const r = new Reader(a.payload);
     const height = r.varuint();
     return r.eof() ? height : Number.POSITIVE_INFINITY;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return Number.POSITIVE_INFINITY;
   }
 }
@@ -686,7 +688,7 @@ export async function checkBitcoinHeader(headerHex: string, minWorkBits: number 
  * Verify a proof over `digestHex` offline. `final` needs a supplied, valid block
  * header whose Merkle root the operations reach; `pending` means the calendars
  * only; `unchecked` names the block whose header was not supplied, or the
- * operation this file cannot compute. Never throws.
+ * operation this file cannot compute. Throws nothing but the runtime's own failure to make room (KS-B2).
  */
 export async function verifyOpenTimestamps(bytes: Uint8Array, digestHex: string, opts: { readonly headers?: readonly BitcoinHeader[] } = {}): Promise<WitnessVerdict> {
   const verdict = (state: WitnessVerdict["state"], digestOk: boolean, by: string, detail: string, timeUnix: number | null = null): WitnessVerdict => ({
@@ -705,6 +707,7 @@ export async function verifyOpenTimestamps(bytes: Uint8Array, digestHex: string,
     if (bytesToHex(digest) !== digestHex) return verdict("invalid", false, "nobody", `the proof is over ${bytesToHex(digest).slice(0, 16)}…, not ${digestHex.slice(0, 16)}…`);
     file = await parseOts(bytes);
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return verdict("invalid", false, "nobody", `cannot read the proof: ${e instanceof Error ? e.message : String(e)}`);
   }
 
@@ -738,6 +741,7 @@ export async function verifyOpenTimestamps(bytes: Uint8Array, digestHex: string,
       }
       good.push({ timeUnix: checked.timeUnix, height: a.height });
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       problems.push(`block ${a.height}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }

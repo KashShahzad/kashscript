@@ -10,15 +10,16 @@
  * and cannot be checked offline; the digest is what binds.
  */
 
-import { verifyEvent, type SignedKashEvent } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom, verifyEvent, type SignedKashEvent } from "@kashscript/identity-core";
 import { canonicalJson, sha256Hex } from "../chain";
 import { selfCertifyingKey, stripFragment } from "../holder/keys";
+import { utf8 } from "../utf8";
 
 export const INDUS_MARK_DST = "indus.mark.v1\n" as const;
 export const INDUS_MARK_REVOKE_DST = "indus.mark.revoke.v1\n" as const;
 
 export async function indusMarkDigest(mark: SignedKashEvent): Promise<string> {
-  return sha256Hex(new TextEncoder().encode(canonicalJson(mark)));
+  return sha256Hex(utf8(canonicalJson(mark)));
 }
 
 export interface PresentedMarkRevocation {
@@ -32,7 +33,7 @@ function issuerOf(event: SignedKashEvent): string | null {
   return typeof iss === "string" ? stripFragment(iss) : null;
 }
 
-/** The first presented revocation that verifiably revokes this mark, or null. */
+/** The first presented revocation that verifiably revokes this mark, or null. Throws `ALG_UNAVAILABLE` where this runtime cannot run the issuer's algorithm. */
 export async function findMarkRevocation(
   mark: SignedKashEvent,
   presented: readonly unknown[],
@@ -51,7 +52,9 @@ export async function findMarkRevocation(
     let ok = false;
     try {
       ok = await verifyEvent(rev, key);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
+      if (isAlgorithmUnsupported(err)) throw err; // it was not read, so it is not *no revocation* (KS-B2)
       ok = false;
     }
     if (ok) return { revokedAt: body.revokedAt, revocation: rev };

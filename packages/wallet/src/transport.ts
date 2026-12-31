@@ -17,7 +17,7 @@
  * takes none. A relay reaches a person through one mailbox token per relationship.
  */
 
-import { base64UrlToBytes, utf8Decode } from "./crypto/bytes";
+import { base64UrlToBytes } from "./crypto/bytes";
 import { WalletError } from "./errors";
 import type { HttpRequest, HttpResponse, Transport } from "./platform";
 
@@ -56,24 +56,29 @@ export function fetchTransport(fetchImpl: typeof fetch = globalThis.fetch): Tran
   };
 }
 
-/** Everything a request is read as: the raw text, form fields decoded, base64url segments decoded. */
+const plain = new TextDecoder();
+const isPlain = (byte: number): boolean => (byte >= 0x20 && byte <= 0x7e) || byte === 0x09 || byte === 0x0a || byte === 0x0d;
+
+/**
+ * Everything a request is read as: the raw text, form fields decoded, base64url segments decoded. A part this device had
+ * no memory to read is no part without an identifier (KS-B3): its own error is thrown, and nothing is sent. So a part is
+ * passed over only for what it is itself, a percent sign that encodes nothing or a length no base64url has, and never for
+ * an error, by whatever name: a runtime may say its own shortage in words nobody here knows (KS-B3's fresh read).
+ */
 export function readings(req: HttpRequest): string {
   const parts = [req.url, JSON.stringify(req.headers), req.body ?? ""];
   const text = parts.join("\n");
   const decoded: string[] = [];
   try {
     decoded.push(decodeURIComponent(text.replace(/\+/g, " ")));
-  } catch {
+  } catch (e) {
+    if (!(e instanceof URIError)) throw e;
     /* not percent-encoded */
   }
   for (const seg of (text + "\n" + decoded.join("\n")).split(/[^A-Za-z0-9_-]+/)) {
-    if (seg.length < 16) continue;
-    try {
-      const t = utf8Decode(base64UrlToBytes(seg));
-      if (t !== null && /^[\x09\x0a\x0d\x20-\x7e]*$/.test(t)) decoded.push(t);
-    } catch {
-      /* not base64url */
-    }
+    if (seg.length < 16 || seg.length % 4 === 1) continue;
+    const bytes = base64UrlToBytes(seg);
+    if (bytes.every(isPlain)) decoded.push(plain.decode(bytes));
   }
   return [text, ...decoded].join("\n");
 }
@@ -110,6 +115,7 @@ export async function guardedSend(
   try {
     return await transport(req);
   } catch (e) {
-    throw new WalletError("SEND_FAILED", e instanceof Error ? e.message : String(e));
+    // It may have left, whatever stopped it, so a caller says so; what stopped it goes along, for one who asks (KS-B3).
+    throw new WalletError("SEND_FAILED", e instanceof Error ? e.message : String(e), e);
   }
 }

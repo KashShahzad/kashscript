@@ -12,6 +12,7 @@ import type { PresentationLog } from "./log";
 import type { Clock, HardwareRoot, HttpRequest, Random, Transport } from "./platform";
 import type { HeldEntry, Records } from "./records";
 import type { Relationship, Relationships } from "./relationships";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 import { guardedSend, type Identifiers } from "./transport";
 import type { TrustStore } from "./trust";
 import type { Vault } from "./vault";
@@ -31,9 +32,48 @@ export interface WalletConfig {
 
 export interface JsonResponse {
   readonly status: number;
+  /** The answer as it came. */
+  readonly text: string;
+  /**
+   * The answer read as JSON, once it is asked for: null where it is empty, or none. Where this device has no memory to read
+   * it, its own error is thrown at the one who asks (KS-B3), so a caller who needs the status alone is told it.
+   */
   readonly json: unknown;
   /** The answer's `Retry-After`, as written, when the transport gave one (KS-W1). A stranger's word. */
   readonly retryAfter?: string;
+}
+
+/** An answer, from its status and its text. */
+export function jsonResponse(status: number, text: string, retryAfter?: string): JsonResponse {
+  let read: { readonly json: unknown } | null = null;
+  return {
+    status,
+    text,
+    get json() {
+      read ??= { json: jsonOrNull(text) };
+      return read.json;
+    },
+    ...(retryAfter !== undefined ? { retryAfter } : {}),
+  };
+}
+
+function jsonOrNull(text: string): unknown {
+  if (text.length === 0) return null;
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
+    return null;
+  }
+}
+
+/** An answer's JSON, or null where this device could not read it either: only for a caller to whom null says nothing wrong. */
+export function readIfItCan(res: JsonResponse): unknown {
+  try {
+    return res.json;
+  } catch {
+    return null;
+  }
 }
 
 /** A copy a send carries: its slot, the key it is bound to, and its digest as the holder's log names it. */
@@ -139,13 +179,7 @@ export class WalletCore {
   /** `onSending`: run once the guard has passed, just before the transport has the request (TM-29w, ADR-0047 §8). */
   async send(req: HttpRequest, allow: readonly string[], onSending?: () => Promise<void>): Promise<JsonResponse> {
     const res = await guardedSend(this.transport, req, await this.identifiers(), allow, onSending);
-    let json: unknown = null;
-    try {
-      json = res.text.length > 0 ? JSON.parse(res.text) : null;
-    } catch {
-      json = null;
-    }
-    return { status: res.status, json, ...(typeof res.retryAfter === "string" ? { retryAfter: res.retryAfter } : {}) };
+    return jsonResponse(res.status, res.text, typeof res.retryAfter === "string" ? res.retryAfter : undefined);
   }
 
   /** The same guarded way out, for an answer that is not JSON (a request object is a JWT). */

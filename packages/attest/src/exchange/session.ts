@@ -20,7 +20,7 @@
  *     session. A first-version anchor verifies forever and says it proves no batch.
  */
 
-import { canonicalizeBytes, isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { canonicalizeBytes, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes, sha256Hex } from "../chain";
 import { base64ToBytes, bytesToBase64 } from "../ed25519";
 import { bareEnvelope, pae, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
@@ -154,7 +154,8 @@ export async function lineItemCommitment(saltHex: string, item: unknown): Promis
 export async function openLineItem(commitment: string, saltHex: string, item: unknown): Promise<boolean> {
   try {
     return (await lineItemCommitment(saltHex, item)) === commitment;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }
@@ -176,7 +177,7 @@ export async function sessionHeadLeafHash(headSha256: string, treeSize: number):
     throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a session head is 64 lowercase hex characters") : "");
   }
   if (!Number.isSafeInteger(treeSize) || treeSize < 1) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a batch holds at least one session") : "");
-  const tag = new TextEncoder().encode(SESSION_HEAD_LEAF_DST);
+  const tag = utf8(SESSION_HEAD_LEAF_DST);
   const data = new Uint8Array(tag.length + 8 + 32);
   data.set(tag, 0);
   const size = new DataView(data.buffer, tag.length, 8);
@@ -324,12 +325,13 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
 const HEX64 = /^[0-9a-f]{64}$/;
 
-/** The one name of the key a party's identifier names, or null. Never throws: a verifier of strangers' files fails closed. */
+/** The one name of the key a party's identifier names, or null. Throws nothing but the runtime's own failure to make room (KS-B2): a verifier of strangers' files fails closed. */
 function partyKeyName(id: unknown): string | null {
   if (typeof id !== "string") return null;
   try {
     return canonicalSignerOf(id);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -359,7 +361,8 @@ async function checkAnchorInclusion(a: Record<string, unknown>): Promise<Session
     try {
       // The leaf is rebuilt with the size the anchor claims: a misstated size changes the leaf, so the path fails.
       included = await rfc6962VerifyInclusion(await sessionHeadLeafHash(a.headSha256, treeSize), leafIndex, treeSize, path.map(hexToBytes), hexToBytes(root));
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // A verifier of strangers' files fails closed, whatever the input.
       included = false;
     }
@@ -465,6 +468,7 @@ async function verifySessionReceiptInner(receipt: unknown, opts: { readonly nowS
       verified = [...new Set(res.verifiedKeyids)];
       p = res.payloadJson;
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       if (isAlgorithmUnsupported(err)) throw err;
       fault("EVENT_MALFORMED");
     }
@@ -476,7 +480,10 @@ async function verifySessionReceiptInner(receipt: unknown, opts: { readonly nowS
     if (!isPlainObject(p) || p.spec !== SESSION_EVENT_SPEC || !isInt(p.seq) || typeof p.prevSha256 !== "string" || !isInt(p.atUnix) || !isPlainObject(p.body) || (p.by !== "establishment" && p.by !== "person")) {
       fault("EVENT_MALFORMED");
       eventReports.push({ seq: i, kind: null, by: null, signers, bothSigned: signers.length === 2 });
-      prev = await sessionEventSha256(env).catch(() => prev);
+      prev = await sessionEventSha256(env).catch((err: unknown) => {
+        rethrowIfOutOfRoom(err);
+        return prev;
+      });
       continue;
     }
     const kind = p.kind as SessionEventKind;

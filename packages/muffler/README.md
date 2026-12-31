@@ -73,3 +73,9 @@ package and its indexer test stays green (consumer-as-acceptance, ADR-0016). Dep
 [`@kashscript/identity-core`](../identity-core) + [`@kashscript/lexicons`](../lexicons).
 
 Licensed Apache-2.0 — see `LICENSE`.
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.2.0-alpha.3** | 2026-12-26, and 2026-12-27 | `MUFFLER_VERSION` is the package's own version, and a test holds it so (it said `0.1.0`). Takes `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.5.0-alpha.0`). No record, feed or index changed (KS-B2). Where the runtime has no memory for a moment, `verifyOrgBindingRecord` throws its own error, where it answered `false` (KS-B3). |

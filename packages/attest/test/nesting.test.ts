@@ -455,3 +455,11 @@ describe("the other readers that answer with a report, past the same 64 levels",
     }
   });
 });
+
+test("the bound, and the question whether a value nests past it, are attest's to give: a dependant asks and never writes the number again (KS-B2)", async () => {
+  for (const entry of ["../src/index", "../src/holder"]) {
+    const { DEEPEST_JSON, nestsTooDeep } = (await import(entry)) as { readonly DEEPEST_JSON?: unknown; readonly nestsTooDeep?: (value: unknown) => boolean };
+    const deep = (levels: number): boolean | undefined => nestsTooDeep?.(JSON.parse(SHAPES.lists!(levels)));
+    expect({ entry, bound: DEEPEST_JSON, at: deep(DEEPEST), past: deep(DEEPEST + 1) }).toEqual({ entry, bound: DEEPEST, at: false, past: true });
+  }
+});

@@ -25,6 +25,7 @@
 //             signature) → "SPOOFED_SIGNATURE".
 // ============================================================================
 
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "@kashscript/identity-core";
 import { KashscriptIdentityUnsupportedAlgorithmError } from "./errors";
 import { asBufferSource, bytesToBase64, bytesToHex, decodeBase64Strict, nowUnix } from "./internal";
 import type {
@@ -76,6 +77,9 @@ function resolveVerifyAlgorithm(algorithm: SignatureAlgorithm): AlgorithmIdentif
   if (algorithm === "ecdsa-p256") return { name: "ECDSA", hash: { name: "SHA-256" } };
   throw new KashscriptIdentityUnsupportedAlgorithmError(algorithm);
 }
+
+/** The algorithm's name as a runtime that lacks it is told of. */
+const nameOf = (algorithm: SignatureAlgorithm): string => (algorithm === "ed25519" ? "Ed25519" : "P-256");
 
 /** Imports a public key as a WebCrypto CryptoKey suitable for `verify`. For
  *  Ed25519, accepts EITHER a 32-byte raw pubkey or a 44-byte SPKI DER. For
@@ -133,6 +137,10 @@ export function buildHandshakeChallenge(did: Did, nowSec: number = nowUnix()): H
  * DID's private key. Callers MUST supply the DID's authoritative pubkey
  * (typically via `resolveDidPubkey`); this function never trusts a
  * self-supplied key implicitly.
+ *
+ * @throws KashCryptoError `ALG_UNAVAILABLE` where this runtime's WebCrypto cannot
+ *   run the key's algorithm: the signature was not checked, and nothing is said of
+ *   it. The runtime's own out-of-memory error comes through as itself.
  */
 export async function verifyHandshakeSignature(args: {
   readonly challenge: HandshakeChallenge;
@@ -158,7 +166,8 @@ export async function verifyHandshakeSignature(args: {
   try {
     signatureBytes = decodeBase64Strict(args.signatureB64, "signatureB64");
     payloadBytes = decodeBase64Strict(args.challenge.payloadB64, "challenge.payloadB64");
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return { ok: false, reason: "INVALID_SIGNATURE_FORMAT", verifiedAtUnix };
   }
 
@@ -172,9 +181,11 @@ export async function verifyHandshakeSignature(args: {
   try {
     pubkey = await importPublicKeyForVerification(args.algorithm, args.publicKeyB64);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof KashscriptIdentityUnsupportedAlgorithmError) {
       return { ok: false, reason: "PUBKEY_ALGORITHM_UNSUPPORTED", verifiedAtUnix };
     }
+    rethrowIfUnavailable(err, nameOf(args.algorithm)); // nothing was judged, so nothing is said of the signature (KS-B3)
     return { ok: false, reason: "INVALID_SIGNATURE_FORMAT", verifiedAtUnix };
   }
 
@@ -191,7 +202,9 @@ export async function verifyHandshakeSignature(args: {
       asBufferSource(signatureBytes),
       asBufferSource(payloadBytes),
     );
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, nameOf(args.algorithm));
     return { ok: false, reason: "INVALID_SIGNATURE_FORMAT", verifiedAtUnix };
   }
 

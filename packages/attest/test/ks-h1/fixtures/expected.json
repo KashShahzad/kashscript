@@ -1,0 +1,37 @@
+{
+  "one-key-and-a-key-nobody-holds": {
+    "must": "no",
+    "requester": "did:kash:DhVB51YPWLCS14q27eLP3fKafGvU5Ury8PatrkDr6vHQ",
+    "signed": [
+      "did:kash:Dnaemg4TJu5YVjE5VbRyHhdbAMYtwHxFZWMVESCXdh5i9eQq"
+    ],
+    "ghosts": [
+      "did:kash:DnaeUqwNBuoFR2SvD3kxBogJ9QZKku36tSBSNsws6uy1jM9k"
+    ],
+    "countersigner": null
+  },
+  "one-key-and-another-nobody-holds": {
+    "must": "no",
+    "requester": "did:kash:ACtAxHheYdA68Rh9S2bPCYrRyQaU3tyzgN9TyUguL11M",
+    "signed": [
+      "did:kash:6TQ5WdYTSTvkWugvCCJxdcDM3bq29YZXn1Yi5xCjAfD5"
+    ],
+    "ghosts": [
+      "did:kash:DnaeR9amB746BYVa57HKxJuWYzcPNf99W7jbAq1Y2gU3V7kq"
+    ],
+    "countersigner": null
+  },
+  "two-parties-and-keys-nobody-holds": {
+    "must": "both",
+    "requester": "did:kash:6tbTkv1jG4E6f8D79xJeaTwSiHtEEjx3HUHBi7HdYer9",
+    "signed": [
+      "did:kash:6tbTkv1jG4E6f8D79xJeaTwSiHtEEjx3HUHBi7HdYer9",
+      "did:kash:DnaetzRPHCRymZ5TuuU2g1qAKSZRicbgZ3GwNE2G71e3JbAF"
+    ],
+    "ghosts": [
+      "did:kash:DnaeYEzYHi6B45THZBUaFQHr996LaevkfJzjtNduavYAzHsn",
+      "did:kash:DnaetXr12BVj6BTaRhtatkoFwruRWqNHRcy5W5kUWvGZi58N"
+    ],
+    "countersigner": "did:kash:DnaetzRPHCRymZ5TuuU2g1qAKSZRicbgZ3GwNE2G71e3JbAF"
+  }
+}

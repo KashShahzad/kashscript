@@ -37,6 +37,7 @@ import { verifyEvent } from "@kashscript/identity-core/signatures";
 import { encodeBase58 } from "@kashscript/identity-core/base58";
 import { deriveDid, type KashDid } from "@kashscript/identity-core/did";
 import type { SignedKashEvent } from "@kashscript/identity-core";
+import { keyOf } from "./key-text";
 
 /** Domain-separation tag for key-rotation signatures. */
 export const KASH_ROTATION_DST = "kash-rotation-v1\n" as const;
@@ -121,7 +122,9 @@ export async function signKeyRotation(
  * Verify that `envelope` is a valid rotation signed by `priorPublicKey`.
  * Confirms (1) the signature verifies under the prior key, (2) the
  * envelope's priorDid matches the prior key, (3) newDid actually derives
- * from the declared newPublicKeyB58 (no successor-key spoofing).
+ * from the declared newPublicKeyB58 (no successor-key spoofing). A successor
+ * that is no Ed25519 key is no link. What this runtime cannot do is not `false`:
+ * without Ed25519 it throws `KashCryptoError` `ALG_UNAVAILABLE`.
  */
 export async function verifyKeyRotation(
   envelope: KeyRotationEnvelope,
@@ -133,13 +136,8 @@ export async function verifyKeyRotation(
 
   // newDid must derive from the declared successor key (binds the named
   // DID to the actual bytes the chain walker will adopt).
-  let successorKey: Uint8Array;
-  try {
-    successorKey = (await import("@kashscript/identity-core/base58")).decodeBase58(envelope.body.newPublicKeyB58);
-  } catch {
-    return false;
-  }
-  if (deriveDid(successorKey) !== envelope.body.newDid) return false;
+  const successorKey = keyOf(envelope.body.newPublicKeyB58);
+  if (successorKey === null || deriveDid(successorKey) !== envelope.body.newDid) return false;
 
   return await verifyEvent(envelope as unknown as SignedKashEvent, priorPublicKey);
 }
@@ -172,12 +170,11 @@ export async function verifyRotationChain(
     if (link.body.seq !== expectedSeq) {
       return { ok: false, breakAt: i, reason: `seq drift at link ${i}: expected ${expectedSeq}, got ${link.body.seq}` };
     }
-    const linkOk = await verifyKeyRotation(link, priorKey);
-    if (!linkOk) {
+    const successorKey = (await verifyKeyRotation(link, priorKey)) ? keyOf(link.body.newPublicKeyB58) : null;
+    if (successorKey === null) {
       return { ok: false, breakAt: i, reason: `link ${i} not signed by the prior key in the chain (or successor-key mismatch)` };
     }
-    const { decodeBase58 } = await import("@kashscript/identity-core/base58");
-    priorKey = decodeBase58(link.body.newPublicKeyB58);
+    priorKey = successorKey;
     expectedSeq += 1;
   }
 

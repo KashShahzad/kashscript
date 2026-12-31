@@ -5,9 +5,19 @@
  * A value is `coefficient × 10^exponent`, both exact. Sums of money therefore
  * never drift (0.1 + 0.2 = 0.3), and every platform — a phone, a browser, a
  * server — computes the same bits. No dependency: BigInt only.
+ *
+ * Arithmetic rounds to 34 digits. **Reading never does (KS-B3):** a text states a
+ * number only where FEEL holds that number exactly, and is counted before
+ * anything reads it, since a claim may hold a text of any length.
  */
 
-const SIGNIFICANT = 34;
+/** The significant digits FEEL's number holds. */
+export const SIGNIFICANT = 34;
+/** The longest text that is read as a number or as a duration: 34 digits, a sign, a point, and room for zeros. A longer one states none. */
+export const MOST_NUMBER_CHARACTERS = 64;
+/** decimal128's own range: the largest number is below 10^6145, and no digit stands past 10^-6176. */
+const MOST_EXPONENT = 6144;
+const LEAST_EXPONENT = -6176;
 const TEN = 10n;
 
 function digitsOf(c: bigint): number {
@@ -17,6 +27,11 @@ function digitsOf(c: bigint): number {
 
 function pow10(n: number): bigint {
   return TEN ** BigInt(n);
+}
+
+/** Whether FEEL holds a number of these digits exactly: they are counted from the first that is not zero to the last that is not. */
+export function holdsDigits(digits: string): boolean {
+  return digits.replace(/^0+/, "").replace(/0+$/, "").length <= SIGNIFICANT;
 }
 
 export class Decimal {
@@ -59,17 +74,22 @@ export class Decimal {
     return new Decimal(c, e);
   }
 
-  /** A FEEL numeric literal or a plain decimal string: `-12`, `3.50`, `.5`, `1e3` (exponent allowed only here, for JSON input). */
+  /**
+   * A FEEL numeric literal or a plain decimal string: `-12`, `3.50`, `.5`, `1e3` (exponent allowed only here, for JSON input).
+   * Null for what is no number, and for one FEEL cannot hold exactly: more than 34 significant digits, a text of more than
+   * {@link MOST_NUMBER_CHARACTERS}, or an exponent decimal128 has not (KS-B3). Never rounded.
+   */
   static parse(text: string): Decimal | null {
+    if (text.length > MOST_NUMBER_CHARACTERS) return null;
     const m = /^([+-])?(\d+)?(?:\.(\d*))?(?:[eE]([+-]?\d{1,6}))?$/.exec(text.trim());
     if (m === null) return null;
     const int = m[2] ?? "";
     const frac = m[3] ?? "";
-    if (int === "" && frac === "") return null;
+    if ((int === "" && frac === "") || !holdsDigits(int + frac)) return null;
     const sign = m[1] === "-" ? -1n : 1n;
     const exp = (m[4] !== undefined ? Number.parseInt(m[4], 10) : 0) - frac.length;
-    const c = BigInt((int || "0") + frac) * sign;
-    return Decimal.of(c, exp);
+    const d = Decimal.of(BigInt((int || "0") + frac) * sign, exp);
+    return d.isZero() || (d.exponent + digitsOf(d.coefficient) - 1 <= MOST_EXPONENT && d.exponent >= LEAST_EXPONENT) ? d : null;
   }
 
   /** A JSON number. NaN and the infinities are not numbers in FEEL. */

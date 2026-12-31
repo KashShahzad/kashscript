@@ -359,7 +359,7 @@ describe("session receipt — two parties, both signatures, pending is never pro
   });
 
   it("two parties are two keys, each under its own spelling: both sign every line (KS-H1)", async () => {
-    // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key named as both parties.
+    // test/ks-h1/review.test.ts holds the other side: one key named as both parties.
     const est = await generateKeyPair();
     const per = await generateP256KeyPair();
     const two = { establishment: deriveDid(est.publicKey), person: `${deriveDidP256(per.publicKey)}#person` };

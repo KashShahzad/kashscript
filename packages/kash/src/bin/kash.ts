@@ -22,6 +22,7 @@
  */
 
 import { Command } from "commander";
+import { isAlgorithmUnsupported, isOutOfRoom } from "@kashscript/attest/errors";
 
 import { runAdd }      from "../commands/add";
 import { runCountersign } from "../commands/countersign";
@@ -126,7 +127,7 @@ async function main(): Promise<void> {
 
   program
     .command("verify <file>")
-    .description("Check a record, bundle, trust list or status list with attest's verifier. Offline; exit 0 PASS · 1 FAILED · 2 usage/IO.")
+    .description("Check a record, bundle, trust list or status list with attest's verifier. Offline; exit 0 PASS · 1 FAILED · 2 usage/IO, or not checkable in this runtime.")
     .option("--trust-publisher <did>", "pin a publisher DID when the file is a trust list (repeatable)", collect, [] as string[])
     .option("--status-list <file>", "hand in a status list, offline (repeatable)", collect, [] as string[])
     // Usage errors exit 2, as attest's own CLI does (commander's default is 1).
@@ -362,7 +363,20 @@ function parseManager(raw: string | undefined): "bun" | "pnpm" | "yarn" | "npm" 
   );
 }
 
+/** What kash says where the machine or the runtime could not do its part. Neither is the file's fault, or the key's (KS-B3). */
+function cannotHere(err: unknown): string | null {
+  const nothingAgainst = "That says nothing against the file or the key.";
+  if (isOutOfRoom(err)) return `This machine had no memory to give for a moment, so kash stopped. ${nothingAgainst} Run it again.`;
+  if (isAlgorithmUnsupported(err)) return `This runtime cannot run a signature algorithm this needs, so nothing was judged. ${nothingAgainst} Run kash in Node 22+ or Bun.`;
+  return null;
+}
+
 main().catch((err) => {
+  const cannot = cannotHere(err);
+  if (cannot !== null) {
+    fail(cannot);
+    process.exit(1);
+  }
   if (err instanceof KashCliError) {
     fail(`${err.message} ${c.gray(`(${err.code})`)}`);
     process.exit(1);

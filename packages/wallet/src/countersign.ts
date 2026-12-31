@@ -32,14 +32,15 @@ import { lookupListing } from "@kashscript/attest/holder";
 import { signBytes } from "@kashscript/attest/signing";
 import { canonicalize, isAlgorithmUnsupported, signEventWith } from "@kashscript/identity-core";
 import { checkArtifact, isPractice, practiceWords, senderWords } from "./check";
-import type { JsonResponse, WalletCore } from "./core";
+import { readIfItCan, type JsonResponse, type WalletCore } from "./core";
 import { acceptorOf, addressNamed, besideKey, COUNTERSIGNABLE_PAYLOAD_TYPES, nameOf, plainWords, readRecord, readRequest, saysOneOf, type ReadRecord } from "./countersign-read";
 import { bytesToBase64 } from "./crypto/bytes";
 import { isWalletError, WalletError } from "./errors";
 import { oneNameOf } from "./keys";
 import { again, agreed, sure } from "./readings";
 import type { HeldEntry } from "./records";
-import type { ProofChoice, Relationship } from "./relationships";
+import { namedBy, type ProofChoice, type Relationship } from "./relationships";
+import { mustBeJudged, rethrowIfOutOfRoom } from "./runtimes-own";
 
 /** What a request to accept a record says, checked, in the wallet's own copy. */
 export interface CountersignView {
@@ -111,7 +112,7 @@ export type CountersignResult =
 export type CountersignSendResult =
   | { readonly status: "needs-choice"; readonly counterparty: string }
   | { readonly status: "off" }
-  /** They answered with a yes: that it arrived, never that they admitted it. `answer` is theirs, read as JSON, or null. */
+  /** They answered with a yes: that it arrived, never that they admitted it. `answer` is theirs, read as JSON, or null where it is none, or this device had no memory to read it. */
   | { readonly status: "sent"; readonly answer: unknown };
 
 type Accepted = Extract<CountersignResult, { readonly status: "signed" }>;
@@ -194,20 +195,21 @@ function slotOf(result: unknown): string | null {
   try {
     const { slot } = result as { readonly slot?: unknown };
     return typeof slot === "string" ? slot : null;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
 
 /**
- * Whether an acceptance in a kept record was made by the key it names, over that record and for its request. attest reads
- * a bundle to its first fault, so one that was withdrawn is kept whatever stands behind its first acceptance: a name
- * anyone could write there, with no signature of theirs. So this one is read alone. One withdrawn before it was made was
- * still made.
+ * Whether an acceptance in a kept record was made by the key it names, over that record and for its request. An attest
+ * before `0.3.0-alpha.14` answered with a bundle's first fault alone, so a phone may hold one that was withdrawn with
+ * anything behind its first acceptance: a name anyone could write there, with no signature of theirs. So this one is
+ * read alone, whatever the bundle's own answer is. One withdrawn before it was made was still made.
  */
 async function wasMade({ bundle, mine }: Kept): Promise<boolean> {
   const { ok, reason, notes } = await verifyCountersignBundle({ ...bundle, acceptances: [mine] });
-  if (reason === "RUNTIME_CANNOT_CHECK") throw new WalletError("RUNTIME_UNSUPPORTED", notes[0] ?? null);
+  mustBeJudged([reason], notes[0]);
   return ok || reason === "WITHDRAWN_BEFORE_SIGNING";
 }
 
@@ -318,7 +320,7 @@ export class Countersign {
     if (res.status < 200 || res.status >= 300) throw new WalletError("ACCEPTANCE_UNCONFIRMED", `they answered ${res.status}`);
     // They have it. A store that refuses this mark leaves the earlier one, which says less and is still true.
     await this.mark(kept.slot, "confirmed").catch(() => undefined);
-    return { status: "sent", answer: res.json };
+    return { status: "sent", answer: readIfItCan(res) };
   }
 
   /** Note on a kept acceptance that it was sent. Once they have answered, it stays so. */
@@ -461,7 +463,7 @@ export class Countersign {
    */
   private async signedByThem(request: SignedCountersignRequest, record: ReadRecord): Promise<string> {
     const report = await verifyCountersignBundle({ formatVersion: COUNTERSIGN_BUNDLE_FORMAT, subject: record.envelope, request, acceptances: [] });
-    if (report.reason === "RUNTIME_CANNOT_CHECK") throw new WalletError("RUNTIME_UNSUPPORTED", report.notes[0] ?? null);
+    mustBeJudged([report.reason], report.notes[0]);
     if (!report.requestSignatureOk || report.requesterDid === null) throw new WalletError("REQUEST_SIGNATURE_INVALID");
     // Every signature on it, not only theirs: what is signed here is handed on with each name beside the person's.
     const resolve = await this.core.trust.resolver();
@@ -470,6 +472,7 @@ export class Countersign {
       try {
         ok = (await verifyEnvelope({ ...record.envelope, signatures: [signature] }, resolve)).ok;
       } catch (e) {
+        rethrowIfOutOfRoom(e);
         if (isAlgorithmUnsupported(e)) throw new WalletError("RUNTIME_UNSUPPORTED", "this runtime cannot check a signature on the record");
       }
       if (!ok) throw new WalletError("SUBJECT_SIGNATURE_INVALID");
@@ -497,9 +500,9 @@ export class Countersign {
    */
   private async placeOf(request: SignedCountersignRequest): Promise<Relationship | null> {
     const requester = nameOf(request.body.requesterDid);
-    const met = [...(await this.core.relationships.list())].sort((a, b) => a.createdAtUnix - b.createdAtUnix || (a.slot < b.slot ? -1 : 1));
-    const named = met.find((r) => r.counterparty === requester) ?? met.find((r) => nameOf(r.counterparty) === requester);
-    if (named !== undefined) return named;
+    const met = await this.core.relationships.inOrder();
+    const named = namedBy(met, requester);
+    if (named !== null) return named;
     const origin = addressNamed(request)?.origin;
     const at = met.find((r) => r.counterparty === origin);
     return (at === undefined ? met : [at]).find((r) => r.theirDid !== null && nameOf(r.theirDid) === requester) ?? null;

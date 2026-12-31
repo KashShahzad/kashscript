@@ -11,7 +11,7 @@
  * values are read for contact details.
  */
 
-import { canonicalize, canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalize, canonicalizeBytes, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { sha256Hex } from "@kashscript/attest/chain";
 import { bareEnvelope, signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "@kashscript/attest/dsse";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
@@ -116,13 +116,15 @@ export async function signAdoption(body: AdoptionBody, rule: ReadRule, signer: D
   return signEnvelope(body, ADOPTION_PAYLOAD_TYPE, signer, { canonical: true });
 }
 
-/** Read a signed adoption offline, from its anchor's DID, against the rule it adopts. Throws `AdoptionError`. */
+/** Read a signed adoption offline, from its anchor's DID, against the rule it adopts. Throws `AdoptionError`; and `ALG_UNAVAILABLE` where this runtime cannot run the anchor's algorithm. */
 export async function readAdoption(envelope: DsseEnvelope, rule: ReadRule): Promise<ReadAdoption> {
   if (envelope?.payloadType !== ADOPTION_PAYLOAD_TYPE) throw new AdoptionError("not an adoption");
   let result;
   try {
     result = await verifyEnvelope(envelope, (keyid) => resolveVerificationKey(keyid));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err; // nothing was judged, so nothing is said of the adoption (KS-B2)
     throw new AdoptionError("the envelope does not read");
   }
   if (result.payloadJson === undefined) throw new AdoptionError("the envelope does not read");

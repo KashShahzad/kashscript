@@ -15,6 +15,7 @@
  * a page shows (§3 G1's bound). A leaked link is a holder.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { AttestError } from "../errors";
 import { bytesToBase64Url } from "../ed25519";
 import { partBytes, partText } from "../one-spelling";
@@ -31,10 +32,9 @@ export const PAGE_SEAL_INFO = "kash-page-artefact-v1" as const;
 /** The JWE protected header, exactly: a direct key, AES-256-GCM. */
 export const PAGE_SEAL_HEADER = { alg: "dir", enc: "A256GCM" } as const;
 
-const enc = new TextEncoder();
 const dec = new TextDecoder();
 const bs = (b: Uint8Array): BufferSource => b as unknown as BufferSource;
-const PROTECTED_B64U = bytesToBase64Url(enc.encode(JSON.stringify(PAGE_SEAL_HEADER)));
+const PROTECTED_B64U = bytesToBase64Url(utf8(JSON.stringify(PAGE_SEAL_HEADER)));
 const TAG_BYTES = 16;
 const IV_BYTES = 12;
 
@@ -42,7 +42,7 @@ const IV_BYTES = 12;
 export async function pageKeyOf(disclosure: string): Promise<CryptoKey> {
   const ikm = await crypto.subtle.importKey("raw", bs(utf8(disclosure)), "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: bs(new Uint8Array(32)), info: bs(enc.encode(PAGE_SEAL_INFO)) },
+    { name: "HKDF", hash: "SHA-256", salt: bs(new Uint8Array(32)), info: bs(utf8(PAGE_SEAL_INFO)) },
     ikm,
     { name: "AES-GCM", length: 256 },
     false,
@@ -57,14 +57,14 @@ export async function pageKeyOf(disclosure: string): Promise<CryptoKey> {
 export async function sealArtefact(disclosure: string, artefact: unknown): Promise<string> {
   const key = await pageKeyOf(disclosure);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const plain = enc.encode(JSON.stringify(bareArtefact(artefact)));
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: bs(iv), additionalData: bs(enc.encode(PROTECTED_B64U)), tagLength: TAG_BYTES * 8 }, key, bs(plain)));
+  const plain = utf8(JSON.stringify(bareArtefact(artefact)));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: bs(iv), additionalData: bs(utf8(PROTECTED_B64U)), tagLength: TAG_BYTES * 8 }, key, bs(plain)));
   const ciphertext = sealed.slice(0, sealed.length - TAG_BYTES);
   const tag = sealed.slice(sealed.length - TAG_BYTES);
   return `${PROTECTED_B64U}..${bytesToBase64Url(iv)}.${bytesToBase64Url(ciphertext)}.${bytesToBase64Url(tag)}`;
 }
 
-/** Open a sealed artefact with its disclosure. Null when it does not open: another disclosure, another header, changed bytes, a part in another spelling than RFC 7515's (KS-A1e). Never throws. */
+/** Open a sealed artefact with its disclosure. Null when it does not open: another disclosure, another header, changed bytes, a part in another spelling than RFC 7515's (KS-A1e). Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function openArtefact(disclosure: string, sealed: string): Promise<unknown> {
   try {
     const parts = sealed.trim().split(".");
@@ -82,9 +82,10 @@ export async function openArtefact(disclosure: string, sealed: string): Promise<
     joined.set(ciphertext, 0);
     joined.set(tag, ciphertext.length);
     const key = await pageKeyOf(disclosure);
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bs(iv), additionalData: bs(enc.encode(protectedB64u)), tagLength: TAG_BYTES * 8 }, key, bs(joined));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bs(iv), additionalData: bs(utf8(protectedB64u)), tagLength: TAG_BYTES * 8 }, key, bs(joined));
     return bareArtefact(JSON.parse(dec.decode(new Uint8Array(plain))));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

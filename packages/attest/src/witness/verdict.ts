@@ -7,6 +7,7 @@
  * time.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { base64ToBytes } from "../ed25519";
 import { verifyOpenTimestamps, type BitcoinHeader } from "./ots";
 import { verifyRfc3161Digest } from "./rfc3161";
@@ -67,7 +68,8 @@ export async function witnessVerdictsFor(witnesses: readonly unknown[], digestHe
     let bytes: Uint8Array;
     try {
       bytes = base64ToBytes(w.proofBase64);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       out.push({ kind: w.kind, state: "invalid", timeUnix: null, digestOk: false, by: "nobody", detail: "the proof is not base64" });
       continue;
     }
@@ -79,7 +81,8 @@ export async function witnessVerdictsFor(witnesses: readonly unknown[], digestHe
     if (opts.verifyRfc3161Signature !== undefined) {
       try {
         signatureVerified = await opts.verifyRfc3161Signature(bytes, digestHex);
-      } catch {
+      } catch (err) {
+        rethrowIfOutOfRoom(err);
         signatureVerified = false;
       }
     }

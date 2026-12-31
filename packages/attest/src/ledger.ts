@@ -18,7 +18,7 @@
  * was stale — the M5 ledger reconciled actor DIDs to base58 `did:kash`.
  */
 
-import { signEvent, signEventWith, verifyEvent } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom, signEvent, signEventWith, verifyEvent } from "@kashscript/identity-core";
 import { AttestError, TamperError } from "./errors";
 import { GENESIS_PREV_HASH, chainBlockHash } from "./chain";
 
@@ -122,7 +122,9 @@ export interface LedgerSignaturePayload {
 const HEX_128 = /^[0-9a-f]{128}$/;
 
 /** Verify a ledger row's Ed25519 signature over the `{header,body}` envelope
- *  under `oreoasis-ledger-v1\n`. Returns `true` or throws {@link LedgerSignatureError}. */
+ *  under `oreoasis-ledger-v1\n`. Returns `true` or throws {@link LedgerSignatureError}.
+ *  A runtime that has no Ed25519 judged nothing, and throws identity-core's
+ *  `ALG_UNAVAILABLE`, which says nothing of the row (KS-B3). */
 export async function verifyLedgerSignature(input: {
   readonly signatureWire: string;
   readonly payload: LedgerSignaturePayload;
@@ -171,6 +173,8 @@ export async function verifyLedgerSignature(input: {
   try {
     ok = await verifyEvent(event, actor.publicKeyBytes);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err;
     throw new LedgerSignatureError(
       "VERIFY_THREW",
       `verifyEvent raised: ${err instanceof Error ? err.message : "unknown"}`,
@@ -230,6 +234,10 @@ export interface ForensicScanReport {
  * The recomputed payload is exactly `{ sessionId, stepIndex, actorDid,
  * payloadMutation, signature }` (the signature IS folded into the chain hash).
  * `nowIso` is injectable so callers can keep the report deterministic.
+ *
+ * On a runtime that has no Ed25519 the scan stops at the first row whose
+ * signature it would check, with `ALG_UNAVAILABLE` and never a
+ * {@link TamperError}: that row was not judged (KS-B3).
  */
 export async function forensicConsistencyScan(
   sessionId: string,
@@ -278,6 +286,8 @@ export async function forensicConsistencyScan(
         didRegistry,
       });
     } catch (err) {
+      rethrowIfOutOfRoom(err);
+      if (isAlgorithmUnsupported(err)) throw err;
       const reason = err instanceof LedgerSignatureError ? err.reason : "VERIFY_THREW";
       throw new TamperError("SIGNATURE_VERIFY_FAILED", i, `row signature failed (${reason})`);
     }

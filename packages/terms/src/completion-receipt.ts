@@ -42,6 +42,8 @@ import {
   encodeHex,
   isKashDid,
   parseDid,
+  rethrowIfOutOfRoom,
+  rethrowIfUnavailable,
   signEvent,
   verifyEvent,
   type KashDid,
@@ -198,9 +200,13 @@ export interface VerifyCompletionReceiptResult {
  *
  * Returns `{ valid: false, reason }` for a wrong DST, a malformed signature, or
  * a signature that does not verify. Throws `TermsError("INVALID_RECEIPT")`
- * (or `WRONG_DID`) only for a structurally malformed receipt — so a
+ * (or `WRONG_DID`) for a structurally malformed receipt — so a
  * `valid: true` result GUARANTEES a structurally complete claim that
  * {@link canReview} can rely on.
+ *
+ * A runtime that judged nothing says nothing of the receipt: where it cannot run
+ * Ed25519 identity-core's `ALG_UNAVAILABLE` is thrown, and where it could not make
+ * room its own error comes through as itself (KS-B3).
  */
 export async function verifyCompletionReceipt(
   signed: SignedCompletionReceipt,
@@ -219,7 +225,9 @@ export async function verifyCompletionReceipt(
   let ok: boolean;
   try {
     ok = await verifyEvent(signed, pubkey);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519");
     // A malformed signature field (undecodable sig, unknown alg) is a failed
     // verification, not a structural receipt error — honour the typed contract.
     return { valid: false, claim: signed.body, issuer, reason: "signature is malformed or does not verify." };

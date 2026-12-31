@@ -11,6 +11,7 @@
  * `verifyBatchItems` takes the batch's items file and checks every item against the root.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes } from "../chain";
 import type { AttestationBody } from "../attestation/lexicon";
 import { MAX_DRAW_GAP, SEED_MIN_WORK_BITS, checkDrawBlocks } from "./beacon";
@@ -104,6 +105,7 @@ export async function verifyBatchItems(batch: Batch, file: BatchItemsFile): Prom
       const tree = await itemTree(file.salt, file.digests);
       if (tree.root !== batch.seal.root) problems.push("these items, under this salt, do not make the seal's root — an item was changed, swapped, added or left out");
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       problems.push(e instanceof Error ? e.message : String(e));
     }
   }

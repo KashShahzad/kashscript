@@ -28,7 +28,9 @@ code that seeds it (Oreoasis, Duedale, Indusland), never invented.
 - **`log`** — the trust log ([`specs/trust-log.md`](../../specs/trust-log.md)): four closed entries behind a guard, the salted record hash, checkpoints signed by the log's key, inclusion and consistency proofs, the time verdict that catches a backdated claim (`CLAIMED_BEFORE_WITNESS`), and `auditLog`, which rebuilds a log from its entries alone and compares a mirror. Pure: no file, no socket. **`log-files`** reads and writes a log's folder, and **`openssl`** checks an RFC 3161 token's signature against a root you name; both are Node only.
 - **`signing`** — the one seam every DSSE and JWS signature goes through: Ed25519 or ES256, from a key's own bytes or through a callback for a key held elsewhere — a phone's chip, a key service — whose signature is checked before it is used. `SIGNATURE_PROFILES` names what may sign, and every JOSE header is checked against it before a key is touched; ML-DSA-65 is reserved, not built.
 - **`ledger`** — verify a signed action-ledger row + the forensic chain scan (`forensicConsistencyScan`).
-- **`bundle`** — verify a DSSE audit bundle end to end (signature + chain + anchor).
+- **`bundle`** — verify a DSSE audit bundle end to end (its envelope's own type, signature + chain + anchor).
+- **`errors`** — attest's error types, and what tells the runtime's own failure from a record's fault: `isOutOfRoom`,
+  `rethrowIfOutOfRoom`, `isAlgorithmUnsupported`, `rethrowIfUnavailable` and `notJudged` (KS-B3).
 - **`countersign`** — the two-signature bundle and its offline verifier. A record signed only by the
   party it describes is self-attestation; `verifyCountersignBundle` checks that a *second, independent*
   key signed the same bytes, with no key material, no service and no lookup (ECOSYSTEM d26, d41).
@@ -126,7 +128,8 @@ Auto-detects and verifies **offline** a countersign bundle (a cohort record is o
 profile as well), a holder export, a trust list, a status list, an SD-JWT (a predicate or thank-you,
 held or presented), an attestation copy or record of truth, a declared decision, a session receipt, an
 ask, a DSSE audit bundle, an Every-Rupee report, or an Indus token. Exit codes: `0` PASS · `1`
-verification FAILED (tamper) · `2` usage/IO · `3` INTEGRITY ONLY — a DSSE audit bundle or an
+verification FAILED (tamper) · `2` usage/IO, or this runtime cannot run a signature algorithm the file
+needs: nothing is printed about the file then, and nothing is said against it · `3` INTEGRITY ONLY — a DSSE audit bundle or an
 Every-Rupee report checked with no `--key` is consistent with itself, and its only key came from
 inside the file, so it says nothing about who signed it (AU-3, A7-06). Public-log inclusion
 (`rekor-cli` / `ots verify`) is delegated and printed as next-steps. `--check-status` is the only flag
@@ -149,7 +152,8 @@ receipt compares its two parties by the key each names, never by its spelling, a
 record's issuer side and counterparty side, each its party and the delegate that signed for it, share
 no key, compared by name and by the key each signature was checked with. A name that is a key — a
 `did:kash` or `did:key` — is held to that key wherever attest reads one (an audit bundle reports
-`SIGNER_MISNAMED`), and a key read from the file is always reported as one (`selfAsserted`).
+`SIGNER_MISNAMED`), and a key read from the file is always reported as one (`selfAsserted`). An audit
+bundle signed under another envelope type than its own is `PAYLOAD_TYPE_MISMATCH` (KS-B3).
 
 Since KS-Q4 (2026-11-18) a presented SD-JWT is checked only with `--audience` and `--nonce`, the
 identifier you are and the nonce you sent, and its binding must be within `--max-age` seconds
@@ -204,12 +208,13 @@ attest verify countersign-bundle.json
 
 ## In a bundle
 
-A release that bundles this package gets the smaller size by defining `KASH_DIAG` as `false` in its build (`define: { KASH_DIAG: "false" }` in Bun or esbuild): every browser export, minified and gzipped, is then 94,116 bytes. One that does not define it behaves as before and carries a little more than before: 102,400 bytes, from 101,518.
+A release that bundles this package gets the smaller size by defining `KASH_DIAG` as `false` in its build (`define: { KASH_DIAG: "false" }` in Bun or esbuild): every browser export, minified and gzipped, is then 95,863 bytes in `0.3.0-alpha.14`. One that does not define it behaves as before, and carries 104,177 bytes.
 
 ## Changes
 
 | Version | Date | Change |
 |---|---|---|
+| **0.3.0-alpha.14** | 2026-12-26, and 2026-12-27 | **What counts as a checked acceptance (KS-B2; [`specs/countersign.md`](../../specs/countersign.md) v1.6, [`specs/holder-contract.md`](../../specs/holder-contract.md) v1.4.11).** **A countersign report says more:** `reasons`, every fault with the bundle, and in each acceptance's entry `index`, its place in `bundle.acceptances`. Name a countersigner only from an entry whose own `ok` and `independent` are both true (the requester's own acceptance can have `ok` too), and find its bundle's entry by `index`, never by its place in the report. **What a caller can meet:** a withdrawn bundle in which something else is wrong is refused for that, and is no longer kept as withdrawn · a request whose window is not two numbers was never open · a party may be named by `did:key` · of one issuer's status lists the newest decides, and of two issuers' the more careful reading, whatever order they come in · **where the runtime has no memory its own error is thrown,** and no record is judged by it (`isOutOfRoom` in `@kashscript/identity-core` knows it) · **where it lacks an algorithm,** a bundle in an export is `RUNTIME_CANNOT_CHECK`, where it was `SIGNATURE_INVALID`, and `verifyAttestationRecord` and `findMarkRevocation` throw `ALG_UNAVAILABLE`, where they answered `MALFORMED` and that nobody had revoked it. `./holder` exports `DEEPEST_JSON` and `nestsTooDeep`, its bound on nesting. Takes `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.5.0-alpha.0`). No format, tag, code or signature changed.<br>**What its fresh read left (KS-B3; [`specs/attest.md`](../../specs/attest.md) lists it whole).** **What a caller can meet:**<br>• **More readers say that this runtime lacks an algorithm,** where they blamed the record. `verifyPredicatePresentation`, `verifyThankYou`, `verifyRedemption`, `shownOnPage`, `openPage`, `verifyLogInclusion`, `verifyLogConsistency` and `auditLog` have a new reason, `RUNTIME_CANNOT_CHECK`: a caller that shows any reason as a failure of the record shows this one as *not checked*. `verifyLedgerSignature`, `forensicConsistencyScan`, `verifyAuditBundle`, `verifyHeldRecord`, `verifyTrustList`, `verifyStatusList`, `verifyEnvelope` and `copyClaimsOfCountersigned` throw an error whose code is `ALG_UNAVAILABLE`. Catch it apart from the rest, and never as *no*.<br>• **`attest verify`** ends with exit 2 for such a file, where it printed `FAIL` and ended with 1.<br>• **`checkStatus`** given `nowSec` reads a list dated more than 300 seconds ahead beside the newest of the others, and an older list's withdrawal stands beside a newer list that says nothing.<br>• **`verifyAuditBundle`** answers `PAYLOAD_TYPE_MISMATCH` for an export signed under another envelope type.<br>• **`verifyCountersignBundle`** refuses a withdrawal that is no object, and a window whose ends no clock reaches.<br>• **`opensslRfc3161Check`**'s check throws where openssl was not started or gave no verdict, where it answered `false`.<br>New exports: `notJudged` and identity-core's four helpers from `./errors`, `CLOCK_SKEW_SEC` and `issuerSignedList` from `./holder`, `NOT_JUDGED_HERE` from `./attestation`. |
 | **0.3.0-alpha.13** | 2026-12-24 | **A host's release may fold the developer sentences (KS-B1; ADR-0043, point 4).** One that defines `KASH_DIAG` false gets a coded error as its code with no sentence, a refusal's words empty beside its code, and a report's note that quotes a thrown error ending at its colon. Every verdict, code and field name is the same. **A release that defines nothing meets no change:** no condition, code, format or signature moved. |
 | **0.3.0-alpha.12** | 2026-12-24 | **Not published by itself: `0.3.0-alpha.13` carries it, so what follows is new to a caller of `0.3.0-alpha.11`.** A declared decision (`./attestation`, the profile `decision.declared/1`), and readers that refuse inputs `alpha.11` read: a credential's own `nbf` and `exp`, a member named twice, anything nested past 64 levels, a status list longer than the reader's bound. An envelope member DSSE does not define is ignored, so such a record has a new id. See [`specs/attest.md`](../../specs/attest.md) and [ADR-0050](../../docs/adr/0050-a-declared-decision-is-an-organisations-own-assurance-on-one-receipt-and-the-sd-jwt-reader-judges-a-credentials-nbf-and-exp.md). |
 

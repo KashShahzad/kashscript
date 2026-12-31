@@ -18,6 +18,7 @@ import { signEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import type { WalletCore } from "./core";
 import { utf8 } from "./crypto/bytes";
 import { WalletError } from "./errors";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 
 /**
  * The payload types a holder signs through the wallet. Each is a `dsse-type`
@@ -63,7 +64,8 @@ export class Signing {
     let size: number;
     try {
       size = utf8(JSON.stringify(payload)).length;
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       throw new WalletError("SIGN_REFUSED", "the payload is not JSON");
     }
     if (size > MAX_SIGNED_PAYLOAD_BYTES) throw new WalletError("SIGN_REFUSED", `the payload is ${size} bytes; the limit is ${MAX_SIGNED_PAYLOAD_BYTES}`);

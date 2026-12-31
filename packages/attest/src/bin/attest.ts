@@ -21,6 +21,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { isLogConsistencyProof, isLogInclusionProof, verifyCheckpoint, verifyLogConsistency, verifyLogInclusion, auditLog, DEFAULT_MAX_BATCH_DELAY_SEC, DST_LOG_CHECKPOINT, type CheckpointReport, type LogAuditReport, type LogConsistencyReport, type LogInclusionReport } from "../log";
 import { readLogDirectory } from "../log/files";
 import type { BitcoinHeader, WitnessVerdict } from "../witness/verdict";
@@ -65,6 +66,7 @@ import {
   ATTESTATION_VCT,
   DECLARED_DECISION_PROFILE,
   NOT_DISCLOSED,
+  NOT_JUDGED_HERE,
   isDeclaredDecision,
   shownOnPage,
   verifyAttestationRecord,
@@ -201,7 +203,9 @@ one in instead, offline.
 Every verdict is followed, just before RESULT, by three plain lines: who signed,
 what was checked, and what this does not prove. A PASS is never read alone.
 
-Exit: 0 = PASS | 1 = verification FAILED (tamper) | 2 = usage/IO error
+Exit: 0 = PASS | 1 = verification FAILED (tamper)
+      2 = usage/IO error, or this runtime cannot run a signature algorithm the
+          file needs: nothing is printed of it then, and nothing said against it
       3 = INTEGRITY ONLY — a DSSE audit bundle or Every-Rupee report checked with no
           --key: consistent with itself, but its only key came from inside the file`;
 
@@ -235,6 +239,17 @@ function printPlain(layer: PlainLayer, ok: boolean): void {
 function die(code: number, msg: string): never {
   process.stderr.write(msg + "\n");
   process.exit(code);
+}
+
+/**
+ * Ends the command where all a report says is that this runtime could not check: nothing was judged, so no line of the
+ * file is printed as a failure, and the exit is the one it has where a file cannot be read (KS-B3).
+ */
+function judgedHere(found: readonly (string | null)[]): void {
+  const said = found.filter((r) => r !== null);
+  if (said.length > 0 && said.every((r) => r === "RUNTIME_CANNOT_CHECK")) {
+    die(2, "not checked: this runtime cannot run a signature algorithm this file needs. That says nothing against the file: check it in Node 22+ or a current browser");
+  }
 }
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
@@ -290,7 +305,8 @@ function issuerIn(text: string): string | null {
     const { payload } = JSON.parse(text) as { payload: string };
     const { issuer } = JSON.parse(Buffer.from(payload, "base64").toString("utf8")) as { issuer?: unknown };
     return typeof issuer === "string" ? issuer : null;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -881,6 +897,7 @@ async function main(): Promise<void> {
       ...(mirror !== undefined ? { mirror } : {}),
       ...(rfc !== null ? { verifyRfc3161Signature: rfc.check } : {}),
     });
+    judgedHere(report.faults.map((f) => f.code));
     printLogAudit(report, rfc);
     process.exit(report.ok ? 0 : 1);
   }
@@ -916,6 +933,7 @@ async function main(): Promise<void> {
       statusLists.push(await verifyStatusList(JSON.parse(readFileSync(f, "utf8")) as DsseEnvelope, { resolveKey, ...asOf }));
     }
     const first = await verifySdJwt(trimmed, { resolveKey, requireKeyBinding: false, ...asOf });
+    judgedHere([first.reason]);
     const entry = statusEntryOf(first.claims);
     if (args.checkStatus && entry !== null && !statusLists.some((l) => l.ok && l.id === entry.statusListCredential)) {
       for (const f of await fetchStatusLists([entry.statusListCredential], globalThis.fetch as unknown as FetchLike)) {
@@ -960,6 +978,7 @@ async function main(): Promise<void> {
           die(2, `cannot read --artifact ${args.artifact}: ${(e as Error).message}`);
         }
         page = await shownOnPage(trimmed, [artefact], { resolveKey, ...asOf });
+        if (page.why === NOT_JUDGED_HERE) judgedHere(["RUNTIME_CANNOT_CHECK"]);
       }
       // A disclosed record that names no artefact handed in is a failure; a record not disclosed is simply not shown.
       const mismatch = page !== null && page.view !== null && page.view.record !== undefined && page.shown === null;
@@ -994,10 +1013,12 @@ async function main(): Promise<void> {
     // the same checks, then the profile's. Every other bundle prints as before.
     if (isCohortRecord(obj)) {
       const report = await verifyCohortRecord(obj);
+      judgedHere([...report.countersign.reasons, ...report.violations.map((v) => v.code)]);
       printCohort(report);
       process.exit(report.ok ? 0 : 1);
     }
     const report = await verifyCountersignBundle(obj);
+    judgedHere(report.reasons);
     printCountersign(report);
     process.exit(report.ok ? 0 : 1);
   }
@@ -1007,6 +1028,7 @@ async function main(): Promise<void> {
   if (isHolderExport(obj)) {
     const base = { pinnedPublishers: args.trustPublishers, rawText: raw, ...(args.at !== undefined ? { nowSec: args.at } : {}) };
     let report = await verifyHolderExport(obj, base);
+    judgedHere(report.reasons);
     if (args.checkStatus) {
       const wanted = report.records
         .filter((rec) => rec.status.state === "unknown" && rec.status.listId !== null && rec.status.asOfUnix === null)
@@ -1016,6 +1038,7 @@ async function main(): Promise<void> {
         for (const f of fetched) if (f.error !== null) out(`status fetch ${f.url}: ${f.error}`);
         const envelopes = fetched.flatMap((f) => (f.envelope === null ? [] : [f.envelope]));
         report = await verifyHolderExport(obj, { ...base, fetchedStatusLists: envelopes });
+        judgedHere(report.reasons);
       }
     }
     printHolderExport(report);
@@ -1025,6 +1048,7 @@ async function main(): Promise<void> {
   // 2a'''. A session receipt, and an ask. Neither has a top-level payloadType.
   if (isSessionReceipt(obj)) {
     const report = await verifySessionReceipt(obj);
+    judgedHere(report.faults.map((f) => f.fault));
     printSession(report);
     process.exit(report.ok ? 0 : 1);
   }
@@ -1043,16 +1067,19 @@ async function main(): Promise<void> {
       headers: loadHeaders(args.headerFiles),
       ...(rfc !== null ? { verifyRfc3161Signature: rfc.check } : {}),
     });
+    judgedHere([report.reason]);
     printLogInclusion(report, rfc, allowance);
     process.exit(report.ok ? 0 : 1);
   }
   if (isLogConsistencyProof(obj)) {
     const report = await verifyLogConsistency(obj);
+    judgedHere([report.reason]);
     printLogConsistency(report);
     process.exit(report.ok ? 0 : 1);
   }
   if (o.payloadType === DST_LOG_CHECKPOINT) {
     const report = await verifyCheckpoint(obj);
+    judgedHere([report.reason]);
     printCheckpoint(report);
     process.exit(report.ok ? 0 : 1);
   }

@@ -31,8 +31,8 @@ Whatever DSSE envelope a holder already signs. **No new `payloadType`, no new DS
 The countersignature is an ordinary second entry in `signatures[]`, over `PAE(payloadType, payload)` —
 the byte-identical bytes the first signature covered.
 
-Both keys resolve from the `keyid` strings alone: `did:kash` is self-certifying, so verification takes
-**no key material, no registry and no network** (d28).
+Both keys resolve from the `keyid` strings alone: a `did:kash` and a `did:key` are self-certifying, so
+verification takes **no key material, no registry and no network** (d28).
 
 ### The four Kash-Event DSTs
 
@@ -94,21 +94,21 @@ attest verify countersign-bundle.json      # no --key, no network, no service
 Exit 0 = PASS, 1 = FAIL, 2 = usage/IO (attest's exit 3, INTEGRITY ONLY, belongs to audit bundles and
 reports whose only key came from the file — never to a countersign bundle, whose keys are
 self-certifying). The checks, all offline: ≥2 **distinct keys** on the subject — **counted by the key a
-keyid resolves to, never by its spelling**: `did:kash:X` and `did:kash:X#c` are one signer, and the
-report names every signer in canonical form (AU-3, A7-02) · the request signed by its named
+keyid resolves to, never by its spelling**: `did:kash:X`, `did:kash:X#c` and the `did:key` of the same
+key are one signer, and the report names every signer in canonical form (AU-3, A7-02; KS-B2) · the request signed by its named
 `requesterDid` · the request describes this envelope (type + digest) · each acceptance signed by its
 named `countersignerDid`, binding this request and this subject · `issuedAtUnix ≤ signedAtUnix ≤
 expiresAtUnix` · the countersigner's key among the subject's verified keys · **the countersigner is
 not the requester**: the requester's own acceptance is a signature over its own claim, reported
 `independent: false` and never a countersignature, and a bundle whose only verifying acceptance is the
 requester's fails as `COUNTERSIGNER_IS_REQUESTER` (d26) · a presented withdrawal dated before a signing
-→ `WITHDRAWN_BEFORE_SIGNING` · key claims verified as a pair · `keyCustody` read exactly —
+→ `WITHDRAWN_BEFORE_SIGNING`, the bundle's reason only where nothing else is wrong (KS-B2, below) · key claims verified as a pair · `keyCustody` read exactly —
 `subject-generated`, `delegated-mint`, or `unknown` for an acceptance that states neither — and only
 the first is subject-held (A7-05). Whether the requester signed the subject is reported
 (`requesterSignedSubject`), not required: a cohort record's requester does, an organisation requesting
 on its doer's record does not. **Every input returns a report** — `MALFORMED_BUNDLE` for what cannot
 be read, a junk sibling signature or a subject that is not JSON included — and nothing is thrown
-(A7-04).
+(A7-04) but the runtime's own failure to make room (KS-B2, below).
 
 **Only keys somebody is shown to hold are counted (KS-H1, 2026-12-04).** A P-256 (ECDSA) signature
 does not by itself show which key made it. So a key whose signature over the subject verifies is
@@ -129,9 +129,54 @@ beyond those it expects reads the subject envelope's own signatures with `verify
 cohort profile does, and never takes the report's list for all of them. A reader that has a sentence
 for every reason needs one for `KEY_NOT_SHOWN_HELD`.
 
+**What a reader may take from the report (KS-B2, 2026-12-26).**
+
+- **A withdrawal hides no other fault.** `WITHDRAWN_BEFORE_SIGNING` is the report's `reason` only where
+  nothing else is wrong with the bundle. So a holder that keeps such a bundle as *withdrawn* keeps no
+  acceptance that does not check. `reasons` lists every fault, each once, in the order found, and is
+  empty exactly when `ok` is true.
+- **Each acceptance has its own verdict and its own place.** Whoever names a countersigner takes it from
+  an entry whose own `ok` and `independent` are both true: the requester's own acceptance can have `ok` too,
+  and is no countersignature. An entry's `index` is its place in `bundle.acceptances`. Its place in the
+  report's list is not: what is no acceptance at all has no entry there.
+- **A party is named by `did:kash` or by `did:key`,** two spellings of one key ([did-kash.md](did-kash.md)
+  §2), wherever it asks, accepts, withdraws or signs the record. The report gives every name in its
+  canonical `did:kash`.
+- **A window is two times.** A request with anything but a number at either end was never open, nor was one
+  whose end is a number past every date (KS-B3). Each acceptance of it is `SIGNED_OUTSIDE_WINDOW`, and
+  `acceptCountersignRequest` refuses it before the key is asked.
+- **One key signs one record once.** `acceptCountersignRequest` compares names by the key they name, so a
+  key that signed under one spelling is `ALREADY_COUNTERSIGNED` under any other, the requester's own key
+  included. It looks at the window again after the key has signed, and hands nothing back where the window
+  has ended. Under a name that names no key (a `did:web`, a label) it knows the key's earlier signature by
+  checking it with that key (KS-B3).
+- **A reader that has no memory says so.** Where the runtime itself cannot make room,
+  `verifyCountersignBundle` throws the runtime's own error and gives no verdict: *could not read* is never
+  *no*. Every input a stranger can send still returns a report.
+
+**What a key signs for, and what a withdrawal says (KS-B3, 2026-12-27).**
+
+- **A key signs only for a request that this check would take.** Before the key is asked for anything,
+  `acceptCountersignRequest` asks two things more, by this same check over the request alone. The one it names
+  as its requester signed it as it stands, or the answer is `REQUEST_SIGNATURE_INVALID`. It is open for no
+  longer than ninety days, or the answer is `REQUEST_WINDOW_TOO_LONG`. Until then it signed for both: a person
+  was asked with words that nobody stood behind, or gave a signature that every reader then refused.
+- **It signs under its own name.** A `did` that names another key than the public key handed in beside it is a
+  fault of the caller's, and throws (`KS_IDENTITY_MALFORMED_PAYLOAD`, on `signingKey`). A name that names no
+  key is the caller's to give, as before. A seed that is not that public key's is the same fault: what it
+  signs is checked under the public key before anything is handed back, as a key service's answer is.
+- **It throws where it could not judge.** Where the runtime cannot run the requester's algorithm, the error's
+  code is `ALG_UNAVAILABLE`, and nothing is signed.
+- **What stands in a withdrawal's place and is none** does not verify, as an altered one does not:
+  `WITHDRAWAL_SIGNATURE_INVALID`, with `withdrawalSignatureOk` false. It was reported as presented, with no fault.
+- **A withdrawal its requester signed whose time is no number** has no effect, and a note says that its time
+  does not read, so that nobody takes the silence for *it came later*.
+- **A key claim the runtime could not check** is not called invalid: the report's reasons name
+  `RUNTIME_CANNOT_CHECK` alone.
+
 **Presenting it at a door (KS-Q11, 2026-11-08):** a door's rule may name the bundle's holder as its countersigner — the one key whose acceptance here verifies, less the requester — so the party who accepted, not the one who asked, signs the presentation's binding. [rule.md](rule.md) §2.1 holds the rule; `@kashscript/predicate`'s `artifactHolderOf` reads it.
 
-**Approval links have a ceiling, and every signer takes a key service (KS-Q4, 2026-11-18):** a request whose window from `issuedAtUnix` to `expiresAtUnix` exceeds 90 days fails as `REQUEST_WINDOW_TOO_LONG`. `COUNTERSIGN_MAX_TTL_SECONDS` now lives in attest and identity-server's ceremony imports it, so the maker and the checker cannot drift (d84 P6: short-lived approval links). identity-server's `createCountersignRequest`, `acceptCountersignRequest`, `withdrawCountersignRequest` and `claimCountersignKey` take a key held elsewhere — a key service's `sign(bytes)` — beside a seed. The answer is checked under the public key before anything is made, and the bytes equal the seed path's (Indorania ADR-0003's first finding). A withdrawal's window is read with the status verdict ([holder-contract.md](holder-contract.md) §4), and an anchored withdrawal list gives it a witnessed time ([trust-log.md](trust-log.md)).
+**Approval links have a ceiling, and every signer takes a key service (KS-Q4, 2026-11-18):** a request whose window from `issuedAtUnix` to `expiresAtUnix` exceeds 90 days fails as `REQUEST_WINDOW_TOO_LONG`. `COUNTERSIGN_MAX_TTL_SECONDS` now lives in attest and identity-server's ceremony imports it, so the maker and the checker cannot drift (d84 P6: short-lived approval links). A signer is not asked to sign for a longer one either (KS-B3, above). identity-server's `createCountersignRequest`, `acceptCountersignRequest`, `withdrawCountersignRequest` and `claimCountersignKey` take a key held elsewhere — a key service's `sign(bytes)` — beside a seed. The answer is checked under the public key before anything is made, and the bytes equal the seed path's (Indorania ADR-0003's first finding). A withdrawal's window is read with the status verdict ([holder-contract.md](holder-contract.md) §4), and an anchored withdrawal list gives it a witnessed time ([trust-log.md](trust-log.md)).
 
 **A copy for each verifier (RW-15, 2026-11-23):** a countersigned record that checks has a copy — an SD-JWT VC under the attestation's `vct`, read as *receipt · accepted* ([attestation](attestation/README.md) §2.4a; `@kashscript/attest/attestation`'s `copyClaimsOfCountersigned`) — issued by a party to the record (a subject signer that is not the countersigner, or the requester) and never by the counterparty. The copy's `record` is this bundle's `subjectDigestSha256`, the digest the acceptance bound, behind a salt fresh in every copy; the counterparty's key, its custody and its acceptance are never in it. Two verifiers' copies share nothing to join on; the bundle itself, shown raw, still links by its bytes (the honest line above). A withdrawn request, a stopped record and a record that ends before the copy's lifetime get no copy. `attest verify <copy> --artifact <bundle>` says whether a copy's disclosed record names this bundle — and says *not shown* when the record was not disclosed, which is the page's rule (§2.4b).
 
@@ -180,6 +225,7 @@ acceptCountersignRequest(input): Promise<AcceptCountersignRequestResult>
 //   input:  { request, subject, signingKey, nowSec? }
 //   ok:     { envelope /* subject + 2nd signature */, acceptance, countersignerDid }
 //   not ok: REQUEST_EXPIRED | REQUEST_NOT_YET_VALID | SUBJECT_MISMATCH | ALREADY_COUNTERSIGNED
+//           | REQUEST_SIGNATURE_INVALID | REQUEST_WINDOW_TOO_LONG          (from 0.3.0-alpha.2)
 
 declineCountersignRequest(input?): { ok: true, recorded: false }
 withdrawCountersignRequest({ request, requesterPrivateKey, nowSec? }): Promise<SignedCountersignWithdrawal>
@@ -233,6 +279,8 @@ of the key it resolves to, so a consumer's own string comparisons compare keys.
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.7** | 2026-12-27 | **KS-B3** (*What a key signs for, and what a withdrawal says*). No format, field, tag or frozen sample changes. `acceptCountersignRequest` gains two answers, `REQUEST_SIGNATURE_INVALID` and `REQUEST_WINDOW_TOO_LONG`, refuses to sign under another key's name or with a seed that is not the public key's, and knows a key's earlier signature under a name that names no key. The verifier: what stands in a withdrawal's place and is none does not verify; a signed withdrawal with no time that reads is said to have none; a window whose end no date can hold was never open; a key claim it could not check is not called invalid. `attest@0.3.0-alpha.14`, `identity-server@0.3.0-alpha.2`, **not published.** |
+| **v1.6** | 2026-12-26 | **KS-B2** (*What a reader may take from the report*). No format, field, tag or frozen sample changes. The report gains `reasons`, and each acceptance's entry its `index`. A withdrawal is the reason only where nothing else is wrong. Parties named by `did:key` are read. A window whose ends are not two numbers was never open. The ceremony signs one record once for one key, whatever its spelling, and only while the request is open. The runtime's own failure to make room is thrown, and is no verdict. `attest@0.3.0-alpha.14`, `identity-server@0.3.0-alpha.2`, **not published.** |
 | **v1.5** | 2026-12-04 | **KS-H1.** Only keys somebody is shown to hold are counted (*Verifying*): an Ed25519 key; the requester, or a countersigner, whose own request or acceptance verifies under it; a key the record names. Two or more keys over the bytes with fewer than two shown to be held fail as `KEY_NOT_SHOWN_HELD`, with a note naming the keys left out. No format, field, entry point or frozen sample changes, and every honest bundle reports as it did. `subjectVerifiedKeyids` now lists the keys counted: a reader that refuses extra signers reads the envelope itself, and a reader with a sentence for every reason needs one for the new reason. `attest@0.3.0-alpha.7`, **published 2026-12-05.** |
 | **v1.4** | 2026-11-23 | **RW-15.** A countersigned record has a per-verifier copy under the attestation's `vct` (`copyClaimsOfCountersigned`), its subject digest the salted reference, never issued by the counterparty; `attest verify --artifact`. The bundle and its verifier are unchanged. `attest@0.3.0-alpha.2`, **not published.** |
 | **v1.3** | 2026-11-18 | **KS-Q4 (d84 P6).** A request window longer than 90 days fails as `REQUEST_WINDOW_TOO_LONG`, with the ceiling in attest and imported by the ceremony; the ceremony's four signing calls take a key service's `sign(bytes)` beside a seed, with identical bytes. `attest@0.3.0-alpha.0`, `identity-server@0.3.0-alpha.0`, **not published.** |

@@ -10,6 +10,7 @@ import { ASK_FORMAT, askRequest, verifyPredicatePresentation, type Ask, type Pre
 import { makeKeyResolver, type StatusListReport } from "@kashscript/attest/holder";
 import { bytesToHex } from "../../crypto/bytes";
 import type { Clock, HttpRequest, HttpResponse } from "../../platform";
+import { rethrowIfOutOfRoom } from "../../runtimes-own";
 import { formOf, json } from "./network";
 
 const DAY = 86_400;
@@ -78,7 +79,8 @@ export class PracticeVerifier {
     let vpToken: unknown;
     try {
       vpToken = JSON.parse(form.get("vp_token") ?? "");
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       return json(400, { error: "invalid_request" });
     }
     if (pending === undefined || typeof vpToken !== "object" || vpToken === null) return json(400, { error: "invalid_request" });

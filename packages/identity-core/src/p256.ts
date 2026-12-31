@@ -18,6 +18,7 @@
  * 33-byte compressed SEC1 point.
  */
 
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "./runtime";
 import { decodeBase64Url, encodeBase64Url } from "./base64url";
 import { KashCryptoError } from "./errors";
 
@@ -163,7 +164,7 @@ export function p256Jwk(publicKey: Uint8Array): EcJwk {
   return { kty: "EC", crv: "P-256", x: encodeBase64Url(full.subarray(1, 33)), y: encodeBase64Url(full.subarray(33, 65)) };
 }
 
-/** The compressed key inside a P-256 public JWK, or null. Never throws. */
+/** The compressed key inside a P-256 public JWK, or null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function p256PublicKeyOfJwk(jwk: unknown): Uint8Array | null {
   if (typeof jwk !== "object" || jwk === null) return null;
   const k = jwk as Record<string, unknown>;
@@ -177,7 +178,8 @@ export function p256PublicKeyOfJwk(jwk: unknown): Uint8Array | null {
     full.set(x, 1);
     full.set(y, 33);
     return compressP256PublicKey(full);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -200,6 +202,7 @@ export async function generateP256KeyPair(): Promise<P256KeyPair> {
   try {
     pair = (await crypto.subtle.generateKey(ECDSA_IMPORT, true, ["sign", "verify"])) as CryptoKeyPair;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("WebCrypto rejected P-256 key generation.", "KEY_GENERATION_FAILED", err);
   }
   const jwk = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
@@ -232,6 +235,8 @@ export async function p256PublicKeyFromScalar(privateKey: Uint8Array): Promise<U
   try {
     key = await crypto.subtle.importKey("pkcs8", bufferIn(pkcs8), ECDSA_IMPORT, true, ["sign"]);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "P-256");
     throw new KashCryptoError("WebCrypto rejected the P-256 scalar.", "KEY_IMPORT_FAILED", err);
   }
   const publicKey = p256PublicKeyOfJwk(await crypto.subtle.exportKey("jwk", key));
@@ -245,6 +250,8 @@ async function importSigningKey(privateKey: Uint8Array, publicKey: Uint8Array): 
   try {
     return await crypto.subtle.importKey("jwk", { ...pub, d: encodeBase64Url(privateKey) }, ECDSA_IMPORT, false, ["sign"]);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "P-256");
     throw new KashCryptoError("WebCrypto rejected the P-256 private key (does it match its public key?).", "KEY_IMPORT_FAILED", err);
   }
 }
@@ -283,6 +290,7 @@ export async function signP256(message: Uint8Array, privateKey: Uint8Array, publ
   try {
     sig = new Uint8Array(await crypto.subtle.sign(ECDSA_SHA256, key, bufferIn(message)));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("WebCrypto ECDSA sign() failed.", "SIGN_FAILED", err);
   }
   if (sig.length !== P256_SIGNATURE_BYTES) {
@@ -294,7 +302,9 @@ export async function signP256(message: Uint8Array, privateKey: Uint8Array, publ
 /**
  * Verify a raw ES256 signature. `false` for a wrong signature, for r or s out
  * of range, and for the **high-S twin** of a valid signature — which plain
- * ECDSA would accept. Throws only for a malformed public key.
+ * ECDSA would accept. Throws for a malformed public key; and `ALG_UNAVAILABLE`
+ * where this runtime cannot run P-256, which says nothing of the signature or
+ * of the key (KS-B3).
  */
 export async function verifyP256(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): Promise<boolean> {
   const sc = scalarsOf(signature);
@@ -304,6 +314,8 @@ export async function verifyP256(signature: Uint8Array, message: Uint8Array, pub
   try {
     key = await crypto.subtle.importKey("jwk", p256Jwk(publicKey), ECDSA_IMPORT, false, ["verify"]);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "P-256");
     if (err instanceof KashCryptoError) throw err;
     throw new KashCryptoError("WebCrypto rejected the P-256 public key.", "INVALID_KEY_BYTES", err);
   }

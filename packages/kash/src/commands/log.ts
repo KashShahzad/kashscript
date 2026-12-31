@@ -61,6 +61,7 @@ import {
   type StatusListLogEntry,
   type TrustListLogEntry,
 } from "@kashscript/attest/log";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import { FileLogStore, initLogDirectory, listLogWitnesses, readLogDescriptor, replaceLogWitness, writeLogWitness } from "@kashscript/attest/log-files";
 import { opensslAvailable, opensslRfc3161Check, type OpensslCheck } from "@kashscript/attest/openssl";
 import {
@@ -77,6 +78,7 @@ import {
 import { didKeyType } from "@kashscript/identity-core";
 
 import { KashCliError } from "../errors";
+import { stopIfNotJudged } from "../judged";
 import { loadKey } from "../keystore/store";
 import { writeOutput } from "../utils/files";
 
@@ -103,6 +105,7 @@ async function attempt<T>(what: string, run: () => T | Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof AttestError) throw new KashCliError(`${what}: ${err.message}`, "RECORD_INVALID", err);
     throw err;
   }
@@ -120,6 +123,7 @@ function readDescriptor(abs: string): LogDescriptor {
   try {
     return readLogDescriptor(abs);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`log.json does not read: ${(err as Error).message}`, "RECORD_INVALID", err);
   }
 }
@@ -206,6 +210,7 @@ function readItem(file: string): FileItem {
       try {
         entries.push(JSON.parse(line));
       } catch (err) {
+        rethrowIfOutOfRoom(err);
         throw new KashCliError(`${file}: line ${i + 1} is not JSON.`, "INVALID_INPUT", err);
       }
     }
@@ -215,6 +220,7 @@ function readItem(file: string): FileItem {
   try {
     value = JSON.parse(text);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${file}: not valid JSON.`, "INVALID_INPUT", err);
   }
   if (isEnvelope(value)) return { envelope: value };
@@ -457,6 +463,7 @@ export async function runLogCheckpoint(dir: string, opts: LogKeyOptions = {}): P
   }
   const env = await attempt("The head was not signed", () => log.checkpoint(nowSec()));
   const report = await verifyCheckpoint(env, { logId: descriptor.logId });
+  stopIfNotJudged(report.reason);
   if (!report.ok) throw new KashCliError(`The signed head does not verify (${report.reason}).`, "RECORD_INVALID");
   say(`head      : ${report.treeSize} entries${report.previous === null ? " — the log's first" : `, extending the head of ${report.previous.treeSize}`}`);
   say(`root      : ${report.rootHash}`);
@@ -477,6 +484,8 @@ export interface LogWitnessOptions {
   readonly tsaRoot?: string;
   /** The network. Tests hand in their own; the CLI uses the real one. */
   readonly fetch?: FetchBytes;
+  /** What judges a token's signature against `tsaRoot`. Tests hand in their own; the CLI uses this machine's openssl. */
+  readonly checkAgainst?: (rootPemPath: string) => OpensslCheck;
 }
 
 async function headsOf(abs: string, logId: string): Promise<{ readonly env: DsseEnvelope; readonly p: LogCheckpointPayload }[]> {
@@ -497,6 +506,7 @@ export async function runLogWitness(dir: string, opts: LogWitnessOptions = {}): 
   const head = want === null ? heads[heads.length - 1] : heads.find((h) => h.p.treeSize === want);
   if (head === undefined) throw new KashCliError(`The log has no head of ${want}. Its heads: ${heads.map((h) => h.p.treeSize).join(", ")}.`, "INVALID_INPUT");
   const report = await verifyCheckpoint(head.env, { logId: descriptor.logId });
+  stopIfNotJudged(report.reason);
   if (!report.ok) throw new KashCliError(`The head of ${head.p.treeSize} does not verify (${report.reason}); nothing was sent.`, "RECORD_INVALID");
   const size = head.p.treeSize;
   const digest = await checkpointHash(head.env);
@@ -510,15 +520,16 @@ export async function runLogWitness(dir: string, opts: LogWitnessOptions = {}): 
   // Everything that can fail without the network fails before it.
   let rootCheck: OpensslCheck | null = null;
   if (useTsa && opts.tsaRoot !== undefined) {
-    if (!opensslAvailable()) {
+    if (opts.checkAgainst === undefined && !opensslAvailable()) {
       throw new KashCliError(
         "--tsa-root needs openssl on this machine, to check the token before it is kept. Install it, or drop --tsa-root: the token is then kept unchecked, and attest log verify --tsa-root checks it later. Nothing was sent.",
         "VERIFIER_NOT_FOUND",
       );
     }
     try {
-      rootCheck = opensslRfc3161Check(resolve(opts.tsaRoot));
+      rootCheck = (opts.checkAgainst ?? opensslRfc3161Check)(resolve(opts.tsaRoot));
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       throw new KashCliError(`--tsa-root ${opts.tsaRoot}: ${(err as Error).message}. Nothing was sent.`, "INVALID_INPUT", err);
     }
   }
@@ -545,8 +556,13 @@ export async function runLogWitness(dir: string, opts: LogWitnessOptions = {}): 
   if (useTsa) {
     try {
       const got = await rfc3161Stamp(digest, { fetch: fetchImpl, url: tsaUrl });
-      if (rootCheck !== null && !(await rootCheck.check(got.tsr, digest))) {
-        throw new Error(`the token's signature does not verify against ${opts.tsaRoot} (sha256 ${rootCheck.rootSha256}), so it was not kept`);
+      if (rootCheck !== null) {
+        // A token nobody could judge is not one that does not verify (KS-B3). Neither is kept: the person asked for one checked first.
+        const verifies = await rootCheck.check(got.tsr, digest).catch((err: unknown) => {
+          rethrowIfOutOfRoom(err);
+          throw new Error(`the token's signature was not checked: ${(err as Error).message}. It was not kept`, { cause: err });
+        });
+        if (!verifies) throw new Error(`the token's signature does not verify against ${opts.tsaRoot} (sha256 ${rootCheck.rootSha256}), so it was not kept`);
       }
       const path = writeLogWitness(abs, size, "rfc3161", got.tsr);
       say(`rfc3161   : ${got.token.genTime} by ${got.token.tsaName ?? host(tsaUrl)}, serial ${got.token.serialHex} → ${path}`);
@@ -652,6 +668,7 @@ export async function runLogProof(dir: string, indexArg: string, opts: LogProofO
   };
   const check = await verifyLogInclusion(proof, { logId: descriptor.logId, maxBatchDelaySec: descriptor.maxBatchDelaySec, logStartedAtUnix: descriptor.startedAtUnix });
   if (!check.included || check.checkpoint?.ok !== true) {
+    stopIfNotJudged(check.reason);
     throw new KashCliError(`The proof does not check (${check.reason}), so nothing was written. The folder may have changed under it: attest log verify ${dir}`, "RECORD_INVALID");
   }
   const text = `${JSON.stringify(proof, null, 2)}\n`;

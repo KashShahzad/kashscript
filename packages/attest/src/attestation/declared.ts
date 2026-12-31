@@ -21,6 +21,7 @@
  * Pure and offline: a `did:web`'s key is the caller's to fetch, and a trust list is the caller's, already checked.
  */
 
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { findPersonIdentity } from "@kashscript/lexicons/extensions/public";
 import { parseEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSignature } from "../dsse";
 import { askedOnce, heldToItsName, namedKey } from "../check-keys";
@@ -121,24 +122,26 @@ export function checkDeclaredDecision(value: unknown, opts: { readonly listed?: 
   return { ok: faults.length === 0, body: base.body, faults };
 }
 
-/** The body a record of truth's payload holds, when it reads and its shape validates; else null. Never throws. */
+/** The body a record of truth's payload holds, when it reads and its shape validates; else null. Throws nothing but the runtime's own failure to make room (KS-B2). */
 function shapedBody(value: unknown): AttestationBody | null {
   if (!isPlainObject(value) || value.payloadType !== ATTESTATION_DST || typeof value.payload !== "string") return null;
   try {
     const v = validate<AttestationBody>(KASH_ATTESTATION_1_1_BODY_SCHEMA, JSON.parse(new TextDecoder().decode(base64ToBytes(value.payload))) as unknown);
     return v.ok ? v.value : null;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
 
-/** Whether a value is a record of truth whose payload names `decision.declared/1` — the CLI's dispatch. Never throws. */
+/** Whether a value is a record of truth whose payload names `decision.declared/1` — the CLI's dispatch. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export function isDeclaredDecision(value: unknown): boolean {
   if (!isPlainObject(value) || value.payloadType !== ATTESTATION_DST || typeof value.payload !== "string" || !Array.isArray(value.signatures)) return false;
   try {
     const json: unknown = JSON.parse(new TextDecoder().decode(base64ToBytes(value.payload)));
     return isPlainObject(json) && json.profile === DECLARED_DECISION_PROFILE;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }
@@ -237,6 +240,7 @@ async function readReceipt(
     try {
       r = parseEnvelope(r);
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${NOT_A_RECORD_OF_TRUTH}; its text is not one envelope — ${whyNotOneEnvelope(err)}`) : "" });
       return null;
     }
@@ -249,7 +253,8 @@ async function readReceipt(
   let sha: string;
   try {
     sha = await payloadSha256(envelope);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     problems.push({ code: "RECEIPT_NOT_A_RECEIPT", message: (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("what was presented as the receipt has a payload that does not read") : "" });
     return null;
   }
@@ -318,6 +323,7 @@ export async function verifyDeclaredDecision(record: DsseEnvelope | string, opts
     try {
       envelope = parseEnvelope(record);
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       return notOneEnvelope(whyNotOneEnvelope(err));
     }
     return verifyDeclaredDecision(envelope, opts);
@@ -358,7 +364,8 @@ export async function verifyDeclaredDecision(record: DsseEnvelope | string, opts
       if (!web || !keyid.startsWith(`${body.issuer}#`)) return false;
       try {
         return (given?.(keyid) ?? null) !== null;
-      } catch {
+      } catch (err) {
+        rethrowIfOutOfRoom(err);
         return false; // a resolver that throws gave no answer; the base check has said so
       }
     };
@@ -372,7 +379,9 @@ export async function verifyDeclaredDecision(record: DsseEnvelope | string, opts
     const checks = async (s: Record<string, unknown>): Promise<boolean> => {
       try {
         return (await verifyEnvelope({ payloadType: record.payloadType, payload: record.payload, signatures: [s as unknown as DsseSignature] }, held)).verifiedKeyids.length === 1;
-      } catch {
+      } catch (err) {
+        rethrowIfOutOfRoom(err);
+        if (isAlgorithmUnsupported(err)) throw err; // as the base check does (KS-B3)
         return false;
       }
     };
@@ -413,7 +422,8 @@ export async function verifyDeclaredDecision(record: DsseEnvelope | string, opts
   if (contentId === null && isPlainObject(record) && typeof record.payload === "string") {
     try {
       contentId = await payloadSha256(record);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       contentId = null;
     }
   }

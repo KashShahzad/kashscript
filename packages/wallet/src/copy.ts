@@ -44,6 +44,8 @@ export interface Copy {
   readonly doorDecisionNotArrived: string;
   /** A keep choice that ended before the person made it: the app closed first, or 30 days passed (TM-29w, ADR-0047 §3, §4). */
   readonly doorDecisionNotChosen: string;
+  /** A door's decision that came, and that this device could not read within the days the wallet waits (KS-B3): out of memory, or without an algorithm. */
+  readonly doorDecisionNotRead: string;
   readonly unlistedKeepQuestion: string;
   /**
    * A second tab over the same wallet, which does nothing else (TM-29x step 2, at the founder's answer of 2026-12-23).
@@ -128,6 +130,7 @@ export const DEFAULT_COPY: Copy = {
   doorDecisionEnded: "{name} can no longer send its decision back. Nothing of it was kept.",
   doorDecisionNotArrived: "The decision from {name} didn't arrive before the app closed. Nothing of it was kept.",
   doorDecisionNotChosen: "The choice whether to keep the decision from {name} ended before you made it, so it wasn't kept.",
+  doorDecisionNotRead: "The decision from {name} arrived, and this device couldn't read it within {days} days. Nothing of it was kept.",
   unlistedKeepQuestion: "This came from {name}, who isn't on your list of known senders. Keep it anyway?",
   openInAnotherTab: "Your wallet is open in another tab: use it there, or close that tab and reload this one.",
   checkSignedByBoth: "Signed by both sides.",

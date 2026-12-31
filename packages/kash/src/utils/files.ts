@@ -5,6 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 
@@ -15,6 +16,7 @@ export function readJsonFile(path: string, what: string): unknown {
   try {
     return JSON.parse(readFileSync(abs, "utf8"));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${what}: ${abs} is not valid JSON.`, "INVALID_INPUT", err);
   }
 }

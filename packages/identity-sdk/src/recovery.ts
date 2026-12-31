@@ -32,8 +32,9 @@
 
 import { Signer } from "@kashscript/identity-core/signer";
 import { verifyEvent } from "@kashscript/identity-core/signatures";
-import { encodeBase58, decodeBase58 } from "@kashscript/identity-core/base58";
+import { encodeBase58 } from "@kashscript/identity-core/base58";
 import type { SignedKashEvent } from "@kashscript/identity-core";
+import { keyOf } from "./key-text";
 
 /** Domain-separation tag for recovery signatures. Distinct from
  *  record / handshake DSTs so a recovery signature can never be
@@ -205,7 +206,10 @@ export async function verifyRecovery(opts: {
     if (!advisorRef) {
       return { ok: false, reason: `attestation from did "${headerDid}" is not in the quorum` };
     }
-    const advisorPubKey = decodeBase58(advisorRef.publicKeyB58);
+    const advisorPubKey = keyOf(advisorRef.publicKeyB58);
+    if (advisorPubKey === null) {
+      return { ok: false, reason: `the quorum names no Ed25519 public key for "${advisorRef.did}"` };
+    }
     const sigOk = await verifyEvent(att, advisorPubKey);
     if (!sigOk) {
       return { ok: false, reason: `attestation signature from "${advisorRef.did}" does not verify` };

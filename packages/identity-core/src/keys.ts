@@ -9,6 +9,7 @@
  * and JSON Web Keys (RFC 7517) for safe serialisation to a secure enclave.
  */
 
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "./runtime";
 import { decodeBase64Url, encodeBase64Url } from "./base64url";
 import { KashCryptoError } from "./errors";
 
@@ -61,6 +62,7 @@ export async function generateKeyPair(): Promise<KashKeyPair> {
       ["sign", "verify"],
     )) as CryptoKeyPair;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError(
       "WebCrypto rejected Ed25519 key generation (host may not support Ed25519).",
       "KEY_GENERATION_FAILED",
@@ -83,6 +85,7 @@ export async function generateKeyPair(): Promise<KashKeyPair> {
     }
     privateKey = decodeBase64Url(privateJwk.d);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof KashCryptoError) throw err;
     throw new KashCryptoError(
       "Failed to export freshly generated Ed25519 key material.",
@@ -124,6 +127,9 @@ export function exportKey(keyPair: KashKeyPair): ExportedKey {
  * individually valid Ed25519 bytes but come from DIFFERENT keypairs (a
  * swap-attack or storage corruption that would silently produce signatures
  * that fail to verify against the DID document's published public key).
+ *
+ * Where this runtime has no Ed25519 it throws `ALG_UNAVAILABLE`: nothing was
+ * judged of the key (KS-B3).
  */
 export async function importKey(jwk: ExportedKey | JsonWebKey): Promise<KashKeyPair> {
   validateJwkShape(jwk);
@@ -134,6 +140,7 @@ export async function importKey(jwk: ExportedKey | JsonWebKey): Promise<KashKeyP
     privateKey = decodeBase64Url(jwk.d as string);
     publicKey = decodeBase64Url(jwk.x as string);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError(
       "Malformed base64url in imported JWK fields.",
       "INVALID_KEY_BYTES",
@@ -155,6 +162,8 @@ export async function importKey(jwk: ExportedKey | JsonWebKey): Promise<KashKeyP
       ["sign"],
     );
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519");
     throw new KashCryptoError(
       "WebCrypto rejected the imported Ed25519 JWK (key bytes do not form a valid Ed25519 keypair).",
       "KEY_IMPORT_FAILED",
@@ -177,6 +186,8 @@ export async function importKey(jwk: ExportedKey | JsonWebKey): Promise<KashKeyP
       ["verify"],
     );
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519");
     throw new KashCryptoError(
       "Imported JWK has an invalid public key `x` (not a valid Ed25519 point).",
       "INVALID_KEY_BYTES",
@@ -192,6 +203,8 @@ export async function importKey(jwk: ExportedKey | JsonWebKey): Promise<KashKeyP
       probe as unknown as BufferSource,
     );
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519");
     throw new KashCryptoError(
       "Consistency probe failed: WebCrypto sign() rejected the imported private key.",
       "KEY_IMPORT_FAILED",

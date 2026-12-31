@@ -3,6 +3,8 @@
  */
 
 import { beforeAll, describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   COUNTERSIGN_BUNDLE_FORMAT,
   countersignRequestDigest,
@@ -16,11 +18,12 @@ import {
 import { signEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import { base64UrlToBytes, bytesToBase64, bytesToBase64Url } from "@kashscript/attest/ed25519";
 import { askSha256, SESSION_EVENT_DST, SESSION_EVENT_SPEC } from "@kashscript/attest/exchange";
+import * as attestHolder from "@kashscript/attest/holder";
 import { encodeStatusList, signStatusList, signTrustList, STATUS_LIST_FORMAT, STATUS_LIST_MIN_ENTRIES, TRUST_LIST_FORMAT, verifyHolderExport } from "@kashscript/attest/holder";
 import { deriveDid, deriveDidKey, generateKeyPair, signEventWith } from "@kashscript/identity-core";
 import { ACCEPTANCE_ADDRESS_LABEL, COUNTERSIGN_LIMITS, fetchTransport, type CountersignView } from "../src/index";
 import { practiceWorld } from "./helpers";
-import { accepted, alsoSignedBy, aPhone, askFor, bundleOf, coreOf, DAY, HOUR, namedOnTheWeb, party, recordOf, recordOver, refusal, stay, T0, utf8, watchedChip, withoutEd25519, WORK, type Party, type Phone } from "./ks-w2-host";
+import { accepted, alsoSignedBy, aPhone, askFor, bundleOf, coreOf, DAY, HOUR, keptBefore, namedOnTheWeb, party, recordOf, recordOver, refusal, stay, T0, utf8, watchedChip, withoutEd25519, WORK, type Party, type Phone } from "./ks-w2-host";
 
 let host: Party;
 let record: DsseEnvelope;
@@ -47,7 +50,7 @@ describe("the bounds on what a stranger sends", () => {
   test("are the numbers the decision record names, written here once more: a test that reads a bound from the code holds nothing when it moves", () => {
     expect<unknown>(COUNTERSIGN_LIMITS).toEqual({
       payload: 256 * 1024,
-      depth: 64, // as deep as attest walks a record, by a constant its package does not export
+      depth: 64, // as deep as attest walks a record
       signatures: 8,
       name: 256,
       signature: 256,
@@ -62,6 +65,13 @@ describe("the bounds on what a stranger sends", () => {
       request: 65_536,
       window: 90 * DAY,
     });
+  });
+
+  test("the depth is attest's own bound, taken by its name: no source here writes the number again (KS-B2)", () => {
+    expect<unknown>(COUNTERSIGN_LIMITS.depth).toBe((attestHolder as Readonly<Record<string, unknown>>).DEEPEST_JSON);
+    const src = join(import.meta.dir, "..", "src");
+    const writesIt = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && /\bDEEPEST\w*\s*(:[^=]*)?=/.test(readFileSync(join(src, f), "utf8")));
+    expect(writesIt).toEqual([]);
   });
 });
 
@@ -217,24 +227,16 @@ describe("a record kept here that names this person and that they never signed",
 
   /**
    * What a host can write by itself: a bundle over a record it and another key of its own signed, that key's good
-   * acceptance first, then these, and its own withdrawal dated before the signing. attest answers with the first fault,
-   * the withdrawal, and a wallet keeps a record that was withdrawn.
+   * acceptance first, then these, and its own withdrawal dated before the signing. An attest before KS-B2 answered with
+   * the first fault, the withdrawal, and a wallet kept it as a record that was withdrawn.
    */
   async function writtenByTheHost(helper: Party, subject: DsseEnvelope, request: SignedCountersignRequest, behind: readonly SignedCountersignAcceptance[]): Promise<CountersignBundle> {
     const header = { typ: "countersign-withdrawal", v: 1 };
     const body = { act: "withdraw", requestId: request.body.requestId, requestDigestSha256: await countersignRequestDigest(request), withdrawnAtUnix: T0 - 60 };
     const withdrawal = { header, body, signature: await signEventWith(header, body, host.event, { dst: DST_COUNTERSIGN_WITHDRAWAL }) };
     const bundle = { formatVersion: COUNTERSIGN_BUNDLE_FORMAT, subject, request, acceptances: [await acceptance(request, helper), ...behind], withdrawal } as unknown as CountersignBundle;
-    expect((await verifyCountersignBundle(bundle)).reason).toBe("WITHDRAWN_BEFORE_SIGNING");
+    expect(await verifyCountersignBundle(bundle)).toMatchObject({ reason: "ACCEPTANCE_SIGNATURE_INVALID", reasons: ["WITHDRAWN_BEFORE_SIGNING", "ACCEPTANCE_SIGNATURE_INVALID"] });
     return bundle;
-  }
-
-  /** Kept as a handoff or a file keeps one: by what attest reads of it. */
-  async function keptAsIs(p: Phone, value: CountersignBundle): Promise<string> {
-    const { records } = coreOf(p.wallet);
-    const built = await records.build({ kind: "countersign-bundle", value }, { relationship: null, declaredRetention: null, keepUnlisted: true });
-    if (built.status !== "ready") throw new Error(built.status);
-    return records.hold(built.record, { counterparty: null, boundKey: null, copyGroup: null, assignedVerifier: null });
   }
 
   /** A person this host knows by a key already, for a receipt before this one, and a second key of the host's own. */
@@ -248,7 +250,7 @@ describe("a record kept here that names this person and that they never signed",
     const { p, me, helper } = await known("named for a request");
     const { request, view } = await shown(p);
     const other = await alsoSignedBy(await recordOf(host, stay({ receiptId: "01JDPRACT1CEKSW20000OTHER" })), helper);
-    const slot = await keptAsIs(p, await writtenByTheHost(helper, other, await askFor(host, other), [await acceptance(request, helper, me)]));
+    const slot = await keptBefore(p, await writtenByTheHost(helper, other, await askFor(host, other), [await acceptance(request, helper, me)]));
     expect((await p.wallet.countersign.signed(request))?.status).toBe(undefined);
     expect(await refusal(() => p.wallet.countersign.send({ slot }))).toBe("NOT_FOUND");
     const done = await accepted(p, view);
@@ -259,7 +261,7 @@ describe("a record kept here that names this person and that they never signed",
     const { p, me, helper } = await known("named for a record");
     const both = await alsoSignedBy(record, helper);
     const request = await askFor(host, both);
-    await keptAsIs(p, await writtenByTheHost(helper, both, request, [await acceptance(request, helper, me)]));
+    await keptBefore(p, await writtenByTheHost(helper, both, request, [await acceptance(request, helper, me)]));
     expect((await p.wallet.countersign.signed(request))?.status).toBe(undefined);
     const done = await accepted(p, (await shown(p)).view);
     expect((await verifyCountersignBundle(bundleOf(done.body))).ok).toBe(true);
@@ -271,7 +273,7 @@ describe("a record kept here that names this person and that they never signed",
     const { request, view } = await shown(p, both);
     const done = await accepted(p, view);
     await p.wallet.records.remove(done.slot);
-    const slot = await keptAsIs(p, await writtenByTheHost(helper, done.body.envelope, request, [await acceptance(request, helper, me), done.body.acceptance]));
+    const slot = await keptBefore(p, await writtenByTheHost(helper, done.body.envelope, request, [await acceptance(request, helper, me), done.body.acceptance]));
     const found = await p.wallet.countersign.signed(request);
     expect([found?.slot, JSON.stringify(found?.body.acceptance) === JSON.stringify(done.body.acceptance)]).toEqual([slot, true]);
     expect(await refusal(() => shown(p))).toBe("ALREADY_COUNTERSIGNED");

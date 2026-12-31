@@ -13,6 +13,7 @@
 import type { EncryptedKeyBackup } from "@kashscript/attest/holder";
 import { WalletError } from "../errors";
 import type { Random } from "../platform";
+import { rethrowIfOutOfRoom, rethrowIfUnavailable } from "../runtimes-own";
 import { base64UrlToBytes, buf, bytesToBase64Url, concat, utf8, utf8Decode, wipe } from "./bytes";
 
 export const BACKUP_ALG = "PBES2-HS256+A128KW" as const;
@@ -79,7 +80,8 @@ export async function decryptKeyBackup(jwe: EncryptedKeyBackup, passphrase: stri
   try {
     header = JSON.parse(utf8Decode(base64UrlToBytes(jwe.protected)) ?? "");
     salt = isPlainObject(header) && typeof header.p2s === "string" ? base64UrlToBytes(header.p2s) : new Uint8Array(0);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     throw new WalletError("BACKUP_INVALID", "the protected header does not parse");
   }
   if (!isPlainObject(header) || header.alg !== BACKUP_ALG || header.enc !== BACKUP_ENC) {
@@ -95,7 +97,9 @@ export async function decryptKeyBackup(jwe: EncryptedKeyBackup, passphrase: stri
   let cek: CryptoKey;
   try {
     cek = await crypto.subtle.unwrapKey("raw", buf(base64UrlToBytes(jwe.encrypted_key)), kek, "AES-KW", { name: "AES-GCM" }, false, ["decrypt"]);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
+    rethrowIfUnavailable(e, "AES-KW");
     // AES Key Wrap carries its own integrity check: a wrong passphrase fails here.
     throw new WalletError("BACKUP_PASSPHRASE");
   }
@@ -108,7 +112,9 @@ export async function decryptKeyBackup(jwe: EncryptedKeyBackup, passphrase: stri
         buf(concat(base64UrlToBytes(jwe.ciphertext), base64UrlToBytes(jwe.tag))),
       ),
     );
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
+    rethrowIfUnavailable(e, "AES-GCM");
     throw new WalletError("BACKUP_INVALID", "the content does not decrypt");
   }
   let parsed: unknown;

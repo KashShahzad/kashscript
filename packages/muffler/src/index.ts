@@ -20,6 +20,6 @@ export * from "./client";
 export * from "./indexer";
 export { MemoryRecordSink } from "./sinks/memory";
 
-/** Bumped whenever a wire-level behaviour (CID form, refine contract, firehose
- *  message shape, binding record) changes. */
-export const MUFFLER_VERSION = "0.1.0" as const;
+/** The package's own version, held to its `package.json` by a test (KS-B2). It was moved only at a wire-level change
+ *  until then, and so stood at 0.1.0 through three versions after it. */
+export const MUFFLER_VERSION = "0.2.0-alpha.3" as const;

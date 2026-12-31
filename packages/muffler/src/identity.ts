@@ -17,6 +17,7 @@ import {
   exportKey,
   generateKeyPair,
   parseDid,
+  rethrowIfOutOfRoom,
   signEvent,
   verifyEvent,
 } from "@kashscript/identity-core";
@@ -78,7 +79,9 @@ export async function createOrgBindingRecord(
 /** Verify a binding record resolves to the claimed did:kash AND binds the
  *  expected atproto did. The point: an app-view can trust an atproto repo
  *  belongs to a sovereign identity without asking any server (key-only DID
- *  resolution). */
+ *  resolution). A runtime that judged nothing says nothing of the binding:
+ *  identity-core's `ALG_UNAVAILABLE` where it cannot run Ed25519, and its own
+ *  error where it could not make room, come through as themselves (KS-B3). */
 export async function verifyOrgBindingRecord(
   record: SignedKashEvent,
   kashDid: string,
@@ -87,7 +90,8 @@ export async function verifyOrgBindingRecord(
   let publicKey: Uint8Array;
   try {
     publicKey = parseDid(kashDid);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
   const body = record.body as { atprotoDid?: unknown } | null;

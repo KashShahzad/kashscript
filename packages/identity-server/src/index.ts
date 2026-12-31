@@ -45,7 +45,7 @@ export * from "./pkce";
 export * from "./metadata";
 
 /** The package's own version, which `probeAvailability()` reports. A test holds it equal to package.json. */
-export const IDENTITY_SERVER_VERSION = "0.3.0-alpha.1" as const;
+export const IDENTITY_SERVER_VERSION = "0.3.0-alpha.2" as const;
 
 /**
  * Health probe for the identity surface. Unlike the @duedale/identity-kernel

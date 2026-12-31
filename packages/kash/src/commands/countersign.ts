@@ -18,6 +18,7 @@ import { createInterface } from "node:readline";
 
 import { canonicalize } from "@kashscript/identity-core";
 import { verifyCohortRecord } from "@kashscript/attest";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import {
   acceptCountersignRequest,
   assembleCountersignBundle,
@@ -26,6 +27,7 @@ import {
 
 import { describeViolations, printCaveats, readPendingRecord } from "../cohort";
 import { KashCliError } from "../errors";
+import { stopIfNotJudged } from "../judged";
 import { loadKey } from "../keystore/store";
 import { readJsonFile, writeOutput } from "../utils/files";
 import { banner, c, info, step, success, warn } from "../utils/output";
@@ -52,6 +54,8 @@ const REFUSALS: Record<string, string> = {
   REQUEST_NOT_YET_VALID: "The request is dated in the future by this machine's clock. Check the clock.",
   SUBJECT_MISMATCH: "The request does not describe this record.",
   ALREADY_COUNTERSIGNED: "This key has already signed this record. One organisation cannot countersign itself (d26).",
+  REQUEST_SIGNATURE_INVALID: "The organisation this request names did not sign it, or it was changed since. Nothing was signed.",
+  REQUEST_WINDOW_TOO_LONG: "The request is open for longer than ninety days, which no approval link may be. The teacher's organisation needs to issue a new one.",
 };
 
 async function confirm(question: string, opts: CountersignOptions): Promise<boolean> {
@@ -105,6 +109,7 @@ export async function runCountersign(opts: CountersignOptions): Promise<void> {
     try {
       carried = decodeCompactCountersignRequest(opts.link.trim());
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       throw new KashCliError("That does not decode as a carried countersign request (and it is not a file that exists).", "LINK_INVALID", err);
     }
     if (canonicalize(carried) !== canonicalize(bundle.request)) {
@@ -161,6 +166,7 @@ export async function runCountersign(opts: CountersignOptions): Promise<void> {
   });
   const report = await verifyCohortRecord(finished);
   if (!report.ok) {
+    if (report.violations.length === 0) stopIfNotJudged(report.countersign.reason);
     throw new KashCliError(
       `The finished record does not verify, so it was not written: ${describeViolations(report.violations) || "the signatures do not check out"}.`,
       "RECORD_INVALID",

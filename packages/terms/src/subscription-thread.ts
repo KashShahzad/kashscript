@@ -17,7 +17,7 @@
  * Pure + deterministic apart from WebCrypto (SHA-256 for the id). No I/O.
  */
 
-import { canonicalizeBytes, encodeHex, isKashDid, type KashDid } from "@kashscript/identity-core";
+import { canonicalizeBytes, encodeHex, isKashDid, rethrowIfOutOfRoom, type KashDid } from "@kashscript/identity-core";
 
 import { fail } from "./errors";
 import { isUnixSeconds, type ManifestId } from "./types";
@@ -152,7 +152,8 @@ export function parseCycleLink(metadata: unknown): CycleLink | null {
       dueAt: l.dueAt as number,
       ...(l.prevCycleManifestId !== undefined ? { prevCycleManifestId: l.prevCycleManifestId as ManifestId } : {}),
     });
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

@@ -29,6 +29,7 @@ import {
   type StatusListPayload,
   type TrustListPayload,
 } from "@kashscript/attest";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { loadKey } from "../keystore/store";
@@ -91,6 +92,7 @@ export async function runTrustSign(file: string, opts: TrustSignOptions = {}): P
       );
     }
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof AttestError) throw new KashCliError(err.message, "RECORD_INVALID", err);
     throw err;
   }

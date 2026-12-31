@@ -10,7 +10,8 @@ import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { base64ToBytes, buildCohortClaim, cohortSubject, sha256HexOf } from "@kashscript/attest";
+import { base64ToBytes, buildCohortClaim, cohortSubject, DST_COUNTERSIGN_REQUEST, sha256HexOf, type CountersignBundle, type CountersignRequestBody } from "@kashscript/attest";
+import { signEvent } from "@kashscript/identity-core";
 import {
   acceptCountersignRequest,
   assembleCountersignBundle,
@@ -250,6 +251,27 @@ describe("countersign", () => {
     // and a yes, through the same door, does sign
     await runCountersign({ link: pending, keystore: z.keystore, out, prompt: async () => "y" });
     expect(existsSync(out)).toBe(true);
+  });
+
+  it("signs no request that its maker did not sign as it stands, and none open longer than ninety days: it says which (KS-B3)", async () => {
+    const teacher = await loadKey("teacher", z.keystore);
+    const bundle = JSON.parse(readFileSync(pending, "utf8")) as CountersignBundle;
+    const { header, body } = bundle.request;
+    const [asked, out] = [join(z.work, "asked.json"), join(z.work, "asked-out.json")];
+    const told = async (over: Partial<CountersignRequestBody>, signed: boolean): Promise<string> => {
+      const changed = { ...body, ...over };
+      const signature = signed ? await signEvent(header, changed, teacher.privateKey, { dst: DST_COUNTERSIGN_REQUEST }) : bundle.request.signature;
+      writeFileSync(asked, JSON.stringify({ ...bundle, request: { header, body: changed, signature } }));
+      const said = await runCountersign({ link: asked, keystore: z.keystore, out, yes: true }).then(() => "signed", (e: Error) => e.message);
+      expect(existsSync(out)).toBe(false);
+      return said;
+    };
+    expect(await told({ statement: "Countersign that the station owes the teacher's organisation a fee." }, false)).toBe(
+      "The organisation this request names did not sign it, or it was changed since. Nothing was signed.",
+    );
+    expect(await told({ expiresAtUnix: body.issuedAtUnix + 91 * 86_400 }, true)).toBe(
+      "The request is open for longer than ninety days, which no approval link may be. The teacher's organisation needs to issue a new one.",
+    );
   });
 
   it("refuses a request that has expired", async () => {

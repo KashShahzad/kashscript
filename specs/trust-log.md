@@ -90,6 +90,8 @@ Both proofs are self-contained, and checking either fetches nothing.
 
 `verifyLogInclusion` and `verifyLogConsistency` return a report for every input. `attest verify <file>` detects a checkpoint and either proof.
 
+*(v1.4, KS-B3)* **Where the runtime cannot run the log key's algorithm,** the report of either is `RUNTIME_CANNOT_CHECK`, as a checkpoint's own is. It was `CHECKPOINT_INVALID`, which says that the log's key did not sign the head. `attest verify` then prints nothing about the file, and ends with exit 2.
+
 ## 6. Time
 
 ### 6.1 Three times, never confused
@@ -160,7 +162,7 @@ A 64-byte block through RIPEMD-160 counts as 4,096 bytes computed over, and a by
 - **A merge** looks each thing up, never compares each with each, and is made whole or not at all.
 - **An audit** reads the witnesses of a head once, however many copies of that signed head the files hold.
 
-**RFC 3161.** A `TimeStampReq` over the hash, with a nonce, to an authority. DigiCert's public one is the default URL, as GOV-5 uses it. attest reads the token itself: its status, its imprint (it must stamp this hash, as SHA-256), its time, serial, nonce and the authority's name. **The token's CMS signature and certificate chain are checked by `openssl ts -verify`** against a root the caller names (`--tsa-root`), as of the token's own time, with that root as the only trust anchor. attest prints the root's fingerprint to compare with the authority's published one. Without the check, the token's time is read and never relied on (`unchecked`).
+**RFC 3161.** A `TimeStampReq` over the hash, with a nonce, to an authority. DigiCert's public one is the default URL, as GOV-5 uses it. attest reads the token itself: its status, its imprint (it must stamp this hash, as SHA-256), its time, serial, nonce and the authority's name. **The token's CMS signature and certificate chain are checked by `openssl ts -verify`** against a root the caller names (`--tsa-root`), as of the token's own time, with that root as the only trust anchor. attest prints the root's fingerprint to compare with the authority's published one. Without the check, the token's time is read and never relied on (`unchecked`). *(v1.4)* So is that of a token which openssl was asked about and did not judge: it could not be started, or it gave no verdict. `kash log witness --tsa-root` then says that the signature was not checked, and no longer that it does not verify. It keeps the token in neither case.
 
 **Going online.** Only `kash log witness` and `kash log upgrade` open a socket, and each says so before its first request. What leaves the machine is a 32-byte hash, a commitment the proof holds for the calendar asked (at most 128 bytes), or a `TimeStampReq` over the hash. All checking is offline.
 
@@ -183,7 +185,9 @@ The log's key is the scheme's **publisher key**, the same role that signs trust 
 
 It rebuilds the tree from `entries/` alone, then checks every checkpoint against it. For each head it checks the signature by the log's key, the root, the head before it, the time order, the RFC 9162 consistency proof from the head before, and each witness file's digest. It then judges every entry's claimed time against its first head's witness (§6). Every fault is named:
 
-`DESCRIPTOR_MALFORMED` · `ENTRY_REFUSED` · `CHECKPOINT_INVALID` · `CHECKPOINT_FOREIGN` · `SIZE_BEYOND_ENTRIES` · `ROOT_MISMATCH` · `PREVIOUS_MISMATCH` · `TIMESTAMP_REGRESSION` · `CONSISTENCY_FAILED` · `WITNESS_DIGEST_MISMATCH` · `WITNESS_INVALID` · `SPLIT_VIEW` · `MIRROR_DESCRIPTOR_DIFFERS` · `MIRROR_ROOT_MISMATCH` · `MIRROR_ENTRY_REFUSED` · `MIRROR_CHECKPOINT_INVALID`
+`DESCRIPTOR_MALFORMED` · `ENTRY_REFUSED` · `CHECKPOINT_INVALID` · `CHECKPOINT_FOREIGN` · `SIZE_BEYOND_ENTRIES` · `ROOT_MISMATCH` · `PREVIOUS_MISMATCH` · `TIMESTAMP_REGRESSION` · `CONSISTENCY_FAILED` · `WITNESS_DIGEST_MISMATCH` · `WITNESS_INVALID` · `SPLIT_VIEW` · `MIRROR_DESCRIPTOR_DIFFERS` · `MIRROR_ROOT_MISMATCH` · `MIRROR_ENTRY_REFUSED` · `MIRROR_CHECKPOINT_INVALID` · `RUNTIME_CANNOT_CHECK`
+
+*(v1.4, KS-B3)* **`RUNTIME_CANNOT_CHECK` is a fault of the runtime and not of the log.** It cannot run the log key's algorithm, so no checkpoint was judged. `auditLog` says so once for the whole log, where each checkpoint was called invalid before, and still finds what needs no key, such as a refused entry. It compares no tree then, the log's own or a mirror's, and says so. Where that is all, `attest log verify` prints nothing, and ends with exit 2 (another fault beside it is printed, and the exit is 1): *not checked: this runtime cannot run a signature algorithm this file needs. That says nothing against the file: check it in Node 22+ or a current browser*.
 
 A time finding (§6.2) is reported beside the faults. **The log can be whole while a claim in it is not supported.**
 
@@ -223,6 +227,7 @@ attest's `SIGNATURE_PROFILES` (`./signing`) is the one registry of what may sign
 
 | Version | Date | Change |
 |---|---|---|
+| **v1.4** | 2026-12-27 | KS-B3. A runtime that cannot run the log key's algorithm judges nothing of the log: a proof's report and the audit say `RUNTIME_CANNOT_CHECK` (§5, §10), where they called the checkpoints invalid. A token that openssl was not started for, or gave no verdict on, was not checked, and is not said to fail (§8). No shape, tag or time rule changes. attest `0.3.0-alpha.14`, kash `0.6.0-alpha.7`, **not published.** |
 | **v1.3** | 2026-12-24 | KS-A1e, words only. §10 gives the one command that audits a log again, for whoever holds one written before attest `0.3.0-alpha.12`, and says what it shows. |
 | **v1.2** | 2026-12-24 | KS-A1d. The guard's list of a kind's fields is the kind's own: a field named as every object names one of its own was let through before, whatever it held, and is `EXTRA_FIELD` now (§1). **Whoever keeps a log written with an earlier version audits it again.** A checkpoint whose time no date can hold is `MALFORMED_CHECKPOINT`. An audit reads past a witness that is none, and says a start no date can hold as the number it is. No shape, tag or code is new. attest `0.3.0-alpha.12`, **not published.** |
 | **v1.1** | 2026-12-01 | OS-3h (attest). §8 says what an OpenTimestamps proof may ask of a checker, and what a stamp and an upgrade take from a calendar. No shape, tag or verdict is new. attest `0.3.0-alpha.6`, published 2026-12-01 under `alpha` `[v 12-05, registry]`. |

@@ -37,6 +37,7 @@ import { handoffKeys } from "./handoff";
 import { WalletError } from "./errors";
 import { asHeldNow, probeArtifact } from "./records";
 import { exportedHelperSets, keepClaims, storedClaims } from "./recovery";
+import { mustBeJudged, rethrowIfOutOfRoom } from "./runtimes-own";
 
 /** Something this wallet keeps that is not in the file, and why, in attest's words. It stays in the wallet as it was. */
 export interface LeftOut {
@@ -85,7 +86,8 @@ async function holdsKeyName(record: HeldRecord, nowSec: number): Promise<boolean
 async function olderIdOf(value: unknown): Promise<string | null> {
   try {
     return await sha256Hex(utf8(canonicalize(value)));
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -103,7 +105,8 @@ async function recordsNow(records: readonly HeldRecord[]): Promise<readonly Held
     try {
       const read = await asHeldNow(r);
       if (read.manifest.recordId === r.manifest.recordId || r.manifest.recordId === (await olderIdOf(r.artifact.value))) now = read;
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       // not a record this reads at all: attest says so
     }
     const restated = now !== r;
@@ -172,6 +175,7 @@ export class Transfer {
   /**
    * The file, checked by attest offline before it is handed over; what attest refuses in it is left out by name, and the
    * rest is checked again (KS-W1). A record left out stays in the wallet, listed and shown. Refused as before where nothing can be left out to make it hold.
+   * Nothing is left out for what this device cannot check (KS-B3): where it lacks an algorithm one of them needs, it says that.
    */
   private async checked(whole: HolderExport, slotOf: (recordId: string) => string, leftOut: LeftOut[]): Promise<{ file: HolderExport; text: string; report: HolderExportReport }> {
     let file = whole;
@@ -180,6 +184,7 @@ export class Transfer {
       const read = JSON.parse(text) as HolderExport; // as written: its records in the file's own order, as the report has them
       const report = await verifyHolderExport(read, { pinnedPublishers: this.core.pinnedPublishers, nowSec: file.exportedAtUnix, rawText: text });
       if (report.ok && report.canonical === true) return { file, text, report };
+      mustBeJudged(report.reasons.filter((r) => r === "RUNTIME_CANNOT_CHECK"));
       const out: LeftOut[] = [];
       const holds = (kind: LeftOut["kind"], id: string | null, r: { readonly ok: boolean; readonly reason: string | null; readonly notes: readonly string[] } | undefined): boolean => {
         if (r === undefined || r.ok) return true; // no report of it: nothing was judged
@@ -206,7 +211,8 @@ export class Transfer {
     let value: unknown;
     try {
       value = JSON.parse(text);
-    } catch {
+    } catch (e) {
+      rethrowIfOutOfRoom(e);
       throw new WalletError("IMPORT_INVALID", "not JSON");
     }
     if (!isHolderExport(value)) throw new WalletError("IMPORT_INVALID", "not a holder export");
@@ -214,6 +220,7 @@ export class Transfer {
     if (!isHolderExport(value)) throw new WalletError("IMPORT_INVALID", "not a holder export");
     const now = this.core.now();
     const report = await verifyHolderExport(value, { pinnedPublishers: this.core.pinnedPublishers, nowSec: now, rawText: text });
+    mustBeJudged(report.reasons);
     if (!report.ok) throw new WalletError("IMPORT_INVALID", report.reasons.join(", "));
 
     // Keys first (only with the passphrase), so records can be bound to them.
@@ -239,7 +246,7 @@ export class Transfer {
       if (entry.kind === "presentation") for (const c of entry.credentials) if (!shownTo.has(c.copySha256)) shownTo.set(c.copySha256, entry.verifier);
     }
 
-    let records = 0;
+    const slots = new Set<string>(); // each record once: a file an earlier version wrote may hold two copies of one (KS-W4)
     let dropped = 0;
     for (let i = 0; i < value.records.length; i++) {
       const rec = value.records[i]!;
@@ -249,15 +256,15 @@ export class Transfer {
       }
       const copyHash = rec.artifact.kind === "sd-jwt" && typeof rec.artifact.value === "string" ? await credentialCopySha256(rec.artifact.value) : null;
       const boundKey = rec.manifest.relationship !== null && (await this.core.keys.find(rec.manifest.relationship)) !== null ? rec.manifest.relationship : null;
-      await this.core.records.hold(rec, {
+      const slot = await this.core.records.hold(rec, {
         counterparty: null,
         boundKey,
         copyGroup: null,
         assignedVerifier: copyHash === null ? null : shownTo.get(copyHash) ?? null,
       });
-      records++;
+      slots.add(slot);
     }
-    return { records, dropped, keysRestored, keysLeftLocked: value.encryptedKeyBackup !== null && opts.passphrase === undefined, report };
+    return { records: slots.size, dropped, keysRestored, keysLeftLocked: value.encryptedKeyBackup !== null && opts.passphrase === undefined, report };
   }
 
   private async mergeLog(incoming: readonly PresentationLogEntry[]): Promise<void> {

@@ -182,6 +182,23 @@ describe("assertLicense · env + tier ladder", () => {
     }
   });
 
+  test("a runtime without Ed25519 judges no licence, and says so of itself, never of the registry's key (KS-B3)", async () => {
+    const { publicKey, privateKey } = await generateRegistryKeypair();
+    const token = await mintToken(privateKey, freshClaims());
+    const subtle = crypto.subtle as unknown as { importKey: unknown };
+    const real = subtle.importKey;
+    subtle.importKey = () => Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError"));
+    let said: unknown;
+    try {
+      said = await verifyLicense(token, publicKey).catch((e: { readonly code?: unknown }) => e.code);
+    } finally {
+      subtle.importKey = real;
+    }
+    expect(said).toBe("ALG_UNAVAILABLE");
+    // Of a key that is none, the word is still the key's.
+    expect(await verifyLicense(token, new Uint8Array(3)).catch((e: LicenseError) => e.code)).toBe("REGISTRY_PUBKEY_INVALID");
+  });
+
   test("missing key in development mode → null + warning (no throw)", async () => {
     const { publicKey } = await generateRegistryKeypair();
     delete (process.env as Record<string, string | undefined>)["KASH_LICENSE_KEY_TEST"];

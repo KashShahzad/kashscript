@@ -11,13 +11,14 @@
  * together, so none can be moved afterwards.
  */
 
-import { isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { sha256Hex } from "../chain";
 import { signEnvelope, verifyEnvelope, type DsseEnvelope, type DsseSigner } from "../dsse";
 import { base64ToBytes } from "../ed25519";
 import { AttestError } from "../errors";
 import { decodeEnvelopePayload } from "../envelope-payload";
 import { selfCertifyingTypedKey } from "../holder/keys";
+import { LOG_KEY_NOT_RUN } from "../not-judged";
 import { isDateable } from "../unix-time";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
@@ -156,8 +157,9 @@ export async function verifyCheckpoint(envelope: unknown, opts: { readonly logId
     const res = await verifyEnvelope(envelope as unknown as DsseEnvelope, (kid) => (kid === key ? typed : null));
     signed = res.verifiedKeyids.includes(key);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) {
-      return failed("RUNTIME_CANNOT_CHECK", "this runtime cannot run the log key's algorithm — nothing was judged", { ...partial, key });
+      return failed("RUNTIME_CANNOT_CHECK", LOG_KEY_NOT_RUN, { ...partial, key });
     }
     return failed("MALFORMED_CHECKPOINT", "the envelope does not parse", { ...partial, key });
   }

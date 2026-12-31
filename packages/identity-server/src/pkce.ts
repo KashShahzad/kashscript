@@ -6,7 +6,7 @@
 // module implements S256 ONLY. `code_challenge = BASE64URL(SHA-256(verifier))`.
 // ============================================================================
 
-import { encodeBase64Url } from "@kashscript/identity-core";
+import { encodeBase64Url, encodeUtf8, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { KashscriptIdentityMalformedPayloadError } from "./errors";
 
 /** The only PKCE method this package supports (OAuth 2.1 / MCP requirement). */
@@ -47,7 +47,7 @@ export function assertValidCodeVerifier(verifier: string): void {
  */
 export async function codeChallengeS256(verifier: string): Promise<string> {
   assertValidCodeVerifier(verifier);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier) as unknown as BufferSource);
+  const digest = await crypto.subtle.digest("SHA-256", encodeUtf8(verifier) as unknown as BufferSource);
   return encodeBase64Url(new Uint8Array(digest));
 }
 
@@ -70,7 +70,8 @@ export async function verifyPkce(verifier: string, challenge: string): Promise<b
   let derived: string;
   try {
     derived = await codeChallengeS256(verifier);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
   return timingSafeEqual(derived, challenge);

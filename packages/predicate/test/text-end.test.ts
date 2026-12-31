@@ -4,9 +4,10 @@
  * says and why.
  */
 
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { encodersUnder } from "../../attest/test/helpers/encoders";
 import { ASKED } from "./text-end/entry";
 
 function asked(name: string): unknown {
@@ -21,3 +22,9 @@ test("a rule's condition that ends in half a character does not parse, and the r
     "a published rule's condition": { ok: false, codes: ["FEEL_OUTSIDE_SUBSET"] },
   });
 }, 120_000);
+
+describe("the source (KS-B2, step 9)", () => {
+  test("makes no encoder of its own: every text becomes bytes through identity-core's `encodeUtf8`", () => {
+    expect(encodersUnder(join(import.meta.dir, "..", "src"))).toEqual([]);
+  });
+});

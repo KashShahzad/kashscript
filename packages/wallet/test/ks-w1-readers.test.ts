@@ -315,7 +315,8 @@ describe("KS-W1 step 1: half a character at the end of a text is encoded as ever
     for await (const f of new Glob("**/*.{ts,tsx}").scan(src)) {
       if (/new TextEncoder\(/.test(await Bun.file(join(src, f)).text())) own.push(f.replaceAll("\\", "/"));
     }
-    expect(own).toEqual(["crypto/bytes.ts"]);
+    // That encoder is identity-core's since KS-B2 (step 9), and `crypto/bytes.ts` hands it on: no file here makes one.
+    expect(own).toEqual([]);
     expect(MAX_SIGNED_PAYLOAD_BYTES).toBe(256 * 1024);
   });
 });

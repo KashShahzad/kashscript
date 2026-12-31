@@ -21,6 +21,7 @@
  *     when the user backs out of a flow.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core/runtime";
 import { KashZkpError } from "./errors";
 import { RANGE_PROOF_ON_COMMITMENT_CIRCUIT_ID, ATTESTED_RANGE_PROOF_CIRCUIT_ID } from "./circuits/range-proof";
 import { PROOF_OF_REGISTRY_MEMBERSHIP_CIRCUIT_ID } from "./circuits/membership-proof";
@@ -141,6 +142,7 @@ function getWorker(): Worker {
     try {
       workerInstance = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     } catch (err) {
+      rethrowIfOutOfRoom(err);
       throw new KashZkpError(
         "Failed to construct the default prover Worker. Configure one via setProverWorker().",
         "WORKER_UNAVAILABLE",

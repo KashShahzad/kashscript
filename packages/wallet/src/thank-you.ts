@@ -15,6 +15,7 @@ import { presentSdJwt } from "@kashscript/attest/sd-jwt";
 import { fill } from "./copy";
 import type { WalletCore } from "./core";
 import { WalletError } from "./errors";
+import { mustBeJudged } from "./runtimes-own";
 
 export interface ThankYouNote {
   readonly id: string;
@@ -41,7 +42,7 @@ export interface RedeemRequest {
 export class ThankYous {
   constructor(private readonly core: WalletCore) {}
 
-  /** Every thank-you held, each on its own. */
+  /** Every thank-you held, each on its own. One this device cannot check is not left out without a word: the call says so (KS-B3). */
   async list(): Promise<readonly ThankYouNote[]> {
     const out: ThankYouNote[] = [];
     const resolveKey = await this.core.trust.resolver();
@@ -49,6 +50,7 @@ export class ThankYous {
     for (const e of await this.core.records.list()) {
       if (e.manifest.type.tag !== THANK_YOU_VCT || typeof e.artifact.value !== "string") continue;
       const r = await verifyThankYou(e.artifact.value, { resolveKey, statusLists, nowSec: this.core.now() });
+      mustBeJudged([r.reason]);
       if (!r.ok || r.value === null || r.issuer === null) continue;
       const place = e.local.counterparty === null ? null : await this.core.relationships.find(e.local.counterparty);
       const from = place?.label ?? e.local.counterparty ?? r.issuer;

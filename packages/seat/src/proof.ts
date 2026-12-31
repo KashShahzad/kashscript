@@ -17,6 +17,7 @@ import { chainBlockHash, hexToBytes } from "@kashscript/attest/chain";
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
 import { verifyCheckpoint } from "@kashscript/attest/log";
 import { rfc6962VerifyConsistency, rfc6962VerifyInclusion } from "@kashscript/attest/witness";
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 
 import { HEX64 } from "./format.ts";
 import { type HeadRef, ledgerLogId, rowLeafOf } from "./tree.ts";
@@ -41,7 +42,7 @@ export interface HeadRefusal {
   readonly message: string;
 }
 
-/** Read a signed head, as this ledger's: the log its host's key names, signed by that key and no other. Never throws. */
+/** Read a signed head, as this ledger's: the log its host's key names, signed by that key and no other. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function readHead(envelope: unknown, hostKey: string): Promise<ReadHead | HeadRefusal> {
   const r = await verifyCheckpoint(envelope, { logId: ledgerLogId(hostKey) });
   if (r.treeSize !== null && r.rootHash !== null) {
@@ -79,7 +80,8 @@ export interface RowParts {
 export async function rowHashOf(entry: DsseEnvelope, p: RowParts): Promise<string | null> {
   try {
     return await chainBlockHash({ sessionId: p.sessionId, stepIndex: p.stepIndex, actorDid: p.hostKey, payloadMutation: { entry, claimedAt: p.claimedAt }, signature: p.signature }, p.previousHash);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

@@ -9,6 +9,7 @@
 // and drop a bare trailing-slash path.
 // ============================================================================
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { KashscriptIdentityMalformedPayloadError } from "../errors";
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { "http:": "80", "https:": "443" };
@@ -32,6 +33,7 @@ export function canonicalizeResourceUri(uri: string): string {
   try {
     parsed = new URL(uri);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashscriptIdentityMalformedPayloadError("resource", err);
   }
   // RFC 8707 §2: the resource MUST NOT include a fragment component.
@@ -57,7 +59,8 @@ export function assertCanonicalResourceUri(uri: string): string {
 export function resourceUriEquals(a: string, b: string): boolean {
   try {
     return canonicalizeResourceUri(a) === canonicalizeResourceUri(b);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }

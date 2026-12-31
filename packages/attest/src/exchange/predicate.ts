@@ -11,7 +11,7 @@
  * from lists already verified (carried by the holder, or fetched by the caller).
  */
 
-import { deriveDid } from "@kashscript/identity-core";
+import { deriveDid, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { issueSdJwt, verifySdJwt, type SdJwtReport } from "../sd-jwt/sd-jwt";
 import { jwkOf, type JwsSigner } from "../sd-jwt/jws";
 import type { VerifyKey } from "../signing";
@@ -82,6 +82,8 @@ export async function issuePredicateCredential(input: IssuePredicateInput): Prom
 
 export type PredicateFailureReason =
   | "SD_JWT_INVALID"
+  /** This runtime cannot run a key's algorithm. Nothing was judged of the presentation (KS-B3). */
+  | "RUNTIME_CANNOT_CHECK"
   | "NOT_A_PREDICATE"
   | "PREDICATE_MALFORMED"
   | "RULE_VERSION_MISSING"
@@ -144,7 +146,8 @@ function predicateOf(claims: Record<string, unknown> | null): PredicateClaim | n
 async function idOfAttached(a: HeldArtifactValue): Promise<string> {
   try {
     return artifactNestsTooDeep(a) ? "" : await recordIdOf(a);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return "";
   }
 }
@@ -185,7 +188,7 @@ export async function verifyPredicatePresentation(
   }
 
   let reason: PredicateFailureReason | null = null;
-  if (!sd.ok) reason = "SD_JWT_INVALID";
+  if (!sd.ok) reason = sd.reason === "RUNTIME_CANNOT_CHECK" ? "RUNTIME_CANNOT_CHECK" : "SD_JWT_INVALID";
   else if (sd.vct !== PREDICATE_VCT) reason = "NOT_A_PREDICATE";
   else if (predicate === null) reason = "PREDICATE_MALFORMED";
   else if (typeof predicate.rule.version !== "string" || predicate.rule.version.length === 0) reason = "RULE_VERSION_MISSING";

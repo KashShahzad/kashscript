@@ -8,7 +8,7 @@
  *   · NEVER who holds the passkey. A key is a key.
  */
 
-import { compressP256PublicKey, deriveDid, deriveDidForKey } from "@kashscript/identity-core";
+import { compressP256PublicKey, deriveDid, deriveDidForKey, rethrowIfOutOfRoom, rethrowIfUnavailable } from "@kashscript/identity-core";
 
 import { base64UrlToBytes, bytesToBase64Url, equalBytes, fromUtf8, own, sha256, utf8 } from "./bytes.ts";
 
@@ -238,7 +238,7 @@ export function derToRawEcdsa(der: Uint8Array): Uint8Array {
   return raw;
 }
 
-/** §6.3.3 / §7.2 step 21: the passkey's signature is over `authenticatorData ‖ SHA-256(clientDataJSON)`. */
+/** §6.3.3 / §7.2 step 21: the passkey's signature is over `authenticatorData ‖ SHA-256(clientDataJSON)`. Throws `ALG_UNAVAILABLE` where the runtime cannot run the passkey's algorithm. */
 export async function verifyPasskeySignature(key: { readonly alg: SeatPasskeyAlg; readonly raw: Uint8Array }, authenticatorData: Uint8Array, clientDataJSON: Uint8Array, signature: Uint8Array): Promise<boolean> {
   try {
     const hash = await sha256(clientDataJSON);
@@ -251,7 +251,9 @@ export async function verifyPasskeySignature(key: { readonly alg: SeatPasskeyAlg
     }
     const k = await crypto.subtle.importKey("raw", own(key.raw), { name: "Ed25519" }, false, ["verify"]);
     return await crypto.subtle.verify({ name: "Ed25519" }, k, own(signature), own(message));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, key.alg === "ES256" ? "P-256" : "Ed25519"); // nothing was judged, so nothing is said of the passkey (KS-B3)
     return false;
   }
 }
@@ -307,6 +309,7 @@ export async function checkRegistration(reg: Registration, expectedChallenge: st
     cd = parseClientData(base64UrlToBytes(reg.clientDataJSON));
     ad = parseAuthenticatorData(base64UrlToBytes(reg.authenticatorData));
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return refuse("PASSKEY_UNREADABLE", `The passkey's registration cannot be read (${e instanceof Error ? e.message : "unknown"}).`);
   }
   if (cd.type !== "webauthn.create") return refuse("PASSKEY_WRONG_CEREMONY", "This is not a passkey registration.");
@@ -321,6 +324,7 @@ export async function checkRegistration(reg: Registration, expectedChallenge: st
   try {
     key = seatKeyOfCose(ad.credential.cose);
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     if (e instanceof Error && e.message === "RS256_PASSKEY") {
       return refuse("PASSKEY_ALG_REFUSED", "This passkey uses RS256. A seat needs an ES256 or EdDSA passkey, because a work mandate names its key by a did:kash. Most phones and password managers make ES256 by default.");
     }
@@ -365,12 +369,16 @@ export function passkeyOfCose(credentialId: string, cose: string): { readonly ok
   try {
     key = seatKeyOfCose(decodeCoseMap(cose));
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return refuse(e instanceof Error && e.message === "RS256_PASSKEY" ? "PASSKEY_ALG_REFUSED" : "PASSKEY_UNREADABLE", `This passkey's key cannot be a seat's (${e instanceof Error ? e.message : "unknown"}).`);
   }
   return { ok: true, passkey: { credentialId, alg: key.alg, cose, did: didOfSeatKey(key) } };
 }
 
-/** An assertion, checked from its bytes against a passkey already registered (§7.2). */
+/**
+ * An assertion, checked from its bytes against a passkey already registered (§7.2). Where the runtime cannot run the
+ * passkey's algorithm it throws identity-core's `ALG_UNAVAILABLE`, and refuses no passkey for it (KS-B3).
+ */
 export async function checkAssertion(a: Assertion, passkey: RegisteredPasskey, expectedChallenge: string, place: CeremonyPlace): Promise<{ readonly ok: true } | PasskeyRefusal> {
   if (a.credentialId !== passkey.credentialId) return refuse("PASSKEY_CREDENTIAL", "Another passkey signed.");
   let cd: ClientData;
@@ -381,6 +389,7 @@ export async function checkAssertion(a: Assertion, passkey: RegisteredPasskey, e
     ad = parseAuthenticatorData(base64UrlToBytes(a.authenticatorData));
     key = seatKeyOfCose(decodeCoseMap(passkey.cose));
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return refuse("PASSKEY_UNREADABLE", `The passkey's signature cannot be read (${e instanceof Error ? e.message : "unknown"}).`);
   }
   if (cd.type !== "webauthn.get") return refuse("PASSKEY_WRONG_CEREMONY", "This is not a passkey signature.");

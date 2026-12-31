@@ -15,7 +15,8 @@
  * Pure deterministic logic — no clocks, no IDs, no I/O.
  */
 
-import { decodeBase58, encodeBase58 } from "./base58";
+import { rethrowIfOutOfRoom } from "./runtime";
+import { decodeBase58UpTo, encodeBase58 } from "./base58";
 import { didKeyType, isKashDid, parseDidKey, type KashDid, type KashPublicKey } from "./did";
 import { KashCryptoError } from "./errors";
 import { compressP256PublicKey } from "./p256";
@@ -271,6 +272,9 @@ function encodeMultikey(prefix: Uint8Array, publicKey: Uint8Array): `z${string}`
   return `z${encodeBase58(buf)}`;
 }
 
+/** The most digits of a multikey that is decoded at all. The two kinds read here have 48 at the most; another kind up to this bound is still told by its codec. */
+const MOST_MULTIKEY_DIGITS = 1_024;
+
 /** Inverse of {@link encodeMultikey}. Strips the `z` tag, base58-decodes, and
  *  reads the codec: 0xed01 → a 32-byte Ed25519 key, 0x8024 → a 33-byte
  *  compressed P-256 key (validated). Any other codec is refused. */
@@ -281,12 +285,14 @@ export function decodeMultikey(multibase: string): KashPublicKey {
       "INVALID_KEY_FORMAT",
     );
   }
-  let raw: Uint8Array;
+  let raw: Uint8Array | null;
   try {
-    raw = decodeBase58(multibase.slice(1));
+    raw = decodeBase58UpTo(multibase.slice(1), MOST_MULTIKEY_DIGITS);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCryptoError("publicKeyMultibase contains invalid base58 characters.", "INVALID_ENCODING", err);
   }
+  if (raw === null) throw new KashCryptoError(`publicKeyMultibase is longer than ${MOST_MULTIKEY_DIGITS} digits: no key read here.`, "INVALID_KEY_FORMAT");
   if (raw[0] === ED25519_MULTIKEY_PREFIX[0] && raw[1] === ED25519_MULTIKEY_PREFIX[1]) {
     if (raw.length !== ED25519_MULTIKEY_PREFIX.length + ED25519_KEY_BYTES) {
       throw new KashCryptoError(

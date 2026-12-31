@@ -7,6 +7,8 @@
  * Month arithmetic clamps to the month's end: 2026-03-31 − P1M = 2026-02-28.
  */
 
+import { holdsDigits, MOST_NUMBER_CHARACTERS } from "./decimal";
+
 const NS_PER_SEC = 1_000_000_000n;
 const NS_PER_DAY = 86_400n * NS_PER_SEC;
 
@@ -153,11 +155,16 @@ export function dateTimeFromInstant(instant: bigint, offsetMinutes: number): Fee
 
 const DUR_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{0,9}))?S)?)?$/;
 
-/** An ISO 8601 duration: years-and-months, or days-and-time. A mix of both, or an empty `P`, is null. */
+/**
+ * An ISO 8601 duration: years-and-months, or days-and-time. A mix of both, or an empty `P`, is null. So is one that
+ * states a number FEEL cannot hold, and a text longer than a number's (KS-B3): each is counted before it is read.
+ */
 export function parseDuration(text: string): DaysTimeDuration | YearsMonthsDuration | null {
+  if (text.length > MOST_NUMBER_CHARACTERS) return null;
   const m = DUR_RE.exec(text);
   if (m === null) return null;
   const [, neg, y, mo, d, h, mi, s, frac] = m;
+  if (![y, mo, d, h, mi, (s ?? "") + (frac ?? "")].every((digits) => holdsDigits(digits ?? ""))) return null;
   if (text.endsWith("T") || text === "P" || text === "-P") return null;
   const hasYM = y !== undefined || mo !== undefined;
   const hasDT = d !== undefined || h !== undefined || mi !== undefined || s !== undefined;

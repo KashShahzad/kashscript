@@ -19,7 +19,7 @@
 // self-certifying `did:kash` (`sub`), which needs no network + no key registry.
 // ============================================================================
 
-import { isKashDid, parseDid } from "@kashscript/identity-core";
+import { isKashDid, parseDid, rethrowIfOutOfRoom, rethrowIfUnavailable } from "@kashscript/identity-core";
 import { base64UrlToBytes, bytesToBase64Url, signRaw, verifyRaw } from "@kashscript/attest";
 import { KashscriptIdentityMalformedDidError, KashscriptIdentityMalformedPayloadError } from "../errors";
 import { assertDidWellFormed, newTraceId, nowUnix, utf8Encode } from "../internal";
@@ -279,7 +279,8 @@ function audienceMatches(aud: unknown, expectedCanonical: string): boolean {
     if (typeof entry !== "string") continue;
     try {
       if (canonicalizeResourceUri(entry) === expectedCanonical) return true;
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // non-canonicalizable entry never matches
     }
   }
@@ -293,6 +294,10 @@ function audienceMatches(aud: unknown, expectedCanonical: string): boolean {
  *
  * Never throws for a well-formed-but-invalid token — returns `ok:false` with a
  * discriminating `reason` (mirrors the verifier posture across the ecosystem).
+ *
+ * @throws KashCryptoError `ALG_UNAVAILABLE` where this runtime's WebCrypto has no
+ *   Ed25519: the signature was not checked, and nothing is said of the token. The
+ *   runtime's own out-of-memory error comes through as itself.
  */
 export async function verifyAgentToken(
   token: string,
@@ -330,7 +335,8 @@ export async function verifyAgentToken(
   try {
     header = decodeJsonSegment(headerSeg) as AgentTokenHeader;
     claims = decodeJsonSegment(payloadSeg) as AgentTokenClaims;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return fail("MALFORMED_TOKEN");
   }
   if (typeof header !== "object" || header === null || typeof claims !== "object" || claims === null) {
@@ -368,7 +374,8 @@ export async function verifyAgentToken(
     // public key directly, no network + no registry.
     try {
       publicKey = parseDid(claims.sub);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       publicKey = null;
     }
   }
@@ -379,7 +386,9 @@ export async function verifyAgentToken(
   try {
     const signingInput = `${headerSeg}.${payloadSeg}`;
     signatureValid = await verifyRaw(base64UrlToBytes(signatureSeg), utf8Encode(signingInput), publicKey);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    rethrowIfUnavailable(err, "Ed25519"); // nothing was judged, so nothing is said of the token (KS-B3)
     return fail("SIGNATURE_INVALID", { claims });
   }
   if (!signatureValid) return fail("SIGNATURE_INVALID", { claims });
@@ -414,6 +423,7 @@ export async function verifyAgentToken(
   try {
     expectedCanonical = canonicalizeResourceUri(opts.expectedAudience);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashscriptIdentityMalformedPayloadError("expectedAudience", err);
   }
   const audienceOk = audienceMatches(claims.aud, expectedCanonical);

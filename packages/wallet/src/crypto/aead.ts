@@ -6,6 +6,7 @@
  * a blob moved to another name fails to open.
  */
 
+import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import type { Random } from "../platform";
 import { buf, concat, ranOut, utf8 } from "./bytes";
 
@@ -43,7 +44,7 @@ export async function openAead(key: Uint8Array, sealed: Uint8Array, aad: string)
     );
     return new Uint8Array(pt);
   } catch (e) {
-    if (ranOut(e)) throw e;
+    if (ranOut(e) || isAlgorithmUnsupported(e)) throw e;
     return null;
   }
 }

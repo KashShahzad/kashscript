@@ -14,8 +14,16 @@
  * - A newer list is written before the older one goes (KS-W2's fresh read), so
  *   there is one at every moment, and after a stop between the two. Where both
  *   are there the newer is read: attest takes a trust list's highest version, and
- *   the first status list with an id, so those are given to it, and to the
- *   person's file, newest first.
+ *   each issuer's newest status list. An older attest takes the first status list
+ *   with an id, so the person's file holds them newest first.
+ * - **A status list is its issuer's own (KS-B2),** as a trust list is its
+ *   publisher's. Anybody can sign one under any address, so it takes the place of
+ *   its own issuer's older one and of no other's. What a server sends is carried
+ *   only under the address it was asked at.
+ * - **What is newer only by its date, or says nothing, takes out no list that says
+ *   something (KS-B3).** One dated ahead of the phone's clock is kept beside the
+ *   newest of those that are not. So is one that has ended, or that cannot be read,
+ *   beside the list before it. attest reads them by the same rule.
  * - **The ask library**: the wallet's copy of the public list of requests, so
  *   it can tell whether a request matches what was published (rule 5).
  */
@@ -23,12 +31,15 @@
 import { canonicalize } from "@kashscript/identity-core";
 import { bareEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
 import {
+  CLOCK_SKEW_SEC,
   fetchStatusLists,
+  issuerSignedList,
   makeKeyResolver,
   trustListKeyMap,
   verifyStatusList,
   verifyTrustList,
   currentTrustLists,
+  stripFragment,
   type FetchLike,
   type HeldKey,
   type HeldRecordContext,
@@ -40,6 +51,7 @@ import {
 import { askSha256, validateAsk, type Ask } from "@kashscript/attest/exchange";
 import type { SignedKashEvent } from "@kashscript/identity-core";
 import { WalletError } from "./errors";
+import { signerOf } from "./keys";
 import type { Clock } from "./platform";
 import { again } from "./readings";
 import { PREFIX, type Vault } from "./vault";
@@ -52,13 +64,89 @@ interface AskEntry {
 
 export type LibraryState = "in-library" | "not-in-library" | "mismatch";
 
+/** One name for one signer, under either spelling of its key; as it is written where it declares none. */
+const oneName = (did: string): string => signerOf(did) ?? stripFragment(did);
+
 /**
  * Read a list that is kept here. It was good when it came, so one that reads otherwise is read once more: attest takes
  * any error for a fault in what it reads, the runtime's own among them (KS-W2's fresh read).
  */
-async function asKept<R extends { readonly ok: boolean }>(read: () => Promise<R>): Promise<R> {
+async function asKept<R>(read: () => Promise<R>, asItCame: (report: R) => boolean): Promise<R> {
   const report = await read();
-  return report.ok ? report : again(read);
+  return asItCame(report) ? report : again(read);
+}
+
+/* ── which of one issuer's status lists a phone goes on keeping (KS-B3) ── */
+
+/** The longest payload kept of a list that cannot be read: what the greatest list that reads takes. */
+const MOST_UNREAD_CHARACTERS = 3_000_000;
+
+const at = (r: StatusListReport): number => r.issuedAtUnix ?? 0;
+/** Whether a list says anything now: its bits are read, and its validity has not ended. */
+const says = (r: StatusListReport): boolean => r.current && r.bits !== null;
+const withdrawsNothing = (r: StatusListReport): boolean => r.bits === null || r.bits.every((byte) => byte === 0);
+/** Whether every record the one list withdraws, the other does too. */
+const withdrawsAllOf = (r: StatusListReport, of: StatusListReport): boolean => of.bits === null || of.bits.every((byte, i) => (byte & ~(r.bits?.[i] ?? 0)) === 0);
+const endsNoSooner = (r: StatusListReport, than: StatusListReport): boolean => r.validUntilUnix === null || (than.validUntilUnix !== null && r.validUntilUnix >= than.validUntilUnix);
+const isAhead = (r: StatusListReport, nowSec: number): boolean => at(r) > nowSec + CLOCK_SKEW_SEC;
+
+/**
+ * Whether one list of an issuer's makes another of the same issuer's needless, both for one address and one purpose.
+ *
+ * The later one does, where it says something or neither does. Of one second, where both say something: one that an
+ * address answered with does only where it withdraws all the other does, and for as long, so no answer lifts what the
+ * phone holds as withdrawn. One that withdraws something goes before one that withdraws nothing, though it ends sooner.
+ * One dated ahead of the phone's clock and one that is not never do, either way.
+ *
+ * Of two that are both ahead neither is known to be the later: on a phone whose clock is behind, the list its host made
+ * this minute is one of them (KS-B3's fresh read). The one dated later does by the rule for one second alone.
+ */
+function over(r: StatusListReport, other: StatusListReport, by: { readonly nowSec: number; readonly answered: boolean }): boolean {
+  const ahead = isAhead(r, by.nowSec);
+  if (ahead !== isAhead(other, by.nowSec)) return false;
+  if (!ahead && at(r) !== at(other)) return at(r) > at(other) && (says(r) || !says(other));
+  if (at(r) < at(other) || says(r) !== says(other)) return false;
+  if (!says(r)) return true;
+  return (by.answered || at(r) > at(other)) && withdrawsAllOf(r, other) && (endsNoSooner(r, other) || (withdrawsNothing(other) && !withdrawsNothing(r)));
+}
+
+/** A list the phone keeps, by the name it is stored under; `same`, where it is the very one that has come again. */
+interface Kept {
+  readonly name: string;
+  readonly r: StatusListReport;
+  readonly same: boolean;
+}
+
+/**
+ * What becomes of one issuer's lists for one address and one purpose when one more of them comes: which of them go, and,
+ * where the one that came is not carried, which stands for it.
+ *
+ * It takes out those it makes needless ({@link over}), and is not carried where one of them makes it so. Two that say
+ * something are kept of what an address answers with, of one second, and as many of those dated ahead. A third of one
+ * second is not carried: one of the two would have to go, with a withdrawal the phone holds. A third dated ahead is
+ * carried where it withdraws what neither of the two does, and then the one dated first goes: what the address withdraws
+ * now is always known.
+ */
+function weigh(kept: readonly Kept[], come: StatusListReport, by: { readonly nowSec: number; readonly answered: boolean }): { readonly stands: Kept | undefined; readonly gone: readonly Kept[] } {
+  const gone: Kept[] = [];
+  // By the clock as it is now. One that was ahead when it came is one of the others once its day has come.
+  for (const k of kept) {
+    if (!isAhead(k.r, by.nowSec) && kept.some((o) => o !== k && !gone.includes(o) && over(o.r, k.r, { ...by, answered: false }))) gone.push(k);
+  }
+  const own = kept.filter((k) => !gone.includes(k));
+  const needless = own.filter((k) => !k.same && over(come, k.r, by));
+  const same = own.find((k) => k.same);
+  if (same !== undefined) return { stands: same, gone: [...gone, ...needless] };
+  const ahead = isAhead(come, by.nowSec);
+  const rivals = own.filter((k) => !needless.includes(k) && says(k.r) && says(come) && (at(k.r) === at(come) || (ahead && isAhead(k.r, by.nowSec))));
+  const room = !by.answered || rivals.length < 2;
+  // One dated further ahead was there before it, so which of the two was made later nobody can say: both stay, if there is room.
+  const stands = own.find((k) => over(k.r, come, by) && !(room && ahead && says(come) && at(k.r) > at(come)));
+  if (stands !== undefined) return { stands, gone };
+  if (room) return { stands: undefined, gone: [...gone, ...needless] };
+  const more = come.bits?.some((byte, i) => (byte & ~rivals.reduce((all, k) => all | (k.r.bits?.[i] ?? 0), 0)) !== 0) === true;
+  const first = more ? rivals.filter((k) => at(k.r) !== at(come)).sort((a, b) => at(a.r) - at(b.r))[0] : undefined;
+  return first === undefined ? { stands: rivals[0], gone } : { stands: undefined, gone: [...gone, ...needless, first] };
 }
 
 export class TrustStore {
@@ -100,7 +188,7 @@ export class TrustStore {
 
   async trustReports(): Promise<readonly TrustListReport[]> {
     const out: TrustListReport[] = [];
-    for (const env of await this.trustEnvelopes()) out.push(await asKept(() => verifyTrustList(env, { pinnedPublishers: this.pinnedPublishers, nowSec: this.now() })));
+    for (const env of await this.trustEnvelopes()) out.push(await asKept(() => verifyTrustList(env, { pinnedPublishers: this.pinnedPublishers, nowSec: this.now() }), (r) => r.ok));
     return out;
   }
 
@@ -133,30 +221,57 @@ export class TrustStore {
 
   /* ── status lists, carried ───────────────────────────────────────────── */
 
+  /**
+   * Carry a list in the place of its issuer's older one, beside any other issuer's. Of two made in one second both are
+   * carried, and attest reads the one that withdraws. One dated ahead of the phone's clock, one that has ended and one
+   * its issuer signed that cannot be read each stand beside the older one ({@link over}). Gives back the list then
+   * carried, or why this one is not.
+   */
   async carryStatusList(envelope: DsseEnvelope): Promise<StatusListReport> {
-    const report = await verifyStatusList(envelope, { resolveKey: await this.resolver(), nowSec: this.now(), source: "carried" });
-    if (!report.ok) return report;
-    const older: string[] = [];
-    for (const { name, value } of await this.vault.all<DsseEnvelope>(PREFIX.statusList)) {
-      const r = await verifyStatusList(value, { resolveKey: await this.resolver(), nowSec: this.now(), source: "carried" });
-      if (r.id === report.id && r.statusPurpose === report.statusPurpose) {
-        if ((r.issuedAtUnix ?? 0) >= (report.issuedAtUnix ?? 0)) return r;
-        older.push(name);
-      }
-    }
-    await this.replace(PREFIX.statusList, bareEnvelope(envelope), older);
-    return report;
+    return this.carry(envelope, await this.readList(envelope), null);
   }
 
-  /** The lists carried and what each says, newest first. */
+  private async readList(envelope: DsseEnvelope): Promise<StatusListReport> {
+    return verifyStatusList(envelope, { resolveKey: await this.resolver(), nowSec: this.now(), source: "carried" });
+  }
+
+  /**
+   * `signers`, for a list its address answered with: who signed the records that name the address. The answer is the
+   * address's present word, so it takes the place of any list by somebody else. A signer's own is taken out by no
+   * other's, so a server that signs under a new name each time neither fills a phone nor lifts what the host withdrew.
+   * Of its own issuer's lists, {@link weigh} says which go.
+   */
+  private async carry(envelope: DsseEnvelope, report: StatusListReport, signers: ReadonlySet<string> | null): Promise<StatusListReport> {
+    if (!issuerSignedList(report)) return report;
+    if (!report.ok && envelope.payload.length > MOST_UNREAD_CHARACTERS) return report;
+    const issuer = oneName(report.issuer ?? "");
+    const gone: string[] = [];
+    const own: Kept[] = [];
+    for (const { name, value } of await this.vault.all<DsseEnvelope>(PREFIX.statusList)) {
+      const r = await this.readList(value);
+      if (r.id !== report.id || r.statusPurpose !== report.statusPurpose) continue;
+      const who = oneName(r.issuer ?? "");
+      if (who === issuer) own.push({ name, r, same: value.payload === envelope.payload });
+      else if (signers !== null && !signers.has(who)) gone.push(name);
+    }
+    const weighed = weigh(own, report, { nowSec: this.now(), answered: signers !== null });
+    const stands = weighed.stands;
+    gone.push(...weighed.gone.map((k) => k.name));
+    if (stands === undefined) await this.replace(PREFIX.statusList, bareEnvelope(envelope), gone);
+    else for (const name of gone) await this.vault.remove(name);
+    return stands?.r ?? report;
+  }
+
+  /** The lists carried and what each says: newest first, and after them those dated ahead of the phone's clock, which an attest from before KS-B2 would otherwise go by. */
   private async statusLists(): Promise<readonly { readonly envelope: DsseEnvelope; readonly report: StatusListReport }[]> {
     const resolveKey = await this.resolver();
     const out: { envelope: DsseEnvelope; report: StatusListReport }[] = [];
     for (const { value } of await this.vault.all<DsseEnvelope>(PREFIX.statusList)) {
       const envelope = bareEnvelope(value);
-      out.push({ envelope, report: await asKept(() => verifyStatusList(envelope, { resolveKey, nowSec: this.now(), source: "carried" })) });
+      out.push({ envelope, report: await asKept(() => verifyStatusList(envelope, { resolveKey, nowSec: this.now(), source: "carried" }), issuerSignedList) });
     }
-    return out.sort((a, b) => (b.report.issuedAtUnix ?? 0) - (a.report.issuedAtUnix ?? 0));
+    const ahead = (r: StatusListReport): number => (isAhead(r, this.now()) ? 1 : 0);
+    return out.sort((a, b) => ahead(a.report) - ahead(b.report) || at(b.report) - at(a.report));
   }
 
   async statusEnvelopes(): Promise<readonly DsseEnvelope[]> {
@@ -172,11 +287,20 @@ export class TrustStore {
    * check, called by the app on its own schedule — never at the moment of
    * presenting. `fetchLike` carries no identifier: a list is shared by many
    * records, so its host learns only that someone checks that list.
+   *
+   * `asked` gives with each URL who signed the records that name it. An answer
+   * that says it is another URL's list is not carried, and is not among what is
+   * given back (KS-B2): it would let one record's host speak of another's. One its
+   * issuer signed that cannot be read is held to the same, and is given back with
+   * its reason (KS-B3).
    */
-  async prefetchStatusLists(urls: readonly string[], fetchLike: FetchLike): Promise<readonly StatusListReport[]> {
+  async prefetchStatusLists(asked: ReadonlyMap<string, ReadonlySet<string>>, fetchLike: FetchLike): Promise<readonly StatusListReport[]> {
     const out: StatusListReport[] = [];
-    for (const f of await fetchStatusLists(urls, fetchLike)) {
-      if (f.envelope !== null) out.push(await this.carryStatusList(f.envelope));
+    for (const f of await fetchStatusLists([...asked.keys()], fetchLike)) {
+      if (f.envelope === null) continue;
+      const report = await this.readList(f.envelope);
+      if (issuerSignedList(report) && report.id !== f.url) continue;
+      out.push(await this.carry(f.envelope, report, new Set([...(asked.get(f.url) ?? [])].map(oneName))));
     }
     return out;
   }

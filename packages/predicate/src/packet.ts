@@ -32,10 +32,11 @@ import { bareArtifact, checkStatus, findListing, keyIdentityOf, recordIdOf, type
 import { ATTESTATION_DST, ATTESTATION_OUTCOMES, checkMandate, MANDATE_DST, payloadSha256, type AttestationOutcome, type MandateBody } from "@kashscript/attest/attestation";
 import { base64ToBytes } from "@kashscript/attest/ed25519";
 import { bareEnvelope, verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
+import { notJudged } from "@kashscript/attest/errors";
 import { saltedRecordHash, verifyLogInclusion, type LogInclusionProof } from "@kashscript/attest/log";
 import { canonicalSignerOf, resolveVerificationKey, typedKey, type VerifyKey } from "@kashscript/attest/signing";
 import type { BitcoinHeader, Rfc3161SignatureCheck } from "@kashscript/attest/witness";
-import { deriveDidForKey, isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { deriveDidForKey, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import type { DcqlCredentialQuery } from "@kashscript/lexicons/extensions/door";
 import { didOf, kindOf } from "@kashscript/lexicons/extensions/refs";
 import { ABOUT_ID_PATTERN, type DecisionAbout } from "./decision-schema";
@@ -44,6 +45,7 @@ import { asOfSeconds, type MatchedReceipt } from "./criteria";
 import { artifactKindOf, readReceipt, type ReadContext, type ReceiptView } from "./receipts";
 import type { ReadRule, RuleRequest } from "./rule";
 import { ARTIFACT_KB_TYP, DAY, KASH_ARTIFACT_FORMAT, OWN_WORD_VCT, SD_JWT_FORMAT } from "./constants";
+import { utf8 } from "./utf8";
 
 export interface ArtifactPresentation {
   readonly artifact: Readonly<Record<string, unknown>>;
@@ -136,10 +138,9 @@ export class PacketError extends Error {
   }
 }
 
-const enc = new TextEncoder();
 
 async function sha256HexOf(s: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", enc.encode(s) as unknown as BufferSource);
+  const d = await crypto.subtle.digest("SHA-256", utf8(s) as unknown as BufferSource);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -152,7 +153,8 @@ function tokenOf(vpToken: unknown): unknown {
   if (typeof vpToken !== "string") return vpToken;
   try {
     return JSON.parse(vpToken) as unknown;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -334,7 +336,9 @@ export const DEFAULT_MAX_KB_AGE_SEC = 600;
  * the caller's, who issues each nonce once and accepts it once.
  *
  * **One item that does not read never stops the rest (AU-3, A7-04):** it becomes
- * a problem line, and every other presentation is judged.
+ * a problem line, and every other presentation is judged. What stops the whole check
+ * is this runtime's own: an algorithm it cannot run (`ALG_UNAVAILABLE`) or room it
+ * could not make. Nothing was judged then, and nothing is said of the packet.
  */
 export async function checkPacket(input: {
   readonly rule: ReadRule;
@@ -417,6 +421,7 @@ export async function checkPacket(input: {
           }
         }
       } catch (err) {
+        rethrowIfOutOfRoom(err);
         // An item anyone could have mangled is a problem line; the rest are still judged (AU-3, A7-04).
         if (isAlgorithmUnsupported(err)) throw err;
         problems.push({ queryId, why: "does not read" });
@@ -592,6 +597,7 @@ async function recordTimeOf(view: ReceiptView, carried: unknown, reading: Witnes
   if (carried === undefined) return statedTime;
   if (!isPlainObject(carried) || typeof carried.salt !== "string" || !HEX64.test(carried.salt)) return { problem: "the witness beside it is not {inclusion, salt}" };
   const r = await verifyLogInclusion(carried.inclusion, reading);
+  if (r.reason === "RUNTIME_CANNOT_CHECK") throw notJudged(); // the log's own key was not run, so nothing is said of the witness (KS-B3)
   if (!r.ok || r.entry === null) return { problem: `the witness beside it does not check (${r.reason ?? "unread"})` };
   if (r.entry.kind !== "attestation" || !HEX64.test(view.contentId) || r.entry.salted !== (await saltedRecordHash(carried.salt, view.contentId))) {
     return { problem: "the witness beside it is of another record" };
@@ -617,7 +623,8 @@ async function mandateProblem(beside: Beside, publisher: string, signer: string,
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.payload)));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return "the mandate beside it does not read";
   }
   const m = checkMandate(json);
@@ -628,6 +635,7 @@ async function mandateProblem(beside: Beside, publisher: string, signer: string,
   try {
     v = await verifyEnvelope(envelope, resolveVerificationKey);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     // It throws for an envelope it cannot read, and whoever presents the record writes this one (KS-A1d). An engine that cannot run the key's algorithm has judged nothing.
     if (isAlgorithmUnsupported(err)) throw err;
     return "the mandate beside it does not read";

@@ -37,7 +37,7 @@
  * anything it does not name is refused.
  */
 
-import { canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalizeBytes, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import {
   isCountersignBundle,
   verifyCountersignBundle,
@@ -49,7 +49,7 @@ import { base64ToBytes, bytesToBase64 } from "../ed25519";
 import { AttestError } from "../errors";
 import { isUlid, ulid } from "../ids";
 import { NESTS_TOO_DEEP, nestsTooDeep } from "../json-depth";
-import { canonicalSignerOf, resolveDidKey } from "../signing";
+import { canonicalSignerOf, resolveDidKey, resolveVerificationKey } from "../signing";
 
 /** Defined false by a host's release (ADR-0043, point 4; KS-B1): the developer sentences fold, each code kept. */
 declare const KASH_DIAG: boolean | undefined;
@@ -458,7 +458,8 @@ function decodeSubject(subject: unknown): { readonly bytes: Uint8Array; readonly
   try {
     const bytes = base64ToBytes(subject.payload);
     return { bytes, json: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown };
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }
@@ -503,13 +504,15 @@ export interface VerifyCohortRecordOptions {
   readonly holderDid?: string;
 }
 
-/** Every key whose signature over the subject verifies, in canonical form, whether or not the countersign count includes it. Never throws. */
+/** Every key whose signature over the subject verifies, in canonical form, whether or not the countersign count includes it. Throws nothing but the runtime's own failure to make room (KS-B2). */
 async function everySigner(subject: DsseEnvelope | null): Promise<string[]> {
   if (subject === null) return [];
   try {
-    const { verifiedKeyids } = await verifyEnvelope(subject, resolveDidKey);
+    const { verifiedKeyids } = await verifyEnvelope(subject, resolveVerificationKey);
     return [...new Set(verifiedKeyids.map((k) => canonicalSignerOf(k) ?? k))];
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err;
     return []; // the countersign report already says why nothing verifies
   }
 }
@@ -518,7 +521,9 @@ async function everySigner(subject: DsseEnvelope | null): Promise<string[]> {
  * Verify a held cohort record end to end, offline: everything
  * `verifyCountersignBundle` checks, then the profile, then who signed against
  * who the record says signs. No network, no registry, no key material passed
- * in. Structurally junk input returns a report rather than throwing.
+ * in. Structurally junk input returns a report rather than throwing. On a runtime
+ * that cannot run a signer's algorithm the countersign report says so
+ * (`RUNTIME_CANNOT_CHECK`), and nobody is said not to have signed (KS-B3).
  */
 export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortRecordOptions = {}): Promise<CohortRecordReport> {
   const countersign = await verifyCountersignBundle(bundle as CountersignBundle);
@@ -538,7 +543,8 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
     let canonical = false;
     try {
       canonical = bytesEqual(canonicalizeBytes(decoded.json), decoded.bytes);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       canonical = false;
     }
     if (!canonical) add("NOT_CANONICAL", "subject.payload", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the signed bytes are not RFC 8785 JCS — two parsers could read two different records") : "");
@@ -548,8 +554,10 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
     if (isPlainObject(decoded.json)) read = decoded.json;
   }
 
-  // Who signed, judged only against a claim that follows the profile.
-  if (claim !== null) {
+  // Who signed, judged only against a claim that follows the profile, and only where a signature was judged at all: a
+  // report that names no requester for the runtime's sake says of nobody that they did not sign (KS-B3).
+  const unjudged = countersign.reason === "RUNTIME_CANNOT_CHECK" && countersign.requesterDid === null;
+  if (claim !== null && !unjudged) {
     const { teacherOrg, station } = claim.meta;
     const finished = isoUnix(claim.timestamp);
     if (countersign.requesterDid !== teacherOrg) {
@@ -568,17 +576,17 @@ export async function verifyCohortRecord(bundle: unknown, opts: VerifyCohortReco
       }
     }
     const parties = new Set<string>([teacherOrg, station]);
-    countersign.acceptances.forEach((a, i) => {
-      if (!parties.has(a.countersignerDid)) add("UNEXPECTED_SIGNER", `acceptances[${i}]`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only the teacher's organisation and the station countersign a cohort record") : "");
+    countersign.acceptances.forEach((a) => {
+      if (!parties.has(a.countersignerDid)) add("UNEXPECTED_SIGNER", `acceptances[${a.index}]`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("only the teacher's organisation and the station countersign a cohort record") : "");
     });
     // Every key whose signature over the record verifies, counted or not: a key the count leaves out is still a
     // signature on the record that is not the two organisations' (KS-H1).
     for (const k of await everySigner(subject)) {
       if (!parties.has(k)) add("UNEXPECTED_SIGNER", "subject.signatures", `${k} signed the record — only the two organisations sign it, and the holder is named, not a signer`);
     }
-    if (opts.holderDid !== undefined && claim.actor.id !== opts.holderDid) {
-      add("NOT_THIS_HOLDER", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the record names another key than this holder's") : "");
-    }
+  }
+  if (claim !== null && opts.holderDid !== undefined && claim.actor.id !== opts.holderDid) {
+    add("NOT_THIS_HOLDER", "$.actor.id", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("the record names another key than this holder's") : "");
   }
 
   // The request's disclosures travel with the record for as long as it is held.

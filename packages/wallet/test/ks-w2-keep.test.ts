@@ -12,7 +12,7 @@ import { signEventWith } from "@kashscript/identity-core";
 import { assembleCountersignBundle } from "../../identity-server/src/countersign";
 import type { CountersignView } from "../src/index";
 import { acceptAndHold, practiceWorld } from "./helpers";
-import { accepted, aPhone, askFor, bundleOf, coreOf, DAY, HOUR, party, recordOf, refusal, stay, T0, watchedChip, withoutEd25519, type Party, type Phone } from "./ks-w2-host";
+import { accepted, aPhone, askFor, bundleOf, coreOf, DAY, HOUR, keptBefore, party, recordOf, refusal, stay, T0, watchedChip, withoutEd25519, type Party, type Phone } from "./ks-w2-host";
 
 const LABEL = "The garden guesthouse";
 let host: Party;
@@ -294,15 +294,7 @@ describe("signed(request) finds what this wallet accepted for that very request"
 });
 
 describe("a record kept here that this call did not make", () => {
-  /** Kept as an import or a handoff keeps one: by what attest reads of it, and no further. */
-  async function keptAsIs(p: Phone, value: CountersignBundle): Promise<string> {
-    const { records } = coreOf(p.wallet);
-    const built = await records.build({ kind: "countersign-bundle", value }, { relationship: null, declaredRetention: null, keepUnlisted: true });
-    if (built.status !== "ready") throw new Error(built.status);
-    return records.hold(built.record, { counterparty: null, boundKey: null, copyGroup: null, assignedVerifier: null });
-  }
-
-  test("attest stops at the first fault, so one after a withdrawal may be no acceptance at all: it never stops another receipt, nor a check", async () => {
+  test("one kept on an attest that stopped at the first fault may hold, after a withdrawal, no acceptance at all: it never stops another receipt, nor a check", async () => {
     const elsewhere = await aPhone({ seed: "someone else's receipt" });
     const theirs = await shown(elsewhere, await recordOf(host, stay({ receiptId: "01JDPRACT1CEKSW20WITHDRAWN" })));
     const bundle = bundleOf((await accepted(elsewhere, theirs.view)).body);
@@ -312,11 +304,11 @@ describe("a record kept here that this call did not make", () => {
     // JSON holds what JavaScript cannot write as text.
     const nobody = JSON.parse(`{"header":{},"body":{"countersignerDid":{"toString":1,"valueOf":1}},"signature":{}}`);
     const odd = { ...bundle, acceptances: [...bundle.acceptances, nobody], withdrawal } as unknown as CountersignBundle;
-    expect(await verifyCountersignBundle(odd)).toMatchObject({ reason: "WITHDRAWN_BEFORE_SIGNING", twoSignatureProof: true });
+    expect(await verifyCountersignBundle(odd)).toMatchObject({ reason: "ACCEPTANCE_DST_MISMATCH", reasons: ["WITHDRAWN_BEFORE_SIGNING", "ACCEPTANCE_DST_MISMATCH"], twoSignatureProof: true });
 
     for (const strength of ["browser", "practice"] as const) {
       const p = await aPhone({ seed: `beside an odd one ${strength}`, strength });
-      const slot = await keptAsIs(p, odd);
+      const slot = await keptBefore(p, odd);
       const { request, view } = await shown(p);
       const done = await accepted(p, view);
       expect((await p.wallet.countersign.signed(request))?.slot).toBe(done.slot);

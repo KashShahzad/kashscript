@@ -115,7 +115,7 @@ test("rejects a sub-majority quorum and a class-count mismatch", async () => {
 });
 
 test("two keys attest as two, and a party may also attest or witness: those are other roles (KS-H1)", async () => {
-  // Held back until the publish, test/ks-h1/review.test.ts holds the other side: one key counted twice.
+  // test/ks-h1/review.test.ts holds the other side: one key counted twice.
   const of2 = (attestors: PartyRef[]): ManifestDraft => ({
     ...DRAFT,
     parties: { buyer, seller, attestors },

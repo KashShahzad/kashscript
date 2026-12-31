@@ -22,11 +22,12 @@
  *
  *   • **No new envelope format, and no new DST for the thing being signed.** Any
  *     existing DSSE envelope becomes countersignable as it stands.
- *   • **Both keys resolve offline.** `did:kash` is self-certifying (ADR-0003),
- *     so `parseDidKey(keyid)` yields the public key — and its type, Ed25519 or
- *     P-256 (ADR-0020) — with no registry, no lookup and no network: decision
- *     28's "never build anything whose verification requires us", satisfied
- *     structurally rather than by policy. The algorithm comes from the key.
+ *   • **Both keys resolve offline.** A `did:kash` and a `did:key` are
+ *     self-certifying (ADR-0003, ADR-0035): two spellings of one key, and each
+ *     yields the public key — and its type, Ed25519 or P-256 (ADR-0020) — with
+ *     no registry, no lookup and no network: decision 28's "never build
+ *     anything whose verification requires us", satisfied structurally rather
+ *     than by policy. The algorithm comes from the key.
  *
  * A raw Ed25519 signature carries no time and no context, so the countersigner
  * makes a second signature with the SAME key: an **acceptance** Kash-Event that
@@ -39,10 +40,12 @@
  * attacker who rewrites the container can only produce a bundle that fails.
  *
  * ── Signers are keys, not spellings (AU-3, A7-02) ──────────────────────────
- * `did:kash:X` and `did:kash:X#c` resolve to one key, so they are one signer:
- * every count and every independence check here compares the canonical
- * `did:kash` of the key a keyid resolves to (`canonicalSignerOf`), and the
- * report names signers in that form. The requester's own acceptance is a
+ * `did:kash:X`, `did:kash:X#c` and the `did:key` of the same key resolve to one
+ * key, so they are one signer: every count and every independence check here
+ * compares the canonical `did:kash` of the key a keyid resolves to
+ * (`canonicalSignerOf`), and the report names signers in that form. A party
+ * named by `did:key` asks, accepts and withdraws as one named by `did:kash`
+ * does (KS-B2). The requester's own acceptance is a
  * signature over its own claim — never a countersignature: it is reported as
  * `independent: false`, it never makes the two-signature proof, and a bundle
  * whose only verifying acceptance is the requester's own fails as
@@ -66,8 +69,11 @@
  * Anyone can append a junk sibling signature, or hand over bytes that are not
  * JSON, to a record somebody else signed. `verifyCountersignBundle` returns a
  * report for every input — `MALFORMED_BUNDLE` for what cannot be read — and
- * throws nothing: the one runtime fault, `ALG_UNAVAILABLE`, is reported as
- * `RUNTIME_CANNOT_CHECK`.
+ * throws for none. An algorithm the runtime does not have (`ALG_UNAVAILABLE`)
+ * is reported as `RUNTIME_CANNOT_CHECK`. The one thing that comes through is the
+ * runtime's own failure to make room for a buffer or a text, as itself (KS-B2):
+ * it is no answer about the bundle, and `isOutOfRoom` of `@kashscript/identity-core`
+ * tells it from one.
  *
  * ── Honest limits, carried in the report rather than in a footnote ──────────
  *   • `signedAtUnix` is the countersigner's own claim about when they signed.
@@ -84,7 +90,7 @@
  *     `unknown` — never read as subject-held (AU-3, A7-05).
  */
 
-import { canonicalizeBytes, isAlgorithmUnsupported, verifyEventForKey } from "@kashscript/identity-core";
+import { canonicalizeBytes, isAlgorithmUnsupported, rethrowIfOutOfRoom, verifyEventForKey } from "@kashscript/identity-core";
 import type { KashEventSignature, SignedKashEvent } from "@kashscript/identity-core";
 import { sha256Hex } from "./chain";
 import { base64ToBytes } from "./ed25519";
@@ -92,7 +98,8 @@ import { verifyEnvelope, type DsseEnvelope } from "./dsse";
 import { heldSigners } from "./held";
 import { artifactNestsTooDeep } from "./holder/record-id";
 import { NESTS_TOO_DEEP } from "./json-depth";
-import { canonicalSignerOf, resolveDidKey } from "./signing";
+import { canonicalSignerOf, resolveVerificationKey } from "./signing";
+import { isDateable } from "./unix-time";
 import {
   DST_KEY_CLAIM,
   verifyKeyClaim,
@@ -264,6 +271,7 @@ export type CountersignFailureReason =
   | "COUNTERSIGNER_NOT_IN_ENVELOPE"
   /** Every acceptance that verifies is the requester's own key — a signature over its own claim, never a countersignature (d26; AU-3, A7-02). */
   | "COUNTERSIGNER_IS_REQUESTER"
+  /** The request was withdrawn before the acceptance was signed: a status over it. A bundle's `reason` only where nothing else is wrong with the bundle (KS-B2). */
   | "WITHDRAWN_BEFORE_SIGNING"
   | "WITHDRAWAL_SIGNATURE_INVALID"
   | "KEY_CLAIM_INVALID"
@@ -285,12 +293,17 @@ export interface CountersignAcceptanceReport {
   readonly acceptanceSignatureOk: boolean;
   /** It binds this request (id + digest) and this subject (type + digest). */
   readonly bindingOk: boolean;
-  /** `issuedAtUnix <= signedAtUnix <= expiresAtUnix`. */
+  /** `issuedAtUnix <= signedAtUnix <= expiresAtUnix`, the three of them numbers: a request with anything else at either end was never open (KS-B2). */
   readonly inWindow: boolean;
   /** This key's DSSE signature over the subject's PAE bytes verified, and the key is counted there: one of `subjectVerifiedKeyids` (KS-H1). */
   readonly countersignedSubject: boolean;
   readonly ok: boolean;
   readonly reason: CountersignFailureReason | null;
+  /**
+   * This acceptance's place in the bundle: it is `bundle.acceptances[index]`. What is no acceptance at all has no report,
+   * so its neighbours' places in `report.acceptances` are not the bundle's; this one always is (KS-B2).
+   */
+  readonly index: number;
 }
 
 export interface CountersignVerifyReport {
@@ -312,6 +325,7 @@ export interface CountersignVerifyReport {
   readonly twoSignatureProof: boolean;
   /** The requester's key is among the subject's counted signers (`subjectVerifiedKeyids`). A fact, not a rule: an organisation may request on its doer's record. */
   readonly requesterSignedSubject: boolean;
+  /** One for each acceptance that can be read, in the bundle's order. For the bundle's own entry, go by its `index` and never by its place here. */
   readonly acceptances: readonly CountersignAcceptanceReport[];
   readonly withdrawalPresented: boolean;
   readonly withdrawalSignatureOk: boolean | null;
@@ -319,13 +333,15 @@ export interface CountersignVerifyReport {
   readonly keyClaims: readonly CountersignKeyClaimReport[];
   /** Plain-language facts a reader must not have to infer. Always non-empty. */
   readonly notes: readonly string[];
+  /**
+   * The first fault found, or null when there is none. A withdrawal hides no other (KS-B2): `WITHDRAWN_BEFORE_SIGNING`
+   * is the reason only where every other check passes, so a reader that keeps such a bundle as *withdrawn* keeps no
+   * acceptance that nobody signed.
+   */
   readonly reason: CountersignFailureReason | null;
+  /** Every fault found, each once, in the order found; empty exactly when `ok`. */
+  readonly reasons: readonly CountersignFailureReason[];
 }
-
-/** Offline `did:kash` key resolution, typed — Ed25519 or P-256, as the DID
- *  declares. Null for anything unparseable: a bad keyid makes a signature
- *  unverifiable, never a crash. */
-const resolveDidKashKey = resolveDidKey;
 
 /** SHA-256 over JCS(`{header, body}`) — the value an acceptance binds to. */
 export async function countersignRequestDigest(
@@ -345,12 +361,14 @@ async function verifyKashEventAs(
 ): Promise<{ ok: boolean; dstOk: boolean }> {
   const dstOk = event.signature?.dst === expectedDst;
   if (!dstOk) return { ok: false, dstOk: false };
-  const key = resolveDidKashKey(signerDid);
+  // Read out of the name itself, offline: a `did:kash` or a `did:key`, Ed25519 or P-256 as it declares. A name that is no key verifies nothing.
+  const key = resolveVerificationKey(signerDid);
   if (key === null) return { ok: false, dstOk: true };
   try {
-    // The algorithm comes from the signer's did:kash, never from `signature.alg`.
+    // The algorithm comes from the signer's own name, never from `signature.alg`.
     return { ok: await verifyEventForKey(event, key), dstOk: true };
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) throw err;
     return { ok: false, dstOk: true };
   }
@@ -382,6 +400,7 @@ function malformed(note: string): CountersignVerifyReport {
     keyClaims: [],
     notes: [note],
     reason: "MALFORMED_BUNDLE",
+    reasons: ["MALFORMED_BUNDLE"],
   };
 }
 
@@ -389,12 +408,13 @@ function malformed(note: string): CountersignVerifyReport {
  * Verify a countersign bundle end to end, offline.
  *
  * No network, no registry, no key material passed in: every public key comes
- * out of a `did:kash` string already inside the artifact. Any input returns a
+ * out of a `did:kash` or `did:key` already inside the artifact. Any input returns a
  * report — `MALFORMED_BUNDLE` for what cannot be read, a junk sibling
  * signature or a request body no signer could have signed included — so a
  * caller handling untrusted files has one code path (AU-3, A7-04). A runtime
  * that cannot run a key's algorithm returns `RUNTIME_CANNOT_CHECK` — never
- * invalid, and never a throw.
+ * invalid, and never a throw; one that has no memory for a moment throws its
+ * own error (KS-B2), which says nothing of the bundle.
  */
 export async function verifyCountersignBundle(
   bundle: CountersignBundle,
@@ -402,10 +422,12 @@ export async function verifyCountersignBundle(
   try {
     return await verifyCountersignBundleInner(bundle);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (isAlgorithmUnsupported(err)) {
       return {
         ...malformed("this runtime cannot run a signature algorithm this bundle needs (Ed25519 arrived late in some browsers) — nothing was judged; check it in Node 22+ or a current browser"),
         reason: "RUNTIME_CANNOT_CHECK",
+        reasons: ["RUNTIME_CANNOT_CHECK"],
       };
     }
     return malformed(`the bundle cannot be read: ${err instanceof Error ? err.message : String(err)}`);
@@ -435,20 +457,22 @@ async function verifyCountersignBundleInner(
   const acceptances = Array.isArray(bundle.acceptances) ? bundle.acceptances : [];
 
   const notes: string[] = [];
-  let reason: CountersignFailureReason | null = null;
+  /** Every fault, each once, in the order found. */
+  const faults = new Set<CountersignFailureReason>();
   const fail = (r: CountersignFailureReason): void => {
-    reason ??= r;
+    faults.add(r);
   };
 
   /* -- 1. the subject envelope: who signed these exact bytes? ------------ */
   let payloadBytes: Uint8Array;
   try {
     payloadBytes = base64ToBytes(subject.payload);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return malformed("bundle.subject.payload is not valid base64");
   }
   const subjectDigest = await sha256Hex(payloadBytes);
-  const dsse = await verifyEnvelope(subject, resolveDidKashKey);
+  const dsse = await verifyEnvelope(subject, resolveVerificationKey);
   // Signers are counted by the key they resolve to: `did:kash:X` and `did:kash:X#c` are one (AU-3, A7-02).
   const canonical = (keyid: string): string => canonicalSignerOf(keyid) ?? keyid;
   const verifiedKeys = [...new Set(dsse.verifiedKeyids.map(canonical))];
@@ -477,13 +501,18 @@ async function verifyCountersignBundleInner(
     notes.push(`the request was open for ${Math.round((body.expiresAtUnix - body.issuedAtUnix) / 86_400)} days — longer than any approval link may be (${COUNTERSIGN_MAX_TTL_SECONDS / 86_400} days)`);
   }
 
+  // Text, a list and nothing at all compare as numbers do, and would pass the ceiling above unread (KS-B2). So would two
+  // numbers no clock reaches, a moment apart: nothing is signed at a time that no date holds (KS-B3).
+  const windowReads = isDateable(body.issuedAtUnix) && isDateable(body.expiresAtUnix);
+
   const requestDigest = await countersignRequestDigest(request);
 
   /* -- 3. the withdrawal, if one was presented -------------------------- */
   const withdrawal = bundle.withdrawal ?? null;
   let withdrawalSignatureOk: boolean | null = null;
   let withdrawnBeforeSigning = false;
-  if (withdrawal !== null && isPlainObject(withdrawal)) {
+  if (withdrawal !== null) {
+    // Whatever stands there was presented: what is no object was signed by nobody, and does not verify (KS-B3).
     const check = await verifyKashEventAs(
       withdrawal as unknown as SignedKashEvent,
       DST_COUNTERSIGN_WITHDRAWAL,
@@ -496,6 +525,9 @@ async function verifyCountersignBundleInner(
     if (!withdrawalSignatureOk) {
       fail("WITHDRAWAL_SIGNATURE_INVALID");
       notes.push("a withdrawal was presented but does not verify against this request");
+    } else if (typeof withdrawal.body?.withdrawnAtUnix !== "number") {
+      // Its requester's own, and with no time to set against a signing: it withdraws nothing, and that is said (KS-B3).
+      notes.push("the withdrawal presented says no time that reads, so nothing shows whether it came before a signing");
     }
   }
 
@@ -528,7 +560,7 @@ async function verifyCountersignBundleInner(
 
   /* -- 4b. each acceptance's verdict ------------------------------------- */
   const acceptanceReports: CountersignAcceptanceReport[] = [];
-  for (const c of checked) {
+  for (const [index, c] of checked.entries()) {
     if (c === null) {
       fail("MALFORMED_BUNDLE");
       continue;
@@ -543,6 +575,7 @@ async function verifyCountersignBundleInner(
       ab.subjectPayloadType === subject.payloadType &&
       ab.subjectDigestSha256 === subjectDigest;
     const inWindow =
+      windowReads &&
       typeof ab.signedAtUnix === "number" &&
       ab.signedAtUnix >= body.issuedAtUnix &&
       ab.signedAtUnix <= body.expiresAtUnix;
@@ -583,6 +616,7 @@ async function verifyCountersignBundleInner(
       countersignedSubject,
       ok: entryReason === null,
       reason: entryReason,
+      index,
     });
   }
 
@@ -627,7 +661,9 @@ async function verifyCountersignBundleInner(
     const succession = await verifySuccessionSet(claims);
     keyClaimReports.push(...succession.claims);
     if (succession.claims.some((r) => r.reason === "RUNTIME_CANNOT_CHECK")) fail("RUNTIME_CANNOT_CHECK");
-    if (!succession.ok) fail("KEY_CLAIM_INVALID");
+    // A claim this runtime could not judge is not one that does not hold (KS-B3).
+    const broken = succession.claims.some((r) => !r.ok && r.reason !== "RUNTIME_CANNOT_CHECK");
+    if (broken || succession.conflicts.length > 0 || succession.superseded.length > 0) fail("KEY_CLAIM_INVALID");
     for (const c of succession.conflicts) {
       notes.push(`two successors claimed for ${c.priorDid} — neither is trusted for future authority`);
     }
@@ -661,9 +697,12 @@ async function verifyCountersignBundleInner(
   }
   notes.push("signing times are the signers' own claims; witness with rekor-cli / ots to harden them");
 
-  const ok = reason === null;
+  const reasons = [...faults];
+  // A withdrawal is a status over an acceptance that was made. Whatever else is wrong is the reason, wherever it stands:
+  // a host can withdraw an acceptance of its own making and put anybody's name behind it (KS-B2).
+  const reason = reasons.find((r) => r !== "WITHDRAWN_BEFORE_SIGNING") ?? reasons[0] ?? null;
   return {
-    ok,
+    ok: reasons.length === 0,
     formatVersion: COUNTERSIGN_BUNDLE_FORMAT,
     requestId: typeof body.requestId === "string" ? body.requestId : null,
     requesterDid,
@@ -683,6 +722,7 @@ async function verifyCountersignBundleInner(
     keyClaims: keyClaimReports,
     notes,
     reason,
+    reasons,
   };
 }
 

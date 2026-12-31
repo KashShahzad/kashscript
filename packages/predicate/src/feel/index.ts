@@ -15,7 +15,7 @@ import { FeelSyntaxError } from "./lexer";
 import { parseFeel, type Node } from "./parser";
 import type { FeelValue } from "./values";
 
-export { Decimal } from "./decimal";
+export { Decimal, MOST_NUMBER_CHARACTERS } from "./decimal";
 export { FeelSyntaxError } from "./lexer";
 export { parseFeel, BUILTINS, MAX_DEPTH, MAX_SOURCE_BYTES, type Node, type Builtin } from "./parser";
 export { evaluateNode, Scope, DEFAULT_BUDGET, BudgetExceeded, type EvaluateResult } from "./evaluate";

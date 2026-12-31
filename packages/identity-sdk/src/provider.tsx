@@ -116,6 +116,8 @@ import {
   decodeBase58,
   deriveDid,
   encodeBase64Url,
+  encodeUtf8,
+  rethrowIfOutOfRoom,
   type KashDid,
   type KashEventSignature,
   type SignEventOptions,
@@ -173,7 +175,19 @@ const INITIAL_STATE: SdkState = { status: "loading", identity: null, error: null
 
 const DEFAULT_KASH_RECORD_DST = "kash-record-v1\n";
 
-const TEXT_ENCODER = new TextEncoder();
+/**
+ * The identity that stands in this browser's storage, read again before a new one
+ * is written there (KS-B3). What cannot be read as an identity stands in nobody's
+ * way; a moment without memory settles nothing, and its own error comes through.
+ */
+function standing(): KashIdentity | null {
+  try {
+    return readStoredIdentity();
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    return null;
+  }
+}
 
 /* ─────────────────────────────────────────────────────────────────
  * Provider
@@ -205,8 +219,10 @@ export function KashAuthProvider({
   const register = React.useCallback(
     async (opts: RegisterOptions): Promise<KashIdentity> => {
       // Refuse to overwrite an existing identity silently.
-      const existing = identityRef.current;
+      const existing = identityRef.current ?? standing();
       if (existing) {
+        // It could not be read when the page opened, or came from another tab: the page has it from here on.
+        if (identityRef.current === null) setState({ status: "unauthenticated", identity: existing, error: null });
         throw new KashSdkError(
           `An identity (${existing.did}) is already registered. Call resetStorage() first.`,
           "ALREADY_REGISTERED",
@@ -222,14 +238,18 @@ export function KashAuthProvider({
         // credential for this RP that we lost track of (cleared storage /
         // cookie-management extension wipe), refuse to mint a duplicate.
         // The probe is best-effort — if the user cancels it, we treat that
-        // as "no existing credential" and proceed.
+        // as "no existing credential" and proceed. A probe that ran out of
+        // memory found out nothing, so no second Passkey is made on it.
         let preExisting: Uint8Array | null = null;
         try {
           preExisting = await discoverExistingCredential({
             ...(rpId !== undefined ? { rpId } : {}),
             timeoutMs: opts.skipExistingCheck ? 1 : 15_000,
           });
-        } catch { /* probe failures are non-fatal */ }
+        } catch (err) {
+          rethrowIfOutOfRoom(err);
+          /* any other probe failure is non-fatal */
+        }
         if (preExisting && !opts.skipExistingCheck) {
           throw new KashSdkError(
             "A Passkey for this site already exists on this device but is not registered with the SDK. " +
@@ -386,7 +406,7 @@ export function KashAuthProvider({
       // 1. Build the canonical payload — exactly what identity-core does.
       const dst = opts?.dst ?? DEFAULT_KASH_RECORD_DST;
       const canonicalBytes = canonicalizeBytes({ header, body });
-      const dstBytes = TEXT_ENCODER.encode(dst);
+      const dstBytes = encodeUtf8(dst);
       const payloadBytes = new Uint8Array(dstBytes.length + canonicalBytes.length);
       payloadBytes.set(dstBytes, 0);
       payloadBytes.set(canonicalBytes, dstBytes.length);
@@ -459,7 +479,8 @@ export function KashAuthProvider({
         ...(rpId !== undefined ? { rpId } : {}),
         timeoutMs: 15_000,
       });
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       return null;
     }
   }, [rpId]);

@@ -16,6 +16,7 @@
 
 import { promises as fs } from "node:fs";
 import { join, sep } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { backupsDir } from "../utils/paths";
@@ -62,6 +63,7 @@ export async function runRollback(opts: RollbackOptions): Promise<void> {
       });
     }
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     const e = err as NodeJS.ErrnoException;
     if (e.code === "ENOENT") {
       info("No backups exist yet — nothing to roll back.");

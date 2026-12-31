@@ -17,7 +17,7 @@
  * recompute it with any keccak library.
  */
 
-import { canonicalize, deriveDidForKey, parseAnyKeyDid } from "@kashscript/identity-core";
+import { canonicalize, deriveDidForKey, parseAnyKeyDid, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { keccak_256 } from "@noble/hashes/sha3";
 
 import { fail } from "./errors";
@@ -233,7 +233,8 @@ function signerNameOf(did: unknown): string | null {
   if (did.startsWith("did:kash:") || did.startsWith("did:key:")) {
     try {
       return deriveDidForKey(parseAnyKeyDid(did));
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       return null;
     }
   }

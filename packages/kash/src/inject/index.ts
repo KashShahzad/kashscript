@@ -13,6 +13,7 @@
 
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { scanEnvironment, type EnvironmentReport } from "../utils/env";
@@ -244,7 +245,7 @@ async function buildPlan(
   let pkg: Record<string, unknown> = {};
   try {
     pkg = JSON.parse(await fs.readFile(paths.pkgPath, "utf-8")) as Record<string, unknown>;
-  } catch { /* missing — fine */ }
+  } catch (err) { rethrowIfOutOfRoom(err); /* missing — fine */ }
   const allDeps = mergeDeps(pkg);
 
   for (const op of blueprint.operations) {
@@ -343,7 +344,7 @@ export async function verifyBlueprint(
   const checks: VerificationReport["checks"][number][] = [];
   const pkgPath = join(cwd, "package.json");
   let pkg: Record<string, unknown> = {};
-  try { pkg = JSON.parse(await fs.readFile(pkgPath, "utf-8")) as Record<string, unknown>; } catch { /* missing */ }
+  try { pkg = JSON.parse(await fs.readFile(pkgPath, "utf-8")) as Record<string, unknown>; } catch (err) { rethrowIfOutOfRoom(err); /* missing */ }
   const allDeps = mergeDeps(pkg);
 
   for (const v of blueprint.verifications) {
@@ -399,7 +400,7 @@ export async function verifyBlueprint(
 /* ── helpers ────────────────────────────────────────────────────── */
 
 async function pathExists(p: string): Promise<boolean> {
-  try { await fs.access(p); return true; } catch { return false; }
+  try { await fs.access(p); return true; } catch (err) { rethrowIfOutOfRoom(err); return false; }
 }
 
 function mergeDeps(pkg: Record<string, unknown>): Record<string, string> {

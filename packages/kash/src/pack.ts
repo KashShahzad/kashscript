@@ -46,10 +46,12 @@ import {
   type SignedCountersignAcceptance,
   type SignedCountersignRequest,
 } from "@kashscript/attest";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import { decodeCompactCountersignRequest } from "@kashscript/identity-server";
 import { ruleHash, ruleToDcql, validateRule, type RuleBody } from "@kashscript/predicate";
 
 import { KashCliError } from "./errors";
+import { stopIfNotJudged } from "./judged";
 
 export const PACK_FORMAT = "kashscript-pack/1" as const;
 
@@ -271,6 +273,7 @@ async function loadFloorChecker(): Promise<{
     }
     return { checkFloor: mod.checkFloor, citesOf: mod.citesOf };
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(
       "RW-17 (@kashscript/floor) has not run or is not installed here. Stop and report before building packs.",
       "FLOOR_UNAVAILABLE",
@@ -286,6 +289,7 @@ function readJson(absPath: string, label: string): unknown {
   try {
     return JSON.parse(readFileSync(absPath, "utf8"));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${label} is not valid JSON: ${(err as Error).message}`, "PACK_INVALID", err);
   }
 }
@@ -990,6 +994,18 @@ export function practiceOrgSlug(packSlug: string, suffix: string = randomBytes(2
 }
 
 /**
+ * An approval as a practice host answered it: it checks offline, with both its signatures, or this throws. What this
+ * runtime could not check is said as that, and is never the approval's fault (KS-B3).
+ */
+export async function mustCheck(bundle: CountersignBundle, what: string): Promise<void> {
+  const verdict = await verifyCountersignBundle(bundle);
+  stopIfNotJudged(verdict.reason);
+  if (!verdict.ok || !verdict.twoSignatureProof) {
+    throw new KashCliError(`Offline verification of ${what} failed: ${verdict.reason ?? verdict.notes.join("; ")}`, "VERIFY_FAILED");
+  }
+}
+
+/**
  * Install a checked pack on a clean practice organisation at `opts.host` and complete its first approval.
  *
  * Two guards, both before any engagement, cohort, booking or record is written:
@@ -1036,7 +1052,8 @@ export async function installPackOnPractice(packDirArg: string, opts: InstallPac
     let parsed: any = null;
     try {
       parsed = text === "" ? null : JSON.parse(text);
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       parsed = null;
     }
     return { status: res.status, body: parsed, text, headers: res.headers };
@@ -1063,10 +1080,7 @@ export async function installPackOnPractice(packDirArg: string, opts: InstallPac
     if (!isObj(recordEnvelope) || bundle.subject?.payloadType !== recordEnvelope.payloadType || bundle.subject?.payload !== recordEnvelope.payload) {
       throw new KashCliError(`The acceptance's bundle is not about the ${what} it was fetched for.`, "VERIFY_FAILED");
     }
-    const verdict = await verifyCountersignBundle(bundle);
-    if (!verdict.ok || !verdict.twoSignatureProof) {
-      throw new KashCliError(`Offline verification of the approved ${what} failed: ${verdict.reason ?? verdict.notes.join("; ")}`, "VERIFY_FAILED");
-    }
+    await mustCheck(bundle, `the approved ${what}`);
     return bundle;
   };
 
@@ -1304,10 +1318,7 @@ export async function installPackOnPractice(packDirArg: string, opts: InstallPac
     if (!weekBundle) {
       throw new KashCliError("Student export contained no countersigned week record.", "VERIFY_FAILED");
     }
-    const verdict = await verifyCountersignBundle(weekBundle);
-    if (!verdict.ok || !verdict.twoSignatureProof) {
-      throw new KashCliError(`Offline verification of approved internship week failed: ${verdict.reason ?? verdict.notes.join("; ")}`, "VERIFY_FAILED");
-    }
+    await mustCheck(weekBundle, "approved internship week");
     if (opts.out) writeFileSync(resolve(opts.out), `${fileText.trimEnd()}\n`, "utf8");
     return {
       packSlug: pack.manifest.slug,

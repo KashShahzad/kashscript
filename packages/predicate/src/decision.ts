@@ -26,9 +26,10 @@
  *     types what a decision is about.
  */
 
-import { canonicalize, isAlgorithmUnsupported } from "@kashscript/identity-core";
+import { canonicalize, isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { base64ToBytes, bytesToBase64Url } from "@kashscript/attest/ed25519";
 import { verifyEnvelope, type DsseEnvelope } from "@kashscript/attest/dsse";
+import { notJudged } from "@kashscript/attest/errors";
 import { checkMandate, MANDATE_DST, payloadSha256 } from "@kashscript/attest/attestation";
 import { decodeJws, issueSdJwt, jwkOf, parseSdJwt, signJws, verifySdJwt, verifyJws, type JwsSigner } from "@kashscript/attest/sd-jwt";
 import { makeKeyResolver, type KeyResolver } from "@kashscript/attest/holder";
@@ -42,6 +43,7 @@ import { derivationProblem, isPacketDerivation, samePublisher, type PacketAbout 
 import type { ReadRule } from "./rule";
 import type { RouteResult } from "./route";
 import { DAY, DECISION_VCT } from "./constants";
+import { utf8 } from "./utf8";
 
 export type { DecisionOutcome } from "@kashscript/lexicons/extensions/door";
 export {
@@ -102,7 +104,8 @@ async function mandateProblems(envelope: DsseEnvelope, d: DecisionBody, decider:
   let json: unknown = null;
   try {
     json = JSON.parse(new TextDecoder().decode(base64ToBytes(envelope.payload)));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return [...out, "its payload is not JSON"];
   }
   const m = checkMandate(json);
@@ -114,6 +117,7 @@ async function mandateProblems(envelope: DsseEnvelope, d: DecisionBody, decider:
   try {
     signers = (await verifyEnvelope(envelope, resolveVerificationKey)).verifiedKeyids;
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     // An envelope that does not read carries nobody's signature (KS-A1d). An engine that cannot run the key's algorithm has judged nothing.
     if (isAlgorithmUnsupported(err)) throw err;
   }
@@ -147,7 +151,7 @@ async function seatSignatureOk(body: DecisionBody): Promise<boolean> {
   if (db.kind !== "person") return false;
   const [h, empty, s] = db.signature.split(".");
   if (h === undefined || empty !== "" || s === undefined) return false;
-  const p = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(seatPayload(body))));
+  const p = bytesToBase64Url(utf8(JSON.stringify(seatPayload(body))));
   const jws = decodeJws(`${h}.${p}.${s}`);
   if (jws === null || jws.header.typ !== SEAT_JWS_TYP || jws.header.kid !== db.seat) return false;
   const key = resolveVerificationKey(db.seat);
@@ -510,6 +514,10 @@ function bindingProblems(head: Record<string, unknown>, issuer: string | null, r
  * shape ({@link KASH_DECISION_HEAD_SCHEMA}), and the caller bound it to the rule it names — `rule`, and `adoption`
  * at an anchor's door — so that its issuer is the deciding organisation. Without `rule`, the copy is still read
  * for what it shows, and `ok` is false: a head naming a rule is something any key can sign.
+ *
+ * Null is what is no decision at all. Two things come through as errors, for a runtime that judged nothing:
+ * identity-core's `ALG_UNAVAILABLE`, where it cannot run a key's algorithm (KS-B3), and its own failure to make room
+ * (KS-B2). A caller that holds the only copy keeps it on either.
  */
 export async function readDecision(
   sdJwt: string,
@@ -528,6 +536,7 @@ export async function readDecision(
     opts.presentedTo !== undefined
       ? await verifySdJwt(sdJwt, { resolveKey, requireKeyBinding: true, nowSec: opts.nowSec, audience: opts.presentedTo.audience, nonce: opts.presentedTo.nonce })
       : await verifySdJwt(sdJwt, { resolveKey, requireKeyBinding: false, nowSec: opts.nowSec });
+  if (sd.reason === "RUNTIME_CANNOT_CHECK") throw notJudged(); // not read, so not said to be no decision
   const c = sd.claims;
   const head = c?.decision as Pick<DecisionBody, "rule" | "outcome" | "automatic"> | undefined;
   if (sd.vct !== DECISION_VCT || c === null || head === undefined) return null;

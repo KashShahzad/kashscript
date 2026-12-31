@@ -45,6 +45,12 @@ The receipt's **tag never changes** — header type `kash.trade.completion`, the
 
 `@kashscript/terms` is the agreement kernel of `@kashscript/trade-core`, carried over under ecosystem decision d59 with the scoring, deposit, on-chain and oracle code left behind. See `docs/legal/license-matrix.md` for the retired packages.
 
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.1.2** | 2026-12-26, and 2026-12-27 | Takes `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.5.0-alpha.0`), which refuses a `did:kash` longer than any key by its length, before any of it is decoded: an issuer's name in a completion receipt, a party's, and a share's (KS-B2).<br>**What the runtime cannot do is never said of a record (KS-B3).** `verifyCompletionReceipt` throws identity-core's `ALG_UNAVAILABLE` where this runtime has no Ed25519, where it said that the signature is malformed or does not verify. Where there is no memory for a moment, `verifyCompletionReceipt`, `compileManifest` and `parseCycleLink` throw the runtime's own error, where they called the receipt, a signer's name or the link bad. No format, tag or id changed. |
+
 ## Licence
 
 [Apache-2.0](./LICENSE). Verifying an agreement or a receipt needs no licence and no account.

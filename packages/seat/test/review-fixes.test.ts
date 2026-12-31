@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { signEnvelope } from "@kashscript/attest/dsse";
 import { deriveDid, generateKeyPair } from "@kashscript/identity-core";
+import { saidLacking } from "../../attest/test/helpers/no-algorithm.ts";
 import {
   type Authenticator,
   bodyOf,
@@ -151,6 +152,10 @@ describe("F3: rememberSignIn checks DSSE payloadType and body.v on the take entr
 
     const wrongVersionTake = await signEnvelope({ ...origBody, v: "seat-request/1" }, ENTRY_PAYLOAD_TYPE, rawSigner, { canonical: true });
     await expect(dev2.rememberSignIn({ seat: { id: seatId }, take: wrongVersionTake }, ["example.take"])).rejects.toThrow("SIGN_IN_SEAT");
+
+    // A runtime that cannot check the entry says that of itself, and the device then holds no seat (KS-B3).
+    expect(await saidLacking("P-256", () => dev2.rememberSignIn({ seat: { id: seatId }, take: takeEntry }, ["example.take"]))).toBe("ALG_UNAVAILABLE");
+    expect(dev2.seat).toBeNull();
 
     // Honest take still passes
     const kept = await dev2.rememberSignIn({ seat: { id: seatId }, take: takeEntry }, ["example.take"]);

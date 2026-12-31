@@ -260,8 +260,8 @@ describe("limits", () => {
     expect(performance.now() - t).toBeLessThan(1000);
   }, 30_000);
 
-  // PY-5r: the more found, the longer the sum. Certifying with half the draw found short took about 8 seconds (two
-  // evaluations of 5,000 big-number products each, measured 2026-11-26); now each term is one small step.
+  // PY-5r: the more found, the longer the sum. Each term is one small step from the one before, never a product of its
+  // own, so the caps bound what a stated figure can ask of its checker, whatever was found.
   test("certifying at both caps stays under a second at the costliest count found — half the draw — and refuses one more and one less", () => {
     const a = { num: 1, den: 20 };
     const bound = 508_232; // boundOf at these caps with 5,000 found, measured once

@@ -10,8 +10,7 @@
 // key material and handshake payloads stay byte-identical across the swap.
 // ============================================================================
 
-import { isKashDid } from "@kashscript/identity-core";
-import { encodeHex } from "@kashscript/identity-core";
+import { encodeHex, isKashDid, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { KashscriptIdentityMalformedDidError, KashscriptIdentityMalformedPayloadError } from "./errors";
 import type { TraceId, UnixSeconds } from "./types";
 
@@ -68,6 +67,7 @@ export function decodeBase64Strict(input: string, fieldName: string): Uint8Array
   try {
     binary = atob(trimmed);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashscriptIdentityMalformedPayloadError(fieldName, err);
   }
   const bytes = new Uint8Array(binary.length);
@@ -81,10 +81,8 @@ export function decodeBase64Strict(input: string, fieldName: string): Uint8Array
  *  identity-core's `encodeHex` so hashing digests are byte-identical. */
 export const bytesToHex = encodeHex;
 
-/** UTF-8 encode a string to bytes. */
-export function utf8Encode(s: string): Uint8Array {
-  return new TextEncoder().encode(s);
-}
+/** A text's UTF-8 bytes: identity-core's one encoder, so a text that ends in half a character has bytes too (KS-B2). */
+export { encodeUtf8 as utf8Encode } from "@kashscript/identity-core";
 
 /** A `BufferSource` view for WebCrypto calls, without widening the public API
  *  to TS 6's `Uint8Array<ArrayBuffer>` generic (matches the attest style). */

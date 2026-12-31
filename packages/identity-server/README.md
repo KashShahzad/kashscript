@@ -31,7 +31,9 @@ created.linkFor("https://your-own-host.example");  // or created.capabilitySecre
 
 // the counterparty, on their own device, with a key that never leaves it
 const signingKey = await generateOneTimeSigningKey();
-const { envelope, acceptance } = await acceptCountersignRequest({ request, subject, signingKey });
+const answer = await acceptCountersignRequest({ request, subject, signingKey });
+if (answer.ok) keep(answer.envelope, answer.acceptance);
+else say(answer.reason); // nothing was signed: the window, another record, already signed, or a request its maker did not sign
 ```
 
 Four properties are load-bearing, not conveniences:
@@ -56,7 +58,8 @@ Verification is free and lives in [`@kashscript/attest`](../attest) (`attest ver
 - **Guest DIDs** — `issueGuestDid()`: server-generated Ed25519 keypair → self-certifying
   `did:kash`, private seed surrendered **once**, 7-day expiry cap. Never self-asserted.
 - **Handshake** — `buildHandshakeChallenge()` (`chal_…`, 300 s) + one-time
-  `consumeHandshakeChallenge()` + `verifyHandshakeSignature()` (DST-free raw Ed25519 / ECDSA-P256).
+  `consumeHandshakeChallenge()` + `verifyHandshakeSignature()` (DST-free raw Ed25519 / ECDSA-P256). Where
+  this runtime cannot run the algorithm it throws `ALG_UNAVAILABLE`, and says nothing of the signature.
 - **Resolution** — self-certifying `resolveDidPubkey()` (pubkey from `parseDid`; store gates
   `NOT_FOUND`/`REVOKED`) + `revokeGuestDid()`.
 - **PDS contract** — `writePdsRecord()`/`readPdsRecord()` with content-addressed CIDs + optimistic
@@ -86,6 +89,8 @@ const res = await verifyAgentToken(token, { expectedAudience: "https://mcp.examp
 - **RFC 9068** JWT access token (`typ:"at+jwt"`, `alg:"EdDSA"`), signed raw-Ed25519 by the owner.
 - **RFC 8707** `aud` audience binding — the MCP server MUST validate it is the audience
   (`verifyAgentToken` enforces it; wrong `aud` → `AUDIENCE_MISMATCH`).
+- A token this runtime could not check is not a bad one: with no Ed25519, `verifyAgentToken` throws an
+  error whose code is `ALG_UNAVAILABLE`. Answer that you could not check, never that the token is invalid.
 - **RFC 8693** `act.sub` delegation — the agent acting for the owner.
 - Signer key resolves via an explicit key, a **JWKS** `kid→x`, or — by default — the owner
   **`did:kash`** self-certifying (no network).
@@ -110,4 +115,5 @@ Licensed Apache-2.0 — see `LICENSE`.
 
 | Version | Date | Change |
 |---|---|---|
+| **0.3.0-alpha.2** | 2026-12-26, and 2026-12-27 | **A key signs only for a request that would be taken (KS-B3; [`specs/countersign.md`](../../specs/countersign.md) v1.7).** `acceptCountersignRequest` answers `REQUEST_SIGNATURE_INVALID` where the requester named did not sign the request as it stands, and `REQUEST_WINDOW_TOO_LONG` where it is open for longer than ninety days; it signed for both, and every reader refused what came of it. A `did` that names another key than the public key beside it throws `KashscriptIdentityMalformedPayloadError`, on `signingKey`: the record would have carried another's name. So does a seed that is not that public key's, whose signature nobody could have checked. A key's earlier signature is known under a name that names no key too (`ALREADY_COUNTERSIGNED`). A caller with a sentence for each `reason` needs two more. **What this runtime could not judge is no verdict (KS-B3):** with no Ed25519 (or no P-256, for a handshake) `verifyAgentToken` (`SIGNATURE_INVALID` until then) and `verifyHandshakeSignature` (`INVALID_SIGNATURE_FORMAT`) throw an error whose code is `ALG_UNAVAILABLE`. **One key signs one record once (KS-B2; [`specs/countersign.md`](../../specs/countersign.md) v1.6).** `acceptCountersignRequest` compares names by the key they name: a key that signed under its `did:kash` is `ALREADY_COUNTERSIGNED` under its `did:key`, and the requester's own key too. It reads the clock again after each signature and hands nothing back once the window has ended; leave `nowSec` out, unless a test needs it. A window that is not two numbers is `REQUEST_EXPIRED` or `REQUEST_NOT_YET_VALID` before the key is asked. A record with no list of signatures is the malformed-payload error, where it was a `TypeError`. **`sha256HexOfUtf8` and every other function here that takes a caller's text** give one that ends in half a character the Encoding standard's bytes, where a runtime's own encoder may end the process. **Where the runtime has no memory its own error is thrown,** and is no verdict. Takes `@kashscript/attest` `0.3.0-alpha.14` (from `0.3.0-alpha.13`) and `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.5.0-alpha.0`). No format changed. |
 | **0.3.0-alpha.1** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.13` (from `0.3.0-alpha.0`), and with it `@kashscript/identity-core` `0.5.0-alpha.0` (from `0.4.0-alpha.3`: `did:key` and `did:web` helpers added, nothing removed). One change of its own: `IDENTITY_SERVER_VERSION`, which `probeAvailability()` reports, is the package's version (it said `0.2.0`). This package takes its signing, its hashing and its base64 from attest, and those give what they gave: nothing attest's readers now refuse reaches a caller through it. A caller who also reads tokens or bundles with attest meets that in attest. |

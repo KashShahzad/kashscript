@@ -189,7 +189,7 @@ export function plainBundle(r: AuditBundleVerifyReport): PlainLayer {
   return {
     signed: uniq([...r.dsseVerifiedKeyids]),
     checked: "the envelope signature; the required signer; that any name written as a did:kash or did:key is that very key; the hash chain row by row; the anchor where there is one",
-    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${r.reason === "SIGNER_MISNAMED" ? "; who made it — a name in it written as a did:kash or did:key does not match its key" : ""}${r.selfAsserted ? "; the signer's key came from the file itself, so confirm it out of band" : ""}`,
+    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${r.reason === "SIGNER_MISNAMED" ? "; who made it — a name in it written as a did:kash or did:key does not match its key" : ""}${r.reason === "PAYLOAD_TYPE_MISMATCH" ? "; that it was signed as an audit export, since the type its signer signed is another" : ""}${r.selfAsserted ? "; the signer's key came from the file itself, so confirm it out of band" : ""}`,
   };
 }
 

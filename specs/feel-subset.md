@@ -1,6 +1,6 @@
 # FEEL, the subset a rule's conditions are written in
 
-**`specs/feel-subset.md` — v1 · 2026-10-28 · KS-Q1 · `@kashscript/predicate/feel` (Apache-2.0).**
+**`specs/feel-subset.md` — v1.1 · 2026-12-26 · KS-Q1, KS-B3 · `@kashscript/predicate/feel` (Apache-2.0).**
 From OMG's *Decision Model and Notation* 1.5, chapter 10 (FEEL) · used by [rule.md](rule.md) · tested against the [DMN TCK](https://github.com/dmn-tck/tck) (Apache-2.0) · [ADR-0021](../docs/adr/0021-rule-and-decision.md).
 
 ## 0. What it is
@@ -15,7 +15,7 @@ The subset holds what a door needs — **counts, dates, sums and thresholds** �
 
 | Type | In the subset |
 |---|---|
-| number | **exact decimals** (decimal128: 34 significant digits, rounding half to even) — so `0.1 + 0.2 = 0.3`, and sums of money never drift; division by zero is null |
+| number | **exact decimals** (decimal128: 34 significant digits, rounding half to even) — so `0.1 + 0.2 = 0.3`, and sums of money never drift; division by zero is null. **Arithmetic rounds, and reading never does (v1.1):** a text states a number only where decimal128 holds that number exactly (§4) |
 | string | with FEEL's escapes |
 | boolean, null | three-valued logic, as FEEL defines it |
 | date | `date("2026-10-28")`, `@"2026-10-28"`, `date(y, m, d)`, `date(<date and time>)` |
@@ -41,6 +41,7 @@ The subset holds what a door needs — **counts, dates, sums and thresholds** �
 - `for` and `if`;
 - function definitions and calls to anything not listed above (`mean`, `string length`, `abs`, …);
 - `instance of`, context literals, ranges as values, `**`, number exponents, comments;
+- a number decimal128 cannot hold exactly, or one written in more than 64 characters (v1.1). FEEL would round it, and a rule says the number it means;
 - the `time` type, zone ids and local date-times;
 - names with spaces;
 - **`now()` and `today()`** — they read a clock. A rule reads `asOf`, which every caller passes.
@@ -69,6 +70,8 @@ It reports the names and claim fields the condition reads; a rule uses them to r
 - `fromJson("2026-10-28", "date")` is a date;
 - `fromJson(0.1, "number")` is the decimal `0.1`, never its binary expansion;
 - a value that does not read as its type is null, never coerced.
+
+**A number's length (v1.1).** A text states a number where it has at most **34 significant digits**, counted from the first that is not zero to the last that is not, an exponent decimal128 has, and at most **64 characters** in all. A duration's text has the same 64 characters, and each number in it the same 34 digits. The length is counted before anything reads the text, since a claim may hold a text of any length. A longer one is no number: it is null, like `"abc"`, so a door answers it as it answers any claim that did not read as its type, and never with a refusal. Before v1.1 it was rounded to 34 digits, and judged as a number the claim does not state.
 
 ## 5. The TCK — what it claims
 
@@ -103,12 +106,13 @@ The bun test fails if any case is wrong, or if the passing count falls below 867
 
 ## 6. Size
 
-Browser bundle, minified, measured by `test/browser.test.ts`:
-- **`/feel` alone:** 36.2 KiB (11.9 KiB gzipped);
-- **the whole `@kashscript/predicate`**, with attest's SD-JWT, DSSE and held-record verification inside: 163.4 KiB (54.6 KiB gzipped).
+Browser bundle, minified, measured by `test/browser.test.ts` on 2026-12-27:
+- **`/feel` alone:** 39.2 KiB (12.3 KiB gzipped);
+- **the whole `@kashscript/predicate`**, with attest's SD-JWT, DSSE and held-record verification inside: 300.5 KiB (100.8 KiB gzipped).
 
 ## 7. Changelog
 
 | Version | Date | |
 |---|---|---|
+| **v1.1** | 2026-12-26 | KS-B3. A text states a number only where decimal128 holds it exactly, in at most 64 characters, and a duration the same (§4); a rule's own literal past that is refused by name (§2). The TCK counts are the same: 867 claimed, 1,006 refused, none wrong. |
 | **v1** | 2026-10-28 | KS-Q1. The subset, its static check and evaluator; 867 TCK cases claimed, 1,006 refused, none wrong. Beyond the KS-Q1 plan, and still FEEL: `@"…"` literals (dates, date-times, durations) and string concatenation, so a value FEEL gives is never answered null here. |

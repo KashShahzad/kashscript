@@ -21,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { AttestError, buildCohortClaim, cohortSubject, sha256HexOf } from "@kashscript/attest";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import {
   acceptCountersignRequest,
   assembleCountersignBundle,
@@ -95,6 +96,7 @@ export async function runIssueCohort(opts: IssueCohortOptions): Promise<void> {
   try {
     syllabusBytes = readFileSync(resolve(opts.syllabusFile));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`Cannot read the syllabus at ${resolve(opts.syllabusFile)}: ${(err as Error).message}`, "INVALID_INPUT", err);
   }
   const hash = await sha256HexOf(syllabusBytes);
@@ -112,6 +114,7 @@ export async function runIssueCohort(opts: IssueCohortOptions): Promise<void> {
     });
     subject = cohortSubject(claim);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     if (err instanceof AttestError) throw new KashCliError(err.message, "RECORD_INVALID", err);
     throw err;
   }

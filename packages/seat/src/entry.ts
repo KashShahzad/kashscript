@@ -8,6 +8,7 @@
 // ============================================================================
 
 import type { DsseEnvelope } from "@kashscript/attest/dsse";
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 
 import { base64ToBytes, fromUtf8, isObj, jcs, sha256Hex } from "./bytes.ts";
 import type { ENTRY_FORMAT, ENTRY_FORMAT_FIRST, WORK_MANDATE_FORMAT } from "./format.ts";
@@ -117,7 +118,8 @@ export function bodyOf(envelope: DsseEnvelope): EntryBody | null {
     const parsed: unknown = JSON.parse(text);
     if (!isObj(parsed) || jcs(parsed) !== text) return null;
     return parsed as unknown as EntryBody;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

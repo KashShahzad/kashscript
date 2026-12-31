@@ -14,6 +14,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { deriveDid, exportKey, generateKeyPair, importKey, type ExportedKey } from "@kashscript/identity-core";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import { keystoreDir } from "../utils/paths";
@@ -113,6 +114,7 @@ export async function createKey(name: string, keystore?: string): Promise<Create
   try {
     writeFileSync(path, "", { flag: "wx", mode: 0o600 });
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`Could not create ${path}: ${(err as Error).message}`, "KEY_EXISTS", err);
   }
   // From here the empty file is ours. If anything fails before the secret is in it, take it away again:
@@ -127,6 +129,7 @@ export async function createKey(name: string, keystore?: string): Promise<Create
     } catch {
       /* nothing more can be done; the original error is the one to report */
     }
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`Could not write the key to ${path}: ${(err as Error).message}. Nothing was left behind.`, "KEY_INVALID", err);
   }
 }
@@ -153,6 +156,7 @@ export async function loadKey(ref: string, keystore?: string): Promise<KeyHandle
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${path} is not valid JSON.`, "KEY_INVALID", err);
   }
   const f = parsed as Partial<KeyFile>;
@@ -163,6 +167,8 @@ export async function loadKey(ref: string, keystore?: string): Promise<KeyHandle
   try {
     pair = await importKey(f.jwk);
   } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err;
     throw new KashCliError(`${path} holds a key that does not check out: ${(err as Error).message}`, "KEY_INVALID", err);
   }
   const derived = deriveDid(pair.publicKey);
@@ -190,7 +196,8 @@ export function listKeys(keystore?: string): readonly ListedKey[] {
       const f = JSON.parse(readFileSync(path, "utf8")) as Partial<KeyFile>;
       if (f.format === KEY_FORMAT && typeof f.did === "string") did = f.did;
       else problem = `not a ${KEY_FORMAT} file`;
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       problem = "not valid JSON";
     }
     out.push({ name: basename(entry, SUFFIX), path, did, problem, protection: checkProtection(path, "file") });

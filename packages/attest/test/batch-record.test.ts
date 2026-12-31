@@ -210,9 +210,8 @@ describe("the refusals", () => {
     }
   });
 
-  // PY-5r: a checker certifies a stated figure with two evaluations and never searches (batch.md §4). The faults'
-  // words searched for the exact figure — about two minutes each at the caps, so a record shaped to be wrong held a
-  // checker for four (measured 2026-11-26).
+  // PY-5r: a checker certifies a stated figure with two evaluations and never searches (batch.md §4), for a fault's
+  // words too. Otherwise a wrong figure would choose how much work its checker has.
   test("a batch shaped to be slow — the caps, half the draw found short, a wrong limit and a wrong bound — is refused quickly, never searched", () => {
     const alpha = { num: 1, den: 20 };
     const seal: BatchSeal = { ...sb.seal, size: 1_000_000, plan: { sample: 10_000, accept: 5000, alpha, limit: 12_345 } };

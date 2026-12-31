@@ -13,8 +13,10 @@
  * - **The tree** is RFC 6962's (`../witness/rfc6962`); a position's path is its audit path, nearest sibling first.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { bytesToHex, hexToBytes, sha256Hex } from "../chain";
 import { AttestError } from "../errors";
+import { utf8 } from "../utf8";
 import { rfc6962LeafHash, rfc6962Tree, rfc6962VerifyInclusion } from "../witness/rfc6962";
 import { BATCH_MAX_SIZE } from "./chance";
 
@@ -35,7 +37,6 @@ export interface BatchItemsFile {
   readonly digests: readonly string[];
 }
 
-const enc = new TextEncoder();
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** An item's name: the SHA-256 of its bytes, as 64 hex characters. */
@@ -50,7 +51,7 @@ function checkSize(size: number): void {
   if (!Number.isSafeInteger(size) || size < 1 || size > BATCH_MAX_SIZE) throw new AttestError("INVALID_INPUT", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a batch holds from 1 to ${BATCH_MAX_SIZE} items`) : "");
 }
 
-const TAG = enc.encode(ITEM_LEAF_TAG);
+const TAG = utf8(ITEM_LEAF_TAG);
 
 /** `tag ‖ size ‖ salt` — the part of a leaf every item in one batch shares. */
 function leafPrefix(size: number, saltHex: string): Uint8Array {
@@ -138,13 +139,14 @@ export interface ItemPathInput {
   readonly path: readonly string[];
 }
 
-/** Whether this item sits at this position of the batch with this root. False for anything that does not prove it. Never throws. */
+/** Whether this item sits at this position of the batch with this root. False for anything that does not prove it. Throws nothing but the runtime's own failure to make room (KS-B2). */
 export async function verifyItemPath(i: ItemPathInput): Promise<boolean> {
   try {
     if (!HEX64.test(i.root) || !Array.isArray(i.path) || !i.path.every((p) => typeof p === "string" && HEX64.test(p))) return false;
     const leaf = await itemLeafHash(i.size, i.salt, i.digest);
     return await rfc6962VerifyInclusion(leaf, i.position, i.size, i.path.map(hexToBytes), hexToBytes(i.root));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return false;
   }
 }

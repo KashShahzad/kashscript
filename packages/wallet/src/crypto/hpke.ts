@@ -9,6 +9,7 @@
  * same code with a 16-byte key).
  */
 
+import { isAlgorithmUnsupported } from "@kashscript/identity-core";
 import { buf, concat, ranOut, utf8 } from "./bytes";
 
 const KEM_ID = 0x0010;
@@ -144,7 +145,7 @@ export async function hpkeOpen(
     key.fill(0);
     return new Uint8Array(pt);
   } catch (e) {
-    if (ranOut(e)) throw e;
+    if (ranOut(e) || isAlgorithmUnsupported(e)) throw e;
     return null;
   }
 }

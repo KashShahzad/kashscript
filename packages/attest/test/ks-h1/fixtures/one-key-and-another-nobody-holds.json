@@ -1,0 +1,64 @@
+{
+  "formatVersion": "kashscript-countersign/1",
+  "subject": {
+    "payloadType": "application/vnd.indorania.practice+json",
+    "payload": "eyJwcmFjdGljZSI6dHJ1ZSwibm90ZSI6IlByYWN0aWNlIHJlY29yZCDigJQgbm90IGEgcmVhbC13b3JsZCBmYWN0LiJ9",
+    "signatures": [
+      {
+        "keyid": "did:kash:6TQ5WdYTSTvkWugvCCJxdcDM3bq29YZXn1Yi5xCjAfD5",
+        "sig": "mb2Vrcx8s2JYXGwz5JOWMIm0EzByy4Um7EJiyBgK/FOayXg3GwKc8qmLIhj6dy0aWtE10JTMkfGGvhoOIQy9CQ=="
+      },
+      {
+        "keyid": "did:kash:DnaeR9amB746BYVa57HKxJuWYzcPNf99W7jbAq1Y2gU3V7kq",
+        "sig": "MC0CIDGM6T9Qk42pshPC/M2YEoyQu/HGuAqFC6mQ+eRIF7ysAgkAq1SpjOsfCtI="
+      }
+    ]
+  },
+  "request": {
+    "header": {
+      "type": "countersign-request",
+      "version": 1
+    },
+    "body": {
+      "requestId": "csr_f188a8190b0ea8657ba88df029f88e33",
+      "requesterDid": "did:kash:ACtAxHheYdA68Rh9S2bPCYrRyQaU3tyzgN9TyUguL11M",
+      "subjectPayloadType": "application/vnd.indorania.practice+json",
+      "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+      "statement": "Practice: both sides sign this record.",
+      "disclosures": [],
+      "nonceB64": "pi8mcHpxn2e1ogE8/5GGfipqDqDlw4YKcOJxkEdhOlU=",
+      "issuedAtUnix": 1790423940,
+      "expiresAtUnix": 1790510340,
+      "relationshipContext": "practice",
+      "withdrawalFeed": null
+    },
+    "signature": {
+      "alg": "ed25519",
+      "sig": "z3nMK833E3JksYQGwFXAsGqXR66WTguGuug1SP1Kt1aeSB98PVxToybFGSbVRy1UZMDjDKGN96aqV2kwsoraNCscq",
+      "dst": "kash-countersign-request-v1\n"
+    }
+  },
+  "acceptances": [
+    {
+      "header": {
+        "type": "countersign-acceptance",
+        "version": 1
+      },
+      "body": {
+        "act": "countersign",
+        "requestId": "csr_f188a8190b0ea8657ba88df029f88e33",
+        "requestDigestSha256": "e37fbdca91151475744c9de342ab1e514bdddb488f846f370e56377bc4544772",
+        "subjectPayloadType": "application/vnd.indorania.practice+json",
+        "subjectDigestSha256": "afe2f4a3baf0fa319aeebd29befb589a051118658c6a2e497a5481b3c8fa0014",
+        "countersignerDid": "did:kash:6TQ5WdYTSTvkWugvCCJxdcDM3bq29YZXn1Yi5xCjAfD5",
+        "keyCustody": "subject-generated",
+        "signedAtUnix": 1790424000
+      },
+      "signature": {
+        "alg": "ed25519",
+        "sig": "z58v1eBerbRxKekxaoPPMLwY9h5gsbiiACGNoRyrvFgE4y2S2F2Yg9Uk2hRsreyzcAaMydRKEqQust5ErkgzEyNRz",
+        "dst": "kash-countersign-v1\n"
+      }
+    }
+  ]
+}

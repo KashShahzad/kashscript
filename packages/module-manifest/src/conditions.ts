@@ -7,6 +7,7 @@
 // with an answer or with null, and null is never met.
 // ============================================================================
 
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import { checkFeel, Decimal, evaluateFeel, FeelContext, type FeelValue, formatTemporal, fromJson, type Node, type StaticType, T } from "@kashscript/predicate/feel";
 
 import type { FieldDecl, FieldType, ObjectDecl } from "./format.ts";
@@ -126,13 +127,15 @@ export interface ConditionCheck {
  * (`yesNo: false` for a computed value), and it reads no seat-typed field — a condition on who somebody is would be a
  * filter by a person (d41, d43). `allowYou` admits `you` alone, for narrowing a choice among seats. Wherever a seat is
  * reached, through a nest's `parent`, a row's nested rows or a set-up step's `rows`, it is compared with null alone
- * (`seatUses`).
+ * (`seatUses`). The runtime's own out-of-memory error comes through as itself: it is no problem of the condition's
+ * (KS-B3).
  */
 export function checkCondition(src: string, names: Readonly<Record<string, StaticType>>, opts: { readonly yesNo: boolean; readonly seatFields?: readonly string[]; readonly allowYou?: boolean } = { yesNo: true }): ConditionCheck {
   let r;
   try {
     r = checkFeel(src, names, { yesNo: opts.yesNo });
   } catch (e) {
+    rethrowIfOutOfRoom(e);
     return { ok: false, problems: [e instanceof Error ? e.message : String(e)], reads: [] };
   }
   const problems = r.problems.map((p) => p.message);
@@ -323,7 +326,8 @@ export function toFeel(decl: FieldDecl | { readonly type: FieldType }, value: un
       default:
         return typeof value === "string" ? value : null;
     }
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
@@ -348,16 +352,22 @@ export function fromFeel(value: FeelValue): unknown {
   if (value instanceof Decimal) return Number(value.toString());
   try {
     return formatTemporal(value as never);
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }
 
-/** Evaluate one condition. Never throws for a value of the wrong type; a budgeted stop is null, and null is never met. */
+/**
+ * Evaluate one condition. Never throws for a value of the wrong type; a budgeted stop is null, and null is never met.
+ * The runtime's own out-of-memory error comes through as itself: a condition it had no room to answer is not one that
+ * is not met (KS-B3).
+ */
 export function evaluateCondition(src: string, vars: Readonly<Record<string, FeelValue>>): FeelValue {
   try {
     return evaluateFeel(src, vars).value;
-  } catch {
+  } catch (e) {
+    rethrowIfOutOfRoom(e);
     return null;
   }
 }

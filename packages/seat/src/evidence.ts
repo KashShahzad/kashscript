@@ -191,7 +191,9 @@ function isPasskeyReplacedAt(chain: readonly ChainedPasskey[], target: ChainedPa
 
 /**
  * Check a row's evidence, as a device does before it shows the row green. `madeBy` is what the device's own manifest
- * says makes the state it shows; the evidence must match it, act for act, and the row it shows, field for field.
+ * says makes the state it shows; the evidence must match it, act for act, and the row it shows, field for field. A
+ * runtime that cannot run an algorithm the evidence needs has not checked it, and says so by throwing identity-core's
+ * `ALG_UNAVAILABLE`: no verdict is given, and no signature called bad (KS-B3).
  */
 export async function checkEvidence(ev: unknown, shown: ShownRow, madeBy: readonly string[], ctx: EvidenceContext, held: HeadRef | null, declared: EvidenceDeclared = {}): Promise<EvidenceVerdict> {
   if (isObj(ev) && ev.v === EVIDENCE_FORMAT_FIRST) return not((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("This evidence is in the first form, which places nothing in the ledger this device holds.") : "");

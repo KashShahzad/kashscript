@@ -25,23 +25,29 @@ import {
   countersignRequestDigest,
   verifyCountersignBundle,
   type CountersignBundle,
+  type CountersignFailureReason,
 } from "../src/countersign";
 import { pae } from "../src/dsse";
 import { base64ToBytes, bytesToBase64, signRaw } from "../src/ed25519";
 import { buildCohortClaim, cohortSubject, verifyCohortRecord } from "../src/profiles";
 
 const HONEST = join(import.meta.dir, "vectors", "held-honest");
+/** What KS-B2 added to a report: every fault, and each acceptance's place in the bundle. Pinned in `added.json`. */
+const ADDED = ["reasons", "index"];
 
 describe("honest bundles report what they reported before (vectors/held-honest)", () => {
   const files = readdirSync(HONEST).filter((f) => f.endsWith(".bundle.json")).sort();
+  const added = JSON.parse(readFileSync(join(HONEST, "added.json"), "utf8")) as Record<string, { reasons: readonly CountersignFailureReason[]; index: number[] }>;
   it("six of them", () => expect(files).toHaveLength(6));
   for (const file of files) {
     it(file, async () => {
       const report = await verifyCountersignBundle(JSON.parse(readFileSync(join(HONEST, file), "utf8")) as CountersignBundle);
       const pinned: unknown = JSON.parse(readFileSync(join(HONEST, file.replace(/\.bundle\.json$/, ".report.json")), "utf8"));
-      expect(JSON.stringify(report)).toBe(JSON.stringify(pinned));
+      expect(JSON.stringify(report, (key, value: unknown) => (ADDED.includes(key) ? undefined : value))).toBe(JSON.stringify(pinned));
       expect(report.ok).toBe(true);
       expect(report.twoSignatureProof).toBe(true);
+      // What KS-B2 added is pinned beside them (KS-B3): an honest bundle has no fault, and its acceptances stand in the bundle's order.
+      expect({ reasons: report.reasons, index: report.acceptances.map((a) => a.index) }).toEqual(added[file.replace(/\.bundle\.json$/, "")]!);
     });
   }
 });

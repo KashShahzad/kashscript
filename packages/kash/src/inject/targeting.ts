@@ -11,6 +11,7 @@
 
 import { promises as fs } from "node:fs";
 import { join, resolve } from "node:path";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "../errors";
 import type { EnvironmentReport } from "../utils/env";
@@ -98,7 +99,7 @@ async function expandWorkspaces(
     const baseAbs = resolve(root, base);
     let entries: string[];
     try { entries = await fs.readdir(baseAbs); }
-    catch { continue; }
+    catch (err) { rethrowIfOutOfRoom(err); continue; }
     for (const entry of entries) {
       const dir = join(baseAbs, entry);
       const pkg = join(dir, "package.json");
@@ -110,7 +111,7 @@ async function expandWorkspaces(
           abs:  dir,
           name: json.name ?? `${base}/${entry}`,
         });
-      } catch { /* skip dirs without package.json */ }
+      } catch (err) { rethrowIfOutOfRoom(err); /* skip dirs without package.json */ }
     }
   }
   // Stable sort for consistent prompts.
@@ -127,7 +128,8 @@ async function promptForTarget(
   try {
     const mod = await import("enquirer");
     promptFn = (mod as unknown as { prompt: <T>(opts: unknown) => Promise<T> }).prompt;
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(
       "enquirer is not installed and no --target was supplied; cannot pick a workspace interactively.",
       "INVALID_INPUT",

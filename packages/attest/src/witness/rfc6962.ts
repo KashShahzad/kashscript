@@ -107,7 +107,7 @@ export async function rfc6962Tree(leafHashes: readonly Uint8Array[]): Promise<Rf
 /**
  * RFC 9162 §2.1.3.2: does this leaf hash sit at `index` of a tree of `size`
  * leaves whose root is `root`, by this audit path? False for anything that
- * does not prove it, malformed input included. Never throws.
+ * does not prove it, malformed input included. Throws nothing but the runtime's own failure to make room (KS-B2).
  */
 export async function rfc6962VerifyInclusion(
   leafHash: Uint8Array,
@@ -204,7 +204,7 @@ export async function rfc6962ConsistencyProof(
  * RFC 9162 §2.1.4.2: are these two tree heads consistent — is the tree of
  * `second` leaves an append-only extension of the tree of `first` — by this
  * proof? False for anything that does not prove it, malformed input included.
- * Two equal heads are consistent by an empty proof. Never throws.
+ * Two equal heads are consistent by an empty proof. Throws nothing but the runtime's own failure to make room (KS-B2).
  */
 export async function rfc6962VerifyConsistency(
   first: number,

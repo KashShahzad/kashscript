@@ -11,7 +11,7 @@
 // ============================================================================
 
 import { sha256HexOfUtf8 } from "./hashing";
-import { assertDidWellFormed, newTraceId, nowUnix } from "./internal";
+import { assertDidWellFormed, newTraceId, nowUnix, utf8Encode } from "./internal";
 import { KashscriptIdentityMalformedPayloadError } from "./errors";
 import type {
   Did,
@@ -90,7 +90,7 @@ export async function writePdsRecord(
   assertDidWellFormed(did);
   assertRecordShape(record);
 
-  if (new TextEncoder().encode(record.contentJson).length > MAX_PDS_RECORD_BYTES) {
+  if (utf8Encode(record.contentJson).length > MAX_PDS_RECORD_BYTES) {
     return { ok: false, reason: "RECORD_TOO_LARGE", traceId: newTraceId() };
   }
   if (!(await store.isProvisioned(did))) {

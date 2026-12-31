@@ -14,6 +14,7 @@ import { cosignSessionEvent, SESSION_EVENT_DST, SESSION_EVENT_SPEC, verifySessio
 import { decodeEnvelopePayload, selfCertifyingTypedKey } from "@kashscript/attest/holder";
 import type { WalletCore } from "./core";
 import { WalletError } from "./errors";
+import { mustBeJudged } from "./runtimes-own";
 
 export type JoinResult =
   | { readonly status: "joined"; readonly personDid: string }
@@ -77,6 +78,7 @@ export class Sessions {
     const r = await this.core.relationships.find(counterparty);
     if (r === null || r.keyId === null || r.proof !== "on") throw new WalletError("NOT_FOUND", "no session with this place");
     const report = await verifySessionReceipt(receipt, { nowSec: this.core.now() });
+    mustBeJudged(report.faults.map((f) => f.fault));
     if (!report.ok || report.parties?.person !== r.keyId) throw new WalletError("RECORD_REFUSED", report.faults.map((f) => f.fault).join(", ") || "not this person's session");
     // The person signed it, so keeping it is their choice — even though no list names a session.
     const built = await this.core.records.build({ kind: "session-receipt", value: receipt }, { relationship: r.keyId, declaredRetention: null, keepUnlisted: true });

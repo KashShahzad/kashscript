@@ -9,7 +9,16 @@
  * `TamperError` is the load-bearing throw of the hash-chain contract: a chain
  * whose recomputation, ordering, or signatures do not hold throws it (replacing
  * the venture-specific `SignatureVerificationException` the seeds used).
+ *
+ * What this runtime cannot do is neither. `notJudged` makes the error a reader
+ * throws where it cannot run a signature's algorithm, so that one that rests on
+ * attest's reports says it as attest does. The four that tell the runtime's own
+ * failure from a record's fault are identity-core's, given here too for a package
+ * that reads through attest alone (KS-B3).
  */
+
+export { isAlgorithmUnsupported, isOutOfRoom, rethrowIfOutOfRoom, rethrowIfUnavailable } from "@kashscript/identity-core";
+export { notJudged } from "./not-judged";
 
 export type AttestErrorCode =
   | "MALFORMED_ENVELOPE"

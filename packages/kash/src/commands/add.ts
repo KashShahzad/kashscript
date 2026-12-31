@@ -13,6 +13,8 @@
  *   the station kit). The old opt-in `--require-license` check went with them.
  */
 
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
+
 import { KashCliError } from "../errors";
 import { isProductId, BLUEPRINTS, PRODUCT_IDS, RETIRED_PRODUCTS, type ProductId } from "../inject/blueprints";
 import { inject } from "../inject";
@@ -191,7 +193,7 @@ async function runPostApplyVerify(cwd: string): Promise<VerifyOutcome> {
   const { join } = await import("node:path");
   let pkg: { scripts?: Record<string, string> } = {};
   try { pkg = JSON.parse(await fs.readFile(join(cwd, "package.json"), "utf-8")) as typeof pkg; }
-  catch { /* missing */ }
+  catch (err) { rethrowIfOutOfRoom(err); /* missing */ }
   const scripts = pkg.scripts ?? {};
   const npxLike = (scripts.typecheck && "typecheck")
                 ?? (scripts.tsc       && "tsc")
@@ -208,7 +210,8 @@ async function runPostApplyVerify(cwd: string): Promise<VerifyOutcome> {
   try {
     await fs.access(join(cwd, "tsconfig.json"));
     return run("bunx", ["--bun", "tsc", "--noEmit"]);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return { ok: true, via: "no-op (no typecheck/build script + no tsconfig.json)", exitCode: 0 };
   }
 }

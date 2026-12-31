@@ -13,6 +13,7 @@
 // ============================================================================
 
 import { type DsseEnvelope, signEnvelope, verifyEnvelope } from "@kashscript/attest/dsse";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import { resolveVerificationKey } from "@kashscript/attest/signing";
 
 import { type Language, MANIFEST_PAYLOAD_TYPE, type Manifest, type Words, type WordsDoc } from "./format.ts";
@@ -50,6 +51,9 @@ export interface SignedManifestInput {
 /**
  * Check a manifest that arrived from outside: its envelope, signed once by the key its `publisher` names; that
  * publisher on the trusted list; its shape; its words, held by the hashes the signature covers; every lint.
+ *
+ * A runtime that judged nothing says nothing of the manifest: identity-core's `ALG_UNAVAILABLE`, where it cannot run the
+ * publisher's algorithm, and its own out-of-memory error come through as themselves (KS-B3).
  */
 export async function checkSignedManifest(envelope: DsseEnvelope, input: SignedManifestInput): Promise<ManifestCheck> {
   // The acts in force held to their shape before anything is read (OS-11t; §7.3): one TypeError for a missing table or a malformed one.
@@ -58,7 +62,8 @@ export async function checkSignedManifest(envelope: DsseEnvelope, input: SignedM
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(envelope.payload), (c) => c.charCodeAt(0))));
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return { ok: false, problems: ["the envelope does not hold JSON"] };
   }
   const read = readManifest(value);

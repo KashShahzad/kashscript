@@ -1048,3 +1048,7 @@ This extends KS-A1d's paragraph *A text has one form in bytes on every runtime*.
 | `bun scripts/export-public-tree.ts <a scratch folder>` | *1207 files; nothing closed; links resolve; trusted publishing lists every open package*. This block's 13 new files were in the tree. In it the floor, the boundary and this block's seven test files passed too. The folder was deleted |
 
 The code at `4d46757` is `63ef124`'s. Each suite ran once, and none had to be run again.
+
+## Dated note 2026-12-27 — the cost this record states (KS-B3)
+
+*Two faults of this block's own*, in the note *KS-A1b, as built*, says what a text made to be slow took to read, and what the same text takes now. It stands as it was written. Such a text is read with no path built since `a09e4d9`, in the same block, so no published version read it any other way. The files that are kept up to date state no such cost: they say the bound, and what it guards.

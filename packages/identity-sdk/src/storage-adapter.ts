@@ -25,9 +25,11 @@
  */
 
 import type { ExportedKey } from "@kashscript/identity-core/keys";
-import { decodeBase58, encodeBase58 } from "@kashscript/identity-core/base58";
+import { encodeBase58 } from "@kashscript/identity-core/base58";
 import { decodeBase64Url, encodeBase64Url } from "@kashscript/identity-core/base64url";
 import type { KashDid } from "@kashscript/identity-core";
+import { KashSdkError } from "./errors";
+import { keyOf } from "./key-text";
 import type { KashIdentity, StoredKashIdentity } from "./types";
 
 /**
@@ -91,9 +93,11 @@ export class HeadlessIdentityStorage implements IdentityStorageAdapter {
   readEnvelope(): KashIdentity | null {
     if (!this.state) return null;
     const { envelope } = this.state;
+    const publicKey = keyOf(envelope.publicKeyB58);
+    if (publicKey === null) throw new KashSdkError("Stored identity is corrupted.", "STORAGE_CORRUPT");
     return {
       did:          envelope.did as KashDid,
-      publicKey:    decodeBase58(envelope.publicKeyB58),
+      publicKey,
       credentialId: decodeBase64Url(envelope.credentialIdB64u),
       ...(envelope.handle !== undefined ? { handle: envelope.handle } : {}),
     };

@@ -54,10 +54,11 @@ import {
 } from "@kashscript/predicate";
 import { base64UrlToBytes, buf, utf8 } from "./crypto/bytes";
 import type { CarriedCopy, JsonResponse, WalletCore } from "./core";
-import { redeemDoorDecision, type DoorDecision } from "./door-decision";
+import { couldNotRead, redeemDoorDecision, type DoorDecision } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
-import { beginHandoff, dropHandoff, leaveHandoff, type BegunHandoff } from "./handoff";
+import { beginHandoff, leaveHandoff, stopHandoff, type BegunHandoff } from "./handoff";
 import type { HeldEntry } from "./records";
+import { rethrowIfOutOfRoom } from "./runtimes-own";
 
 export interface DoorView {
   readonly request: RuleRequest;
@@ -98,6 +99,7 @@ export interface DoorView {
 export type DoorSendResult = {
   readonly status: "sent";
   readonly door: string;
+  /** The door's reply, read as JSON. Null where it is none, or this device had no memory to read it: `decision` says which. */
   readonly answer: unknown;
   /** The door's decision, when its reply handed one back: that door's one copy, kept on the yes. `none` when it handed none. */
   readonly decision: DoorDecision;
@@ -227,11 +229,15 @@ export class Doors {
     };
   }
 
-  /** A door's request, read by predicate's `openRuleRequest`; any refusal is the person's `DOOR_REFUSED`, its reason in `detail`. */
+  /**
+   * A door's request, read by predicate's `openRuleRequest`; any refusal is the person's `DOOR_REFUSED`, its reason in
+   * `detail`. What this device could not do is no refusal (KS-B3): out of memory for a moment, its own error is thrown.
+   */
   private async read(input: unknown): Promise<Awaited<ReturnType<typeof openRuleRequest>>> {
     try {
       return await openRuleRequest(input, this.core.now());
     } catch (e) {
+      rethrowIfOutOfRoom(e);
       // Nothing was judged where the runtime cannot run the door's algorithm. Whatever else a stranger's request ends in,
       // it is a request that cannot be read (KS-W1): a number JCS cannot write is no error of the wallet's own.
       if (isAlgorithmUnsupported(e)) throw e;
@@ -284,9 +290,10 @@ export class Doors {
         left = true;
       });
     } catch (e) {
-      // Only this send's own keys, by the slots its entry names, never one another send or a record names. A removal
-      // that fails leaves the entry for the next `resume`, and the send's own refusal is what is thrown.
-      if (!left && begun !== null) await dropHandoff(this.core, begun.name).catch(() => undefined);
+      // Only this send's own keys, by the slots its entry names, never one another send or a record names, and none now
+      // where it was this device that could not go on. What is left goes at the next `resume`, and the send's own
+      // refusal is what is thrown.
+      if (!left && begun !== null) await stopHandoff(this.core, begun.name, e);
       throw e;
     }
   }
@@ -387,6 +394,8 @@ export class Doors {
       if (begun !== null) await leaveHandoff(this.core, begun.name);
       onLeft();
     };
+    // Read before anything is sent, and not again from what comes back.
+    const { origin } = new URL(request.response_uri);
     let res: JsonResponse;
     try {
       res = await this.core.postForm(
@@ -402,9 +411,16 @@ export class Doors {
       throw e;
     }
     if (res.status < 200 || res.status >= 300) throw new WalletError("SEND_UNCONFIRMED", `the door answered ${res.status}`);
+    let answer: unknown;
+    try {
+      answer = res.json;
+    } catch (e) {
+      // The door has the answer, and this device had no memory to read its reply (KS-B3): sent, and nothing more is known.
+      return { status: "sent", door, answer: null, decision: couldNotRead(origin, e) };
+    }
     // The door's decision, if its reply hands one back: that door's one copy, kept on the person's yes at the door.
-    const decision = await redeemDoorDecision(this.core, res.json, { door, responseUri: request.response_uri, rule, adoption });
-    return { status: "sent", door, answer: res.json, decision };
+    const decision = await redeemDoorDecision(this.core, answer, { door, origin, rule, adoption });
+    return { status: "sent", door, answer, decision };
   }
 
   /**

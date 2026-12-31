@@ -50,7 +50,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.18" as const;
+export const WALLET_VERSION = "0.1.0-alpha.19" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -158,13 +158,17 @@ export class Wallet {
     carry: (envelope: DsseEnvelope): Promise<StatusListReport> => this.core.trust.carryStatusList(envelope),
     /** The one networked check, on the app's schedule — never at the moment of presenting. */
     prefetch: async (): Promise<readonly StatusListReport[]> => {
-      const urls = new Set<string>();
-      for (const e of await this.core.records.list()) if (e.manifest.status !== null) urls.add(e.manifest.status.statusListCredential);
+      const asked = new Map<string, Set<string>>();
+      for (const { manifest } of await this.core.records.list()) {
+        if (manifest.status === null) continue;
+        const url = manifest.status.statusListCredential;
+        asked.set(url, (asked.get(url) ?? new Set<string>()).add(manifest.issuer));
+      }
       const fetchLike: FetchLike = async (url) => {
         const res = await this.core.getJson(url);
         return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
       };
-      return this.core.trust.prefetchStatusLists([...urls], fetchLike);
+      return this.core.trust.prefetchStatusLists(asked, fetchLike);
     },
   };
 

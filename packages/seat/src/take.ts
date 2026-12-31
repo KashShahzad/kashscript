@@ -11,6 +11,7 @@
 
 import { type DsseEnvelope, verifyEnvelope } from "@kashscript/attest/dsse";
 import { resolveVerificationKey } from "@kashscript/attest/signing";
+import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 
 import { isObj } from "./bytes.ts";
 import { bodyOf, type EntryBody } from "./entry.ts";
@@ -27,12 +28,18 @@ export interface EvidenceContext {
   readonly hostKey: string;
 }
 
+/**
+ * Whether this key, and it alone, signed this entry. Where the runtime has no algorithm for that key it throws
+ * identity-core's `ALG_UNAVAILABLE`: nothing was judged, so nothing is said of the entry (KS-B3).
+ */
 export async function signedBy(env: DsseEnvelope, key: string): Promise<boolean> {
   if (!isObj(env) || env.payloadType !== ENTRY_PAYLOAD_TYPE || !Array.isArray(env.signatures) || env.signatures.length !== 1 || env.signatures[0]!.keyid !== key) return false;
   try {
     const v = await verifyEnvelope(env, (k) => resolveVerificationKey(k));
     return v.ok && v.verifiedKeyids.includes(key);
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
+    if (isAlgorithmUnsupported(err)) throw err;
     return false;
   }
 }

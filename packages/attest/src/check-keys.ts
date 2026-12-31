@@ -9,7 +9,7 @@
  * the key when read again. A key that names none verifies nothing, and nor does a keyid that names a key answered with
  * another ({@link heldToItsName}).
  */
-import { compressP256PublicKey, deriveDid, deriveDidP256 } from "@kashscript/identity-core";
+import { compressP256PublicKey, deriveDid, deriveDidP256, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import type { KeyResolver } from "./holder/keys";
 import { canonicalSignerOf, resolveVerificationKey, typedKey, type KashPublicKey, type VerifyKey } from "./signing";
 
@@ -30,7 +30,8 @@ export function namedKey(answer: VerifyKey): NamedKey | null {
     if (type === "Ed25519") return { key: { type, publicKey: bytes }, did: deriveDid(bytes) };
     const publicKey = compressP256PublicKey(bytes);
     return { key: { type: "P-256", publicKey }, did: deriveDidP256(publicKey) };
-  } catch {
+  } catch (err) {
+    rethrowIfOutOfRoom(err);
     return null;
   }
 }

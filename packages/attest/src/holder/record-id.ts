@@ -1,4 +1,4 @@
-import { canonicalizeBytes } from "@kashscript/identity-core";
+import { canonicalizeBytes, rethrowIfOutOfRoom } from "@kashscript/identity-core";
 import { sha256Hex } from "../chain";
 import { base64ToBytes } from "../ed25519";
 import { bareEnvelope, pae } from "../dsse";
@@ -70,14 +70,16 @@ export async function contentIdOf(artifact: HeldArtifactValue): Promise<string> 
   if (isPlainObject(envelope) && typeof envelope.payloadType === "string" && typeof envelope.payload === "string") {
     try {
       return await sha256Hex(pae(envelope.payloadType, base64ToBytes(envelope.payload)));
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // not base64: no signed bytes to name — fall through to the record id
     }
   }
   if (artifact.kind === "kash-event" && isPlainObject(v) && isPlainObject(v.header) && isPlainObject(v.body)) {
     try {
       return await sha256Hex(canonicalizeBytes({ header: v.header, body: v.body }));
-    } catch {
+    } catch (err) {
+      rethrowIfOutOfRoom(err);
       // not canonicalisable — fall through
     }
   }

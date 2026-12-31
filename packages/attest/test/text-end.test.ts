@@ -10,8 +10,9 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { utf8, withWholeTag } from "../src/utf8";
-import { ASKED } from "./text-end/entry";
+import { utf8 } from "../src/utf8";
+import { encodersUnder } from "./helpers/encoders";
+import { ASKED, calendars } from "./text-end/entry";
 
 const enc = new TextEncoder();
 const sha256 = async (bytes: Uint8Array): Promise<string> => Buffer.from(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource)).toString("hex");
@@ -41,10 +42,6 @@ function standard(text: string): number[] {
 test("every text has the bytes the Encoding standard gives it, however it ends", () => {
   const ends = ["", "a", "é", "کاش", "中", "😀", "\ud800", "\udbff", "\udc00", "\udfff", "\ud800\ud800", "\udc00\ud800", "\ud800a", "\ufffd", "\u0000"];
   for (const start of ["", "a", "é", "😀", "\ud800", "\udc00", "x".repeat(5_000)]) for (const end of ends) expect({ start: start.length, end, bytes: [...utf8(start + end)] }).toEqual({ start: start.length, end, bytes: standard(start + end) });
-  // An event is given back as it is, unless its tag needs it: then only the tag's end differs.
-  const event = { header: { a: 1 }, signature: { dst: "a.tag", sig: "x" } };
-  expect(withWholeTag(event)).toBe(event);
-  expect(withWholeTag({ ...event, signature: { ...event.signature, dst: "a.tag\ud800" } })).toEqual({ ...event, signature: { ...event.signature, dst: `a.tag${WHOLE}` } });
 });
 
 describe("a text that ends in half a character", () => {
@@ -65,8 +62,16 @@ describe("a text that ends in half a character", () => {
       "a chain's previous hash": "an exception",
       "any text's hash": await sha256(enc.encode(`abc${WHOLE}`)),
       "a page's disclosure": null,
+      "a token taken apart by hand": false,
+      "a calendar's address": calendars(`https://c.example/${WHOLE}`),
     };
     const got = Object.fromEntries(Object.keys(ASKED).map((name) => [name, asked(name)]));
     expect(got).toEqual({ ...said });
   }, 120_000);
+});
+
+describe("the source", () => {
+  test("makes no encoder of its own: every text becomes bytes through identity-core's `encodeUtf8`", () => {
+    expect(encodersUnder(join(import.meta.dir, "..", "src"))).toEqual([]);
+  });
 });

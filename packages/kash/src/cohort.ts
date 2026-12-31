@@ -12,6 +12,7 @@ import {
   type CohortViolation,
   type CountersignBundle,
 } from "@kashscript/attest";
+import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 
 import { KashCliError } from "./errors";
 import { c, step } from "./utils/output";
@@ -56,6 +57,7 @@ export function readPendingRecord(value: unknown, where: string): PendingRecord 
   try {
     json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(base64ToBytes(value.subject.payload)));
   } catch (err) {
+    rethrowIfOutOfRoom(err);
     throw new KashCliError(`${where}: the subject payload is not readable JSON.`, "RECORD_INVALID", err);
   }
   const check = validateCohortClaim(json);
