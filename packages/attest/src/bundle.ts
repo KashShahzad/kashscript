@@ -84,7 +84,8 @@ export async function importAndVerify(exp: AuditTrailExport): Promise<ForensicSc
  * listed in the file beside another key, or shown to have been signed under by another key. A name that names no
  * key (a label such as `visa:<hex>`, or a colon name) is read beside the key it is given, as it always was.
  * `PAYLOAD_TYPE_MISMATCH` (KS-B3): the envelope was signed as another kind of record than an audit export. DSSE signs
- * the type with the payload, so that bytes signed as one thing are never read as another.
+ * the type with the payload, so that bytes signed as one thing are never read as another. A caller that reads another
+ * registered record of this form names its type (`payloadTypes`), and the report's `payloadType` says which it was.
  */
 export type AuditBundleFailureReason = "SIGNER_MISNAMED" | "PAYLOAD_TYPE_MISMATCH";
 
@@ -98,11 +99,18 @@ export interface AuditBundleVerifyOptions {
   readonly trustedKeysByDid?: ReadonlyMap<string, string>;
   /** Require this DID to be among the verified DSSE signers. */
   readonly requireSignerDid?: string;
+  /**
+   * The envelope types this caller reads, and no other; by default an audit export's own alone. For the registry's other
+   * records of the same form: `DSSE_PAYLOAD_TYPES_MODEL_RECEIPT`, Indorania's receipts of a session in its model.
+   */
+  readonly payloadTypes?: readonly string[];
 }
 
 export interface AuditBundleVerifyReport {
-  /** The envelope, the chain and the anchor are consistent with one another, no name is misused, and it was signed as an audit export (`reason` null). */
+  /** The envelope, the chain and the anchor are consistent with one another, no name is misused, and it was signed as a record this caller reads, an audit export by default (`reason` null). */
   readonly ok: boolean;
+  /** The type the envelope says it was signed as, which its signature covers. */
+  readonly payloadType: string;
   /** Why the bundle is refused when its parts are consistent but a name, or the type it was signed as, is not; null otherwise. A misused name is said first. */
   readonly reason: AuditBundleFailureReason | null;
   /**
@@ -212,7 +220,8 @@ export async function verifyAuditBundle(
     const underAnother = await verifyEnvelope(envelope, (keyid) => offeredAnother.get(keyid) ?? null);
     if (underAnother.ok) reason = "SIGNER_MISNAMED";
   }
-  if (reason === null && envelope.payloadType !== DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE) reason = "PAYLOAD_TYPE_MISMATCH";
+  const reads: readonly string[] = options.payloadTypes ?? [DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE];
+  if (reason === null && !reads.includes(envelope.payloadType)) reason = "PAYLOAD_TYPE_MISMATCH";
   const requiredSignerVerified =
     options.requireSignerDid === undefined
       ? true
@@ -244,6 +253,7 @@ export async function verifyAuditBundle(
 
   return {
     ok,
+    payloadType: envelope.payloadType,
     reason,
     selfAsserted,
     dsseOk: dsse.ok,

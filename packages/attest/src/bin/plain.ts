@@ -13,6 +13,7 @@
  *  - a `did:kash` is a key, not a person, and the layer says so wherever a signer is named.
  */
 import type { AuditBundleVerifyReport } from "../bundle";
+import { DSSE_PAYLOAD_TYPES_MODEL_RECEIPT } from "../dsse";
 import type { DuedaleReportVerifyReport } from "../compat/duedale-report";
 import type { IndusVerifyResult } from "../compat/indus-token";
 import type { CountersignVerifyReport } from "../countersign";
@@ -189,7 +190,7 @@ export function plainBundle(r: AuditBundleVerifyReport): PlainLayer {
   return {
     signed: uniq([...r.dsseVerifiedKeyids]),
     checked: "the envelope signature; the required signer; that any name written as a did:kash or did:key is that very key; the hash chain row by row; the anchor where there is one",
-    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${r.reason === "SIGNER_MISNAMED" ? "; who made it — a name in it written as a did:kash or did:key does not match its key" : ""}${r.reason === "PAYLOAD_TYPE_MISMATCH" ? "; that it was signed as an audit export, since the type its signer signed is another" : ""}${r.selfAsserted ? "; the signer's key came from the file itself, so confirm it out of band" : ""}`,
+    notProven: `${KEY_NOT_PERSON}; that the actions were right — only that the log was not changed after it was signed; public-log inclusion (rekor-cli, ots verify)${r.reason === "SIGNER_MISNAMED" ? "; who made it — a name in it written as a did:kash or did:key does not match its key" : ""}${(DSSE_PAYLOAD_TYPES_MODEL_RECEIPT as readonly string[]).includes(r.payloadType) ? "; that anything happened outside the model — it is a receipt of a session in Indorania's practice country" : ""}${r.reason === "PAYLOAD_TYPE_MISMATCH" ? "; that it was signed as an audit export, since the type its signer signed is another" : ""}${r.selfAsserted ? "; the signer's key came from the file itself, so confirm it out of band" : ""}`,
   };
 }
 

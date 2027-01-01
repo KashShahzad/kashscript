@@ -47,6 +47,6 @@ test("the manifest's cases, whose conditions this package reads, reach their sta
   const [unset, off] = await Promise.all(MODES.map((mode) => runBuiltTest(entry, DIR, mode)));
   for (const run of [unset!, off!]) expect({ status: run.status, fail: run.fail, failed: run.failed }).toEqual({ status: 0, fail: 0, failed: [] });
   expect(off!.pass).toBe(unset!.pass);
-  expect(off!.pass).toBeGreaterThanOrEqual(cases(join(SPECS, "tck", "module-manifest@2", "cases.json")).length);
+  expect(off!.pass).toBeGreaterThanOrEqual(["module-manifest@2", "module-manifest@3"].reduce((n, folder) => n + cases(join(SPECS, "tck", folder, "cases.json")).length, 0));
   expect(off!.text.length).toBeLessThan(unset!.text.length);
 }, LONG);

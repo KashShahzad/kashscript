@@ -16,7 +16,7 @@ import { type DsseEnvelope, signEnvelope, verifyEnvelope } from "@kashscript/att
 import { rethrowIfOutOfRoom } from "@kashscript/attest/errors";
 import { resolveVerificationKey } from "@kashscript/attest/signing";
 
-import { type Language, MANIFEST_PAYLOAD_TYPE, type Manifest, type Words, type WordsDoc } from "./format.ts";
+import { type Language, MANIFEST_PAYLOAD_TYPE, type Manifest, type Words, type WordsDoc, type ManifestFormat } from "./format.ts";
 import { heldInForce, type InForce } from "./floor.ts";
 import { lintManifest } from "./lints.ts";
 import { readManifest } from "./read.ts";
@@ -46,6 +46,8 @@ export interface SignedManifestInput {
   readonly trusted: readonly string[];
   /** The acts in force for whoever checks (R3, R8): their pinned classes and confirms, `NONE_IN_FORCE` when none. */
   readonly inForce: InForce;
+  /** The formats the caller takes: the first alone where it does not say (`readManifest`). */
+  readonly formats?: readonly ManifestFormat[];
 }
 
 /**
@@ -66,7 +68,7 @@ export async function checkSignedManifest(envelope: DsseEnvelope, input: SignedM
     rethrowIfOutOfRoom(err);
     return { ok: false, problems: ["the envelope does not hold JSON"] };
   }
-  const read = readManifest(value);
+  const read = readManifest(value, input.formats);
   if (!read.ok) return read;
   const keyid = envelope.signatures[0]!.keyid;
   if (read.manifest.publisher !== keyid || resolveVerificationKey(keyid) === null) return { ok: false, problems: ["a manifest is signed by the self-certifying key its publisher names"] };

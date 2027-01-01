@@ -16,10 +16,14 @@ import {
   INPUT_TYPES,
   LANGUAGES,
   ACT_WORDS,
-  MANIFEST_FORMAT,
+  MANIFEST_FORMAT_3,
+  MANIFEST_FORMATS,
   type Manifest,
+  MANIFEST_FORMAT,
+  type ManifestFormat,
   SETTING_TOPICS,
   SHAPES,
+  SHAPES_3,
   SIGNERS,
   VIEW_KINDS,
   WHO_WORDS,
@@ -50,6 +54,11 @@ declare const KASH_DIAG: boolean | undefined;
 
 class Problems {
   readonly list: string[] = [];
+  /** Whether the document says it is in the second format: each part of it is read there, and is not in the first. */
+  readonly next: boolean;
+  constructor(next: boolean) {
+    this.next = next;
+  }
   add(path: string, problem: string): void {
     this.list.push(`${path}: ${problem}`);
   }
@@ -140,10 +149,20 @@ function readLooks(p: Problems, path: string, v: unknown): void {
       p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a look-up is { in, by, on, take }") : "");
       continue;
     }
-    p.closed(at, l, ["in", "by", "on", "take"], ["sum"]);
+    p.closed(at, l, ["in", "by", "on", "take"], p.next ? ["sum", "also"] : ["sum"]);
     if (!isStrList(l.in) || l.in.length === 0 || !l.in.every((k) => NAME.test(k))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("in names the kinds looked in, in order") : "");
     for (const k of ["by", "on", "take"] as const) if (!(isStr(l[k]) && WORD.test(l[k] as string))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${k} names a field`) : "");
     p.flag(at, l, ["sum"]);
+    if (!p.next || l.also === undefined) continue;
+    if (!Array.isArray(l.also) || l.also.length === 0) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("also is a list of { by, on }, one or more") : "");
+    else for (const [i, x] of l.also.entries()) {
+      if (!isObj(x)) {
+        p.add(`${at}.also[${i}]`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a further match is { by, on }") : "");
+        continue;
+      }
+      p.closed(`${at}.also[${i}]`, x, ["by", "on"]);
+      for (const k of ["by", "on"] as const) if (!(isStr(x[k]) && WORD.test(x[k] as string))) p.add(`${at}.also[${i}]`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${k} names a field`) : "");
+    }
   }
 }
 
@@ -270,10 +289,15 @@ function readActs(p: Problems, acts: unknown): void {
         if (i.choose !== undefined) {
           if (!isObj(i.choose)) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("choose is an object") : "");
           else {
-            p.closed(`${ip}.choose`, i.choose, [], ["view", "at", "when"]);
+            p.closed(`${ip}.choose`, i.choose, [], p.next ? ["view", "at", "when", "exchange", "list"] : ["view", "at", "when"]);
             if (i.choose.view !== undefined && !isStr(i.choose.view)) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("view names a view") : "");
             if (i.choose.at !== undefined && !isStr(i.choose.at)) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("at names a rows field") : "");
-            if (i.choose.view === undefined && i.choose.at === undefined) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("choose names a view, or a rows field of the offered row") : "");
+            const c = i.choose;
+            if (p.next && (c.exchange !== undefined || c.list !== undefined)) {
+              if (c.exchange !== undefined && !(isStr(c.exchange) && NAME.test(c.exchange))) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("exchange names one of the exchanges declared") : "");
+              if (c.list !== undefined && !(isStr(c.list) && WORD.test(c.list))) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("list is a word: the name of a list the exchange brings in") : "");
+              if ([c.exchange, c.list].includes(undefined) || [c.view, c.at, c.when].some((x) => x !== undefined)) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a choice is from a view's rows, or from an exchange and its list: both of those two, and nothing beside them") : "");
+            } else if (c.view === undefined && c.at === undefined) p.add(`${ip}.choose`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("choose names a view, or a rows field of the offered row") : "");
             if (i.choose.when !== undefined) p.condition(`${ip}.choose.when`, i.choose.when);
           }
         }
@@ -390,7 +414,8 @@ function readDoes(p: Problems, path: string, d: unknown): void {
         } else if ("shape" in c) {
           p.closed(at, c, ["input", "shape", "refuse", "says"], ["prefix"]);
           if (!(isStr(c.input) && WORD.test(c.input))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("input names an input") : "");
-          if (!oneOf(SHAPES, c.shape)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a shape is one of ${SHAPES.join(", ")}`) : "");
+          const shapes = p.next ? SHAPES_3 : SHAPES;
+          if (!oneOf(shapes, c.shape)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a shape is one of ${shapes.join(", ")}`) : "");
           if ((c.shape === "foreign-id") !== (c.prefix !== undefined)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a prefix comes with a foreign id, and only with one (never with a foreign ULID)") : "");
           if (c.prefix !== undefined && !(isStr(c.prefix) && /^[a-z]{2,8}$/.test(c.prefix))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a prefix is 2 to 8 lower-case letters") : "");
           refuses();
@@ -568,7 +593,7 @@ function readTotals(p: Problems, totals: unknown): void {
       p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a total is an object") : "");
       continue;
     }
-    p.closed(at, t, ["counts", "at", "time", "by"], ["when", "keys"]);
+    p.closed(at, t, ["counts", "at", "time", "by"], p.next ? ["when", "keys", "sum", "together"] : ["when", "keys"]);
     if (!isStr(t.counts) || !isStr(t.at)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a total names what it counts and when") : "");
     // OS-13, 2 of 4: the time field that says when, an optional condition, and the path each grouping counts by.
     if (!isStr(t.time)) p.add(`${at}.time`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a total names the time field that says when each row was counted") : "");
@@ -578,7 +603,16 @@ function readTotals(p: Problems, totals: unknown): void {
       else for (const [g, path] of Object.entries(t.keys)) if (!isStr(path)) p.add(`${at}.keys.${g}`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a key is a path through refs, as words") : "");
     }
     if (!isStrList(t.by) || t.by.length === 0) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a total names what it may group by") : "");
-    else for (const g of t.by) if (!WORD.test(g)) p.add(`${at}.by`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`"${g}" is a grouping's name, as words`) : "");
+    else for (const g of t.by) if (!(p.next ? NAME : WORD).test(g)) p.add(`${at}.by`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`"${g}" is a grouping's name, as words`) : "");
+    if (!p.next) continue;
+    if (t.sum !== undefined) {
+      if (!isObj(t.sum)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("sum is { of }, or { of, in } for an amount and its currency") : "");
+      else {
+        p.closed(`${at}.sum`, t.sum, ["of"], ["in"]);
+        for (const k of ["of", "in"] as const) if (t.sum[k] !== undefined && !(isStr(t.sum[k]) && WORD.test(t.sum[k] as string))) p.add(`${at}.sum`, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`${k} names a field`) : "");
+      }
+    }
+    if (t.together !== undefined && !(Array.isArray(t.together) && t.together.length > 0 && t.together.every((x) => isStrList(x) && x.length === 2 && x[0] !== x[1]))) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("together is a list of pairs of groupings, one or more, two different ones in each") : "");
   }
 }
 
@@ -591,8 +625,9 @@ function readRoles(p: Problems, roles: unknown): void {
       p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a role is an object") : "");
       continue;
     }
-    p.closed(at, r, ["acts"]);
+    p.closed(at, r, ["acts"], p.next ? ["usually"] : []);
     if (!isStrList(r.acts) || r.acts.length === 0) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a role is a bundle of acts") : "");
+    if (p.next && r.usually !== undefined && !(isStrList(r.usually) && r.usually.length > 0 && new Set(r.usually).size === r.usually.length)) p.add(at, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("usually is a list of roles, each once") : "");
   }
 }
 
@@ -696,12 +731,19 @@ function readExports(p: Problems, v: unknown): void {
   }
 }
 
-/** Read a manifest strictly: its shape, closed at every level. The floor's lints are `lintManifest`'s. */
-export function readManifest(value: unknown): ReadResult {
-  const p = new Problems();
+/**
+ * Read a manifest strictly: its shape, closed at every level. The floor's lints are `lintManifest`'s.
+ *
+ * `formats` is what the caller takes, and the first format alone where it does not say (OS-M1): a host works out what a
+ * manifest declares by code of its own, so one that does not know the second format's parts would pass over them in
+ * silence. It names both, `MANIFEST_FORMATS`, once it can.
+ */
+export function readManifest(value: unknown, formats: readonly ManifestFormat[] = [MANIFEST_FORMAT]): ReadResult {
+  const taken = MANIFEST_FORMATS.filter((f) => formats.includes(f));
+  const p = new Problems(isObj(value) && value.format === MANIFEST_FORMAT_3);
   if (!isObj(value)) return { ok: false, problems: ["a manifest is an object"] };
   p.closed("manifest", value, ["format", "id", "version", "kind", "publisher", "requires", "objects", "acts", "roles", "views", "totals", "words"], ["settings", "setup", "devices", "exchanges", "exports", "refusals"]);
-  if (value.format !== MANIFEST_FORMAT) p.add("manifest", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the format is ${MANIFEST_FORMAT}`) : "");
+  if (!oneOf(taken, value.format)) p.add("manifest", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`the format is ${taken.join(" or ")}`) : "");
   if (!isStr(value.id) || !NAME.test(value.id)) p.add("manifest", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an id is lower-case words") : "");
   if (!Number.isInteger(value.version) || (value.version as number) < 1) p.add("manifest", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a version is a whole number from 1") : "");
   if (value.kind !== "module" && value.kind !== "cartridge") p.add("manifest", (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a manifest is a module or a cartridge") : "");

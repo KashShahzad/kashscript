@@ -42,6 +42,15 @@ declare const KASH_DIAG: boolean | undefined;
 export const DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE =
   "application/vnd.oreoasis.audit-bundle+json" as const;
 
+/**
+ * The registry's two other records in an audit export's form: Indorania's receipts of a session in its model (its visa
+ * and its working day, `dst.ts`). `verifyAuditBundle` reads them only for a caller that names them.
+ */
+export const DSSE_PAYLOAD_TYPES_MODEL_RECEIPT = [
+  "application/vnd.indorania.visa+json",
+  "application/vnd.indorania.day+json",
+] as const;
+
 export interface DsseSignature {
   /** Verification-method id — the signer's DID. */
   readonly keyid: string;

@@ -28,6 +28,15 @@
 
 /** The format's id (OS-11 (1/2); registered in attest's FORMAT_REGISTRY). */
 export const MANIFEST_FORMAT = "module-manifest/2" as const;
+/**
+ * The second format (OS-M1), read beside the first: everything `module-manifest/2` has, and what is marked *(/3)* below. A
+ * document says which it is in `format`, and a part of the second in a document of the first is refused, so a manifest
+ * written for the first is read and linted as it always was. The payload type and the words' format are the same.
+ */
+export const MANIFEST_FORMAT_3 = "module-manifest/3" as const;
+/** Every format read here, the earliest first. */
+export const MANIFEST_FORMATS = [MANIFEST_FORMAT, MANIFEST_FORMAT_3] as const;
+export type ManifestFormat = (typeof MANIFEST_FORMATS)[number];
 /** The DSSE payload type of a manifest signed by its publisher (registered in attest's DST registry). */
 export const MANIFEST_PAYLOAD_TYPE = "application/vnd.kash.module-manifest+json" as const;
 /** A words document: every string a person reads, in one language (registered in attest's FORMAT_REGISTRY). */
@@ -60,6 +69,11 @@ export type About = (typeof ABOUT)[number];
 
 /** What a view or a total may group by (§9.2 test 3: counts by procedure, place, thing, project and period) — never a person. */
 export const GROUPINGS = ["nothing", "procedure", "place", "thing", "period"] as const;
+/**
+ * The calendar month of a total's time, where the business is *(/3, and only in a total)*. It is not one of `GROUPINGS`:
+ * those each have a word in every manifest, and this one's word is asked for where a total uses it.
+ */
+export const MONTH = "month" as const;
 /**
  * What a view or a total groups by: one of the frame's own (`GROUPINGS`), or the kind of an object a manifest in force
  * declares (OS-13, 4 of 4): a cartridge groups by its own kinds, and the format names none. Never a seat.
@@ -174,6 +188,14 @@ export interface ChooseDecl {
   /** A rows-typed field: of the view's object, or of the offered row's object when `view` is absent. */
   readonly at?: string;
   readonly when?: string;
+  /**
+   * *(/3)* In place of all three: an exchange in force that brings in, and `list`, the name of a list it brings. Each of
+   * its rows is another service's id and that service's word for it. The id alone is the value, held to the input's own
+   * shape; the word is shown while a person chooses, and is never written, signed or kept. It closes nothing: the person
+   * may always type the id.
+   */
+  readonly exchange?: string;
+  readonly list?: string;
 }
 
 /** A value read from where the act was offered (§7.1): the row or its parent, a field of it, or the next version. */
@@ -262,7 +284,15 @@ export interface ActDecl {
  * contact or link in them; words with no link in them; one of the input's own `oneOf`.
  */
 export const SHAPES = ["foreign-id", "foreign-ulid", "fingerprint", "currency", "amount", "no-contact", "no-link", "one-of"] as const;
-export type Shape = (typeof SHAPES)[number];
+/**
+ * The second format's: the same, and two more *(/3)*. An id from another part that is a UUID: 32 lower-case hexadecimal
+ * digits in groups of 8, 4, 4, 4 and 12, with hyphens between. A host's name: a name of the DNS whose last part holds a
+ * letter, or an address in numbers; a telephone number is neither.
+ */
+export const SHAPES_3 = [...SHAPES, "foreign-uuid", "host"] as const;
+export type Shape = (typeof SHAPES_3)[number];
+/** The shapes that hold another part's id, so that a wrong one is refused: what a choice another service brings in is held to *(/3)*. */
+export const ID_SHAPES: readonly Shape[] = ["foreign-id", "foreign-ulid", "foreign-uuid", "fingerprint"];
 
 /** Who did it, when, under what rule, and whether one seat did both halves: the values an act gives beside its inputs. */
 export const ACT_WORDS = ["now", "by", "rule", "samePerson"] as const;
@@ -497,6 +527,16 @@ export interface LookDecl {
    * up — one unit only, or null. Never a count of what a person did: a quantity is whole units of an item.
    */
   readonly sum?: true;
+  /**
+   * Further references that must match as well *(/3)*: a row found is one whose every `by` names what this row's `on` names
+   * (the count of this item at this store). One or more, each once.
+   */
+  readonly also?: readonly MatchDecl[];
+}
+/** One more reference a look-up matches *(/3)*: the field of the row looked for, and the field here, or `id`. */
+export interface MatchDecl {
+  readonly by: string;
+  readonly on: string;
 }
 
 /** Who qualifies for an offer, any of them (OS-13): a live mandate naming the act (or an act anyone may do), the owner, a role. */
@@ -611,11 +651,30 @@ export interface TotalDecl {
    * name: an incident is counted at the thing its kept system runs on (`system.thing`). `period` is always `time`'s day.
    */
   readonly keys?: Readonly<Partial<Record<Grouping, string>>>;
+  /** What it may be read by, one at a time. In `/3` a kind may have a hyphen in its name, and `month` may stand here. */
   readonly by: readonly Grouping[];
+  /** What each line adds up beside its count *(/3)*. */
+  readonly sum?: SumDecl;
+  /** The pairs of groupings it may be read by at once *(/3)*: one of the two is the month. Nothing else is ever crossed. */
+  readonly together?: readonly (readonly [Grouping, Grouping])[];
+}
+/**
+ * A sum *(/3)*. `of` is a `quantity` field, in its own unit; or a label that holds an amount in decimal words, and then `in`
+ * is the label that holds its currency. A line gives one sum for each unit or currency, never added or converted across
+ * them. There is no average, no share and no rate.
+ */
+export interface SumDecl {
+  readonly of: string;
+  readonly in?: string;
 }
 
 export interface RoleDecl {
   readonly acts: readonly string[];
+  /**
+   * The roles usually given with this one *(/3)*. It gives nothing: a page shows them and a program reads them, and the
+   * person who invites still chooses each and signs the mandate.
+   */
+  readonly usually?: readonly string[];
 }
 
 /** A setting: a declared value changed by a declared act, shown by a declared view, under one closed topic (§7.2). */
@@ -645,7 +704,7 @@ export interface WordsDoc {
 export type Words = Readonly<Record<string, Readonly<Record<Language, string>>>>;
 
 export interface Manifest {
-  readonly format: typeof MANIFEST_FORMAT;
+  readonly format: ManifestFormat;
   readonly id: string;
   readonly version: number;
   readonly kind: "module" | "cartridge";

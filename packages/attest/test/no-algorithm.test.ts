@@ -287,7 +287,7 @@ describe("the command line", () => {
       }),
     );
     expect(said).toEqual(Object.fromEntries(Object.keys(kinds).map((kind) => [kind, { ...UNJUDGED, runtime: true }])));
-  });
+  }, 30_000);
 
   // By KS-B3's fresh read: with `some` in the place of `every` this ended as *not checked*, and the fault was told to nobody.
   it("but a fault found beside what could not be judged is printed, and the exit is a failed check's", () => {

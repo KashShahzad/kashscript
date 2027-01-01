@@ -86,8 +86,8 @@ describe("OS-11 (2/2): the format ids, in a list of their own", () => {
       expect(lookupFormat(id)?.owner).toBe(owner);
       expect((lookupFormat(id)?.kind ?? "").length).toBeGreaterThan(20);
     }
-    // Registered since this prompt, each held by its own test: BK-0's book names (test/book-names.test.ts).
-    const SINCE = ["book/1", "/log/book", "book-outline/1", "book-whole/1"];
+    // Registered since this prompt, each held by its own test: BK-0's book names (test/book-names.test.ts), and the manifest's second format (OS-M1).
+    const SINCE = ["book/1", "/log/book", "book-outline/1", "book-whole/1", "module-manifest/3"];
     expect(FORMAT_REGISTRY.map((e) => e.id).sort()).toEqual([...FORMATS.map(([id]) => id), ...SINCE].sort());
   });
 

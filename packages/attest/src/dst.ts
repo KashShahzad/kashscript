@@ -283,6 +283,7 @@ const FORMATS: readonly FormatEntry[] = Object.freeze(
   ([
     // The manifest's (specs/module-manifest.md).
     { id: "module-manifest/2", owner: MANIFEST, kind: "the module manifest's format, its `format`: inside application/vnd.kash.module-manifest+json" },
+    { id: "module-manifest/3", owner: MANIFEST, kind: "the manifest's second format, read beside the first: totals that sum, by the month and two at once, a look-up by two references, a role's usual groups, a choice another service brings in; the same payload type" },
     { id: "words/1", owner: MANIFEST, kind: "one language's words for a manifest, its `v`: held by its SHA-256 under the manifest's signature, never signed alone" },
     { id: "procedure-steps/1", owner: MANIFEST, kind: "the compiler named in every draft a seat compiles (the act's `compiler` input), so a ledger replays each draft the same way" },
     // The seat's device (specs/seat.md).

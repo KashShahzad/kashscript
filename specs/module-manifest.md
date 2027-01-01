@@ -1,11 +1,13 @@
-# The module manifest — module-manifest/2
+# The module manifest — module-manifest/2, and module-manifest/3 beside it
 
-**`specs/module-manifest.md` — module-manifest/2, text v2.3 (2026-12-27) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
-Code: [`packages/module-manifest/`](../packages/module-manifest/) · conditions in the [FEEL subset](feel-subset.md) · keys named as in [did-kash.md](did-kash.md) · registered names in attest ([attest.md](attest.md)) · conformance cases in `specs/tck/module-manifest@2/`.
+**`specs/module-manifest.md` — module-manifest/2, text v2.3 (2026-12-27), and module-manifest/3, text v1 (2027-01-01; §13) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
+Code: [`packages/module-manifest/`](../packages/module-manifest/) · conditions in the [FEEL subset](feel-subset.md) · keys named as in [did-kash.md](did-kash.md) · registered names in attest ([attest.md](attest.md)) · conformance cases in `specs/tck/module-manifest@2/` and `specs/tck/module-manifest@3/`.
 
-> **Its reference is `@kashscript/module-manifest`, from 0.1.0-alpha.4 on** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3). What §4.6 and §6.2 say of a runtime that has no memory or no algorithm is so from 0.1.0-alpha.6. npm has 0.1.0-alpha.5 `[v 12-27, npm view]`; the package's own changelog says what each version changed, and the founder publishes. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
+> **Its reference is `@kashscript/module-manifest`, from 0.1.0-alpha.4 on** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3). What §4.6 and §6.2 say of a runtime that has no memory or no algorithm is so from 0.1.0-alpha.6. **`module-manifest/3` is read from 0.1.0-alpha.7 on.** npm has 0.1.0-alpha.6 `[v 01-01, npm view]`; the package's own changelog says what each version changed, and the founder publishes. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
 
 A module manifest is one strict JSON document. In it, a module or a cartridge declares its objects, acts, roles, views and totals, its settings and set-up steps, and the hashes of its words in three languages. Its publisher signs it. A part that draws or runs a module reads the manifest, checks it, and refuses it whole if one rule fails.
+
+**There are two formats.** Sections 0 to 12 are `module-manifest/2`, and not a word of a rule in them changed when the second came. `module-manifest/3` is all of it, and what §13 adds.
 
 This text is written so that a stranger can build a reader and a checker from it alone. **The source is the authority.** Where the package does something this text does not expect, the text says what the code does, and §11 lists those places.
 
@@ -33,6 +35,7 @@ A new shape of the document takes a new format id, appended to attest's registry
 | Name | Registered in attest as | What it names | Exported as |
 |---|---|---|---|
 | `module-manifest/2` | `FORMAT_REGISTRY` | the manifest's `format` | `MANIFEST_FORMAT` |
+| `module-manifest/3` | `FORMAT_REGISTRY` | the `format` of a manifest that may use what §13 adds | `MANIFEST_FORMAT_3`, and both in `MANIFEST_FORMATS` |
 | `application/vnd.kash.module-manifest+json` | `DST_REGISTRY`, family `dsse-type` | the DSSE payload type of a signed manifest | `MANIFEST_PAYLOAD_TYPE` |
 | `words/1` | `FORMAT_REGISTRY` | a words document's `v` | `WORDS_FORMAT` |
 | `procedure-steps/1` | `FORMAT_REGISTRY` | the compiler id a `compiler` input carries | not exported since 0.1.0-alpha.2: the compiler is the host's (§8) |
@@ -1881,9 +1884,113 @@ These are what the reference does today. A case is never edited to make code pas
 
 | Version | Date | Change |
 |---|---|---|
+| **module-manifest/3, text v1** | 2027-01-01 | **OS-M1 (2/2).** A second format, in §13: a total that sums, by the month, by a kind with a hyphen in its name, and by two groupings at once; a look-up by two references; a role's usual groups; the check shape `host`. A floor under every total of the format, and one refusal for a cartridge's offers. `module-manifest/2` is unchanged, with its text, its cases and every verdict. The reference is 0.1.0-alpha.7. **Not published.** |
 | **module-manifest/2, text v2.3** | 2026-12-27 | **KS-B3.** No name and no case changes, and the format id is unchanged. **One verdict does:** a number written in a condition has at most 34 significant digits, in at most 64 characters, and a longer one is refused by lint 14, as outside the subset ([feel-subset.md](feel-subset.md) v1.1). §4.6 and §6.2 say what a reader does where the runtime has no memory or no algorithm: it throws, and names no problem of the manifest's. A check said *the envelope does not hold JSON* there, a condition was null, and a table of the acts in force was called of the wrong shape. The reference's line names no version that falls behind. The reference is 0.1.0-alpha.6. **Not published.** |
 | **module-manifest/2, text v2.2** | 2026-12-16 | **OS-7id (1/2).** §1.9: one more member of `SHAPES`, `foreign-ulid` (an id the engine minted, exactly a ULID, no `prefix`; a `prefix` beside it is refused by the reader at the check, as `foreign-id` without one is). `foreign-id` and every other name, case and verdict are unchanged; **the format id is unchanged** (a value added to a closed list is not a new shape of the document, see the opening rule). Oreoasis's rule is its ADR-0051. Five cases added (300 to 304: the shape valid, a prefix beside it refused, `foreign-id` with its prefix valid, without it refused, and the shape on a `ref` input refused at `does`); three of the five held on alpha.3 already (301 to 303); 300 and 304 were red there. `cases.json` grows from 4,023,274 to 4,126,004 bytes. The reference is 0.1.0-alpha.4. **Not published.** |
 | **module-manifest/2, text v2.1** | 2026-12-14 | **OS-11t.** §7.3: every check that takes the acts in force holds them to `readInForce`'s shape and throws the one `TypeError` for anything it would refuse, as for a missing table; `readInForce` refuses a table or `classes` that is not a plain object. The format, every name and every case are unchanged. The reference is 0.1.0-alpha.3. |
 | **module-manifest/2, text v2** | 2026-12-14 | **OS-11s.** Written from the source of `@kashscript/module-manifest` 0.1.0-alpha.2 (attest 0.3.0-alpha.11, predicate 0.3.0-alpha.12), the one implementation since the package's ADR-0043. The format id, every registered name and the code are unchanged; the text now says what the code does. **Added to the format:** `signs` is a closed list (§1.9); `does` on an act, required on a cartridge's; `follows` and `engine` on an object; the engine's joint `draft_milestone`; every rows member (`from`, unions, `self`, `id`, look-ups, days, values by cases, `fields`, `present`, nests of nests, offers) and a view's `offer` and `live`; a total's `time` (required), `when` and `keys`; `exports`, an exchange's file as `csv` or `ics`. Groupings lose `project`, and a view or a total may group by an object's kind. **New checks (§3.4):** `rows`, `offers`, `boundary`, `signs`, `does`, `state-guard`, `follows`, `engine`, `exports` and `names`, and wider lints 3, 4, 5, 7, 8, 9, 10 and 14, `refs` (fills from a row), `readers` (every part, nest, look-up and offer, and totals) and `totals`. §4: rows and totals read refs two hops deep, never a nest's rows; a set-up step reads only a seat's state. §5: 18 common keys, a `grouping.<g>` for each kind grouped by, and no words for an object only an exchange's file writes; the money words widened (Oreoasis ADR-0046 §2). §8 is now *What a host keeps*: rows, readers, offers, objects and the compiler left the package in 0.1.0-alpha.2. **The bases** gain only what they must to stay valid: the module a `lentAt` time, the view's `offer` and the total's `time`; the cartridge `fixedAt`, `does` on both acts, the view's `offer` and `rows`, and its total's `time`, grouped by `tool` (with `grouping.tool` written and `grouping.project` gone). §9 and §10.5 are recomputed. **The cases** grow from 166 to 299: 133 new, 37 of them valid, one family for each addition, each with a valid case and planted faults. `cases.json` grows from 1,732,589 to 4,023,274 bytes. Rows 160 to 166, already in the generator but missing from §10.6's table, are now listed. **Six existing cases move**, their names and changes kept: #64 `reader-view-group-by`, from `reader` to `lint-3, words-written` at the same path, because a `groupBy` is a WORD the lints read (Oreoasis ADR-0044 §5); #71 `reader-rows-nest`, from `reader` to `lint-14` at the same path, because a nest may hold nests (Oreoasis ADR-0041 §7); #98 `lint-9-floor-boundary` adds `boundary`, because an act that crosses the boundary runs only through the engine's port (Oreoasis ADR-0045 §3); #125 `refs-view-field` adds `rows`, because a row sends the view's fields and this one is sent from nowhere (Oreoasis ADR-0040 §1 and ADR-0041 §7); #130 `refs-cartridge-without-module` adds `lint-3`, because its total groups by a kind it cannot find (Oreoasis ADR-0044 §5); #166 `lint-15-setup-seat-key` adds `rows`, because every view declares its rows (Oreoasis ADR-0040 §1). §11 drops what was the host's, and adds the core told by its name, a total's `when`, the two code patterns and ordering by an id. **Not published.** |
 | **module-manifest/2, text v1.1** | 2026-12-07 | A generator written from this text alone, by an author who never opened the package, wrote `cases.json` byte for byte on its first run. §10.1, §10.3 and §10.5 now say the six things it had to infer, and §10.5 lists what no case uses. No byte of `cases.json` changes. §11 no longer lists the registry row's slip, corrected in attest 0.3.0-alpha.9 before any publish. |
 | **module-manifest/2, text v1** | 2026-12-06 | **OS-11 (2/2).** Written from the source of `@kashscript/module-manifest` 0.1.0-alpha.0 (attest 0.3.0-alpha.9, predicate 0.3.0-alpha.11). The worked example and the 159 conformance cases were checked against it, and the example was recomputed with Node's built-ins alone. **Not published.** |
+
+---
+
+## 13. module-manifest/3
+
+Everything in §0 to §11 holds for a document whose `format` is `module-manifest/3`, and so do the names, the payload type, the words' format, the hash and the signature. This section says what is added and what is stricter. **Each addition is in this format alone:** the same member in a `module-manifest/2` document is `"<member>" is not in the format`, as it always was. Its decision record is [ADR-0054](../docs/adr/0054-the-manifests-next-version.md).
+
+### 13.1 Which format a document is in
+
+A document says so in `format`, and is read, linted and held by that format's rules alone. A manifest may stand on manifests of either format, and each is held to its own.
+
+**An older reader meets a `/3` document at the top:** `manifest: the format is module-manifest/2`. It refuses the document whole and reads no part of it. So a host takes a reader of this format before it takes its first document in it. 
+**A caller says which formats it takes.** `readManifest(value, formats)` and `checkSignedManifest(envelope, { …, formats })` take the first alone where nothing is said, and then a `/3` document is refused in an older reader's own words. A host works out what a manifest declares by its own code (§8). One that does not know this section's parts would pass over them in silence: a look-up by two references would match by one. So it names both formats (`MANIFEST_FORMATS`) once it works out both. To a caller of both, any other `format` is `the format is module-manifest/2 or module-manifest/3`.
+
+### 13.2 What is added
+
+**In a total (§1.7):**
+
+| Member | | Value |
+|---|---|---|
+| `by`, `keys` | as before | a grouping may be any NAME, so a kind with a hyphen in its name may be one (`stock-item`). No field's name has a hyphen, so such a grouping always has its path in `keys` |
+| `by`: `month` | | the calendar month the total's `time` falls in, where the business is, in the zone in force then. As `period`, it has no path in `keys`. It is not one of the five groupings of §1.9, so its word (`grouping.month`) is asked for only where a total uses it. A view is not grouped by it |
+| `sum` | optional | an object with exactly `of`, and `in` where `of` is a label. `of` is a WORD, the field of the object counted that is added up: a `quantity`, which has its own unit, or a `label` that holds an amount in decimal words. `in` is a WORD, another `label` of that object, which holds the amount's currency |
+| `together` | optional | a non-empty list of pairs, each a list of two different groupings: what the total may be read by at once. **Nothing is ever crossed that is not named here** |
+
+**In a look-up (§1.6):** `also`, optional: a non-empty list of objects with exactly `by` and `on`, each a WORD. A row is found when its `by` names what this row's `on` names, and the same holds of every entry of `also`. Each entry is held as the look-up's own `by` and `on` are.
+
+**In a role (§1.5):** `usually`, optional: a non-empty list of roles, each once. They are the roles usually given with this one. **It gives nothing.** A page shows them and a program reads them, and the person who invites still chooses each and signs the mandate that results. A host never adds one by itself.
+
+**In an input's `choose` (§1.4):** `exchange`, a NAME, and `list`, a WORD, always together and in place of `view`, `at` and `when`. The choices are then a list that another service brings in through that exchange. Each row of it is that service's id for a thing and its own word for it.
+- **The value is the id alone,** held to a shape of this input's own (§13.4). The word is shown beside the id while a person chooses. It is never written, signed or kept.
+- **It closes nothing.** The input is a `label`, and a person may always type the id. No member makes the list the only way, and one that tries is `"<member>" is not in the format`.
+
+**In the check shapes (§1.9):** two more. `foreign-uuid` is an id from another part that is a UUID: 36 characters, `0-9a-f` in groups of 8, 4, 4, 4 and 12 with hyphens between, and no `prefix`. `host` is a host's name. A text has it when it is at most 253 characters and is one of:
+- a name of the DNS: parts of 1 to 63 letters, digits and hyphens, joined by dots, none beginning or ending with a hyphen, and the last holding a letter;
+- an IPv4 address: four numbers from 0 to 255 joined by dots, none with a leading zero;
+- an IPv6 address in text (RFC 4291 §2.2).
+
+A telephone number is none of these, unless it is written as four groups that each pass for a number up to 255.
+
+### 13.3 What a total of this format may not say
+
+Each rule is `[totals]`, at `totals.<t>` unless another path is given, and holds for every total of a `/3` document, new members or none. They ask one thing: **in a house of two seats, does the answer say something of one of them?** Put each seat in the other's place in every row, and no answer may change. No line may stand for what one seat owes, or for one seat's own time.
+
+Words of a name are matched as in §3.2, and a word with an `s` after it is matched too.
+
+1. **Nothing it reads is a seat's.** What a total reads is its `time`, `when`, every path of `keys`, and `sum`'s two fields. Leave out what stands between quotation marks, and take every run of letters as a name. None may be the name of such a field, on the object counted or on any object its references reach in two steps: a field of type `seat`, `role`, `mandate` or `rows`; a `bool` whose name has a word of the whose list; or a `bool`, `label` or `text` whose name has one of PERSON_WORDS (§5.5). A name that could be one is taken for one.
+2. **People's time is not counted.** The object counted, and each of its fields, has no word of the time list. And no act in the manifest or the others that acts on it is `about-a-person`.
+3. **What waits on one seat is not counted.** No act on the object counted starts from the state `at` and is a named seat's: its `who` is `named`, or a row of some view offers it `to` a seat. The same said elsewhere is refused too:
+   - **A row worked out from others.** No act in the manifest or the others acts on the object counted, and one of its fields is a `seat` that is not a signature's (rule 4), a `role`, or a `ref` to a kind that holds such a seat.
+   - **A state that only another object's signatures begin and end.** `moves` has a move out of `at`, no act on the object counted starts from `at` or leads to it, and a named seat's act whose `effect` starts from a state acts on a kind that holds a `ref` to the object counted. A task *in review* is one, where the signature is on the review. Work that is *open* is not: its own act opens it.
+4. **No line stands for a person.** A grouping that is a kind has no word of the person list, the time list or PERSON_WORDS, and holds no `seat` field but a signature's, whose name ends in `By` after another word (`openedBy`).
+5. **Two at once,** at `totals.<t>.together`. Both are in `by`. One is `month`. The other is neither `period` nor `procedure`. No pair is named twice, in either order.
+6. **A sum,** at `totals.<t>.sum`. `of` is a `quantity`, and `in` is absent; or `of` is a `label`, and `in` is another `label` of the same object.
+
+`month` in `keys` is refused at `totals.<t>.keys.month`. The readers' rule for totals (§3.4) reads `sum`'s two fields as it reads `when`.
+
+| List | Words |
+|---|---|
+| whose | you your yours own self holder signed agreed accepted confirmed acknowledged |
+| time | shift swap hours overtime availability leave absence attendance roster rota timesheet holiday sickness holder worked |
+| person | guest customer client patient tenant visitor resident passenger traveller traveler student pupil patron buyer payer contact employee staff individual man woman child parent lodger attendee mandate invitation passkey |
+
+**`client` is on the list on purpose.** A client may be one person, and no manifest says that it is not.
+
+**What these do not catch.** The lists are English, and catch a plain name and not a disguised one. And where one person does all of one kind of work, a count of that work is a count of theirs, by the month as by the day. No declaration says how many seats a house has, so no lint can see it.
+
+### 13.4 The other lints
+
+- **A look-up** is `[rows]`: each entry of `also` is refused at the look-up's path as `by` and `on` are, and so is a `by` named twice. The readers' rule reads both of its fields.
+- **A role's `usually`** is `[refs]`, at `roles.<r>.usually`: each is a role of the manifest or the others, and not the role itself.
+- **A choice another service brings in** is `[lint-14]`, at `acts.<a>.inputs.<i>.choose`, when any of these holds:
+  - no manifest here, this one or the others, lists the `exchange`; or the one that lists it has a file for it in `exports`, for then the exchange gives out;
+  - the input's type is not `label`, or it has a `oneOf`;
+  - no check of the act's `does` names this input with the shape `foreign-id`, `foreign-ulid`, `foreign-uuid` or `fingerprint`. The other shapes say what a text is not, or hold no id;
+  - it would choose a person or a counterparty. The act is `about-a-person`, or acts on an object about `seat`; or a word of the person list (§13.3), of PERSON_WORDS or of the list *booking reservation arrival departure appointment* stands in the name of the input, of the list, of the object acted on, or of a field the act sets from this input.
+- **A word that is not ours is not written.** An input that `fills` from such a choice is `[refs]`, at its `fills`.
+- **An offer `to` a seat, in a cartridge,** is `[offers]`, at the offer: its act acts on the kind of the row that offers it. A host leaves the name of a seat that has not yet signed out of every answer, and it knows that a row waits by exactly that. An offer by an act on another kind would leave the name in. A module's host holds its module's offers in code, so a module is not asked.
+
+### 13.5 What a host owes a total
+
+A declaration cannot hold this, and no case tests it (§8).
+
+- **One sum for each unit and each currency.** Two are never added together, and none is converted.
+- **A line gives its count beside its sum.**
+- **A total is given whole or not at all.** An amount is digits, and at most one dot with digits after it. A currency is three capital letters. Where a row that counts has another amount or currency, the host gives no sum for that total and says so. To leave the row out would be a wrong number with nothing to show it.
+- **Amounts are added exactly,** as decimals and never in binary floating point.
+- **Only what is declared.** One grouping of `by`, or one pair of `together`.
+- **No average, share, rate or order is worked out from it** for a page or a helper.
+
+### 13.6 What a host owes a choice another service brings in
+
+- **When it asks.** When the act's form is opened, by a seat that may do the act. Not before, not for a page that only offers the act, and never for a helper: a helper is not given the list.
+- **What it asks with.** Its own leave, as its own ask. Nothing of the seat goes with it: not its name, its key, its role, or which act it opened.
+- **Whose words they are.** Beside the list, the page says that the titles are the other side's words. Each is drawn as plain text beside its id, and is never a link or a mark of ours.
+- **What is not whole is no list.** An answer is taken when every row has an id of the input's shape and one line of words, no id stands twice, and the other side does not say that there is more. Otherwise none of it is shown. A short list that looks whole misleads more than an empty field.
+- **What it says then.** With no leave, no answer, or an answer it cannot read whole, the form says so in a line, and the id is typed. Under a list too, the form says that an id that is not in it may be typed.
+- **What it keeps.** The id, in the act that was signed. The titles go when the form closes, and the ledger, the export and the log hold none.
+- **What it answers for.** A host takes no manifest that names a list it does not know how to ask for, as it takes none that names a view it does not hold.
+
+### 13.7 The cases
+
+`specs/tck/module-manifest@3/cases.json`, written by `make-cases.mjs` beside it, in the form of §10.1 with `"format": "module-manifest/3"`. Its stages, labels and comparison are §10.2 to §10.4's. Its kinds are `manifest` and `signed`, and its runner takes both formats. Every case is one base, a small house in this format, with one change. The generator imports none of this repository's code. Its one key comes from a fixed public label, as §10.5's do.

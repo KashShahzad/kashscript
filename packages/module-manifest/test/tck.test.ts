@@ -20,6 +20,8 @@ import {
   type Language,
   lintManifest,
   MANIFEST_FORMAT,
+  MANIFEST_FORMAT_3,
+  MANIFEST_FORMATS,
   MANIFEST_PAYLOAD_TYPE,
   type Manifest,
   readInForce,
@@ -101,7 +103,7 @@ async function signedStages(input: { readonly envelope: DsseEnvelope; readonly w
   } catch {
     return { stage: "payload", problems: ["the envelope does not hold JSON"] };
   }
-  const read = readManifest(value);
+  const read = readManifest(value, MANIFEST_FORMATS);
   if (!read.ok) return { stage: "reader", problems: read.problems };
   const keyid = env.signatures[0]!.keyid;
   if (read.manifest.publisher !== keyid || resolveVerificationKey(keyid) === null) return { stage: "key", problems: ["a manifest is signed by the self-certifying key its publisher names"] };
@@ -112,7 +114,7 @@ async function signedStages(input: { readonly envelope: DsseEnvelope; readonly w
 }
 
 async function manifestStages(input: { readonly manifest: unknown; readonly words: Docs; readonly inForce: unknown; readonly others: readonly Other[] }): Promise<Outcome> {
-  const read = readManifest(input.manifest);
+  const read = readManifest(input.manifest, MANIFEST_FORMATS);
   if (!read.ok) return { stage: "reader", problems: read.problems };
   return fromTheWords(read.manifest, input);
 }
@@ -194,7 +196,7 @@ describe("the conformance cases (specs/tck/module-manifest@2)", () => {
       expect(departures(c, o)).toEqual([]);
       if (c.kind === "signed") {
         const { others, othersWords } = othersOf(c.input);
-        const real = await checkSignedManifest(c.input.envelope, { words: c.input.words, trusted: c.input.trusted, inForce: readInForce(c.input.inForce), others, othersWords });
+        const real = await checkSignedManifest(c.input.envelope, { words: c.input.words, trusted: c.input.trusted, formats: MANIFEST_FORMATS, inForce: readInForce(c.input.inForce), others, othersWords });
         expect(real.ok).toBe(o.stage === null);
         if (!real.ok) expect(real.problems).toEqual(o.problems);
       }
@@ -234,6 +236,38 @@ describe("the comparison bites", () => {
       const moved = right.problems.map((p) => `elsewhere: ${p}`);
       expect({ name: c.name, bites: departures(c, { ...right, problems: moved }).length > 0 }).toEqual({ name: c.name, bites: true });
     }
+  });
+});
+
+/** The second format's cases (§13.7), run and compared by the same code. */
+const DIR_3 = join(DIR, "..", "module-manifest@3");
+const TEXT_3 = readFileSync(join(DIR_3, "cases.json"), "utf8");
+const FILE_3 = JSON.parse(TEXT_3) as typeof FILE;
+
+describe("the second format's conformance cases (specs/tck/module-manifest@3)", () => {
+  test("the file is the format's: unique names, and a fault for every refusal", () => {
+    expect(FILE_3.format).toBe(MANIFEST_FORMAT_3);
+    expect(new Set(FILE_3.cases.map((c) => c.name)).size).toBe(FILE_3.cases.length);
+    expect(FILE_3.cases.length).toBeGreaterThan(60);
+    for (const c of FILE_3.cases) expect({ name: c.name, faults: c.faults.length > 0 }).toEqual({ name: c.name, faults: !c.valid });
+  });
+
+  for (const c of FILE_3.cases) {
+    test(`${c.kind} · ${c.name}`, async () => {
+      const o = await outcomeOf(c);
+      expect(departures(c, o)).toEqual([]);
+      if (c.kind === "signed") {
+        const real = await checkSignedManifest(c.input.envelope, { words: c.input.words, trusted: c.input.trusted, formats: MANIFEST_FORMATS, inForce: readInForce(c.input.inForce), others: [], othersWords: {} });
+        expect(real.ok).toBe(c.valid);
+      }
+      // A refusal is the change's alone: nothing else of the case is refused, but what one change breaks twice.
+      if (o.stage === "lint" && c.at !== undefined) expect(o.problems.filter((p) => pathOf(p) !== c.at && !p.startsWith("totals.") && !p.startsWith("views."))).toEqual([]);
+    });
+  }
+
+  test("the seed its one label derives is in no text of it", () => {
+    const seed = createHash("sha256").update("module-manifest/3 conformance cases").digest();
+    for (const s of [seed.toString("hex"), seed.toString("base64"), seed.toString("base64url")]) expect(TEXT_3.includes(s)).toBe(false);
   });
 });
 

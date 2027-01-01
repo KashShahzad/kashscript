@@ -84,6 +84,7 @@ export const CASE_FOLDERS: Readonly<Record<string, "attest" | "predicate">> = {
   "attestation/tck/kash.decision@1.2.0": "predicate",
   "attestation/tck/kash.mandate@1.0.0": "attest",
   "tck/module-manifest@2": "predicate",
+  "tck/module-manifest@3": "predicate",
   "tck/presentation@1": "attest",
   "tck/rule@1": "predicate",
   "tck/seat@2": "attest",

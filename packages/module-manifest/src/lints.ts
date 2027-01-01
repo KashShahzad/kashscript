@@ -41,7 +41,7 @@
 
 import { checkCondition, fieldTypesOf, followedTypesOf, REF_HOPS, scopeOf, type StaticType, staticTypeOf, T } from "./conditions.ts";
 import { classFloorOn, CLASS_RANK, frameRequired, heldClass, heldConfirm, heldInForce, type InForce, statesOfEffect } from "./floor.ts";
-import { type ActDecl, CONSEQUENCES, DEVIATION_CLASSES, ENGINE_JOINTS, type FieldDecl, GROUPINGS, HELPER_MODES, ICS_FIELDS, viewOfExport, KEPT_INPUT_TYPES, LANGUAGES, type Manifest, type ObjectDecl, type Readers, type RowsDecl, type SetDecl, type ViewDecl, whoIsRoles, type Words } from "./format.ts";
+import { type ActDecl, CONSEQUENCES, DEVIATION_CLASSES, ENGINE_JOINTS, type FieldDecl, GROUPINGS, HELPER_MODES, ICS_FIELDS, ID_SHAPES, viewOfExport, KEPT_INPUT_TYPES, LANGUAGES, type Manifest, MANIFEST_FORMAT_3, MONTH, type ObjectDecl, type Readers, type RowsDecl, type SetDecl, type TotalDecl, type ViewDecl, whoIsRoles, type Words } from "./format.ts";
 
 type ActDeclInputs = ActDecl["inputs"];
 
@@ -173,6 +173,20 @@ const PERSONAL_WORDS = new Set(["phone", "telephone", "mobile", "email", "whatsa
 export const POWERED_BY: readonly string[] = ["oreoasis", "duedale", "kashscript", "indusland", "indorania", "chakor", "hudhud", "neuron", "claude", "anthropic", "openai", "chatgpt", "gpt-", "gemini", "mistral", "llama", "deepseek", "qwen", "kimi", "ہدہد"];
 /** The words a person's seat may never be grouped or filtered by (lint 3; §9.2 test 2). */
 export const PERSON_WORDS: readonly string[] = ["seat", "actor", "person", "by", "people", "user", "member", "doer", "worker"];
+/* The floor under a total of the second format (OS-M1; §13.3): whole words of a name, in English, as every list here is. */
+/** A kind whose rows are people on the other side, or what one seat is given. `client` is one: a client may be one person, and no manifest says it is not. */
+const OTHER_PERSON = new Set("guest customer client patient tenant visitor resident passenger traveller traveler student pupil patron buyer payer contact employee staff individual man woman child parent lodger attendee mandate invitation passkey".split(" "));
+/** What another service names that stands for somebody's visit. */
+const SOMEBODYS_STAY = new Set("booking reservation arrival departure appointment".split(" "));
+/** A kind whose rows are somebody's own time. */
+const PEOPLES_TIME = new Set("shift swap hours overtime availability leave absence attendance roster rota timesheet holiday sickness holder worked".split(" "));
+/** A yes or no that says whose a row is, or whether somebody signed. Words that hold somebody's name are PERSON_WORDS' own. */
+const WHOSE = new Set("you your yours own self holder signed agreed accepted confirmed acknowledged".split(" "));
+/** Whether a whole word of a name is in a list, or is one of its words with an s. */
+const names = (name: string, ...lists: readonly { has(w: string): boolean }[]): boolean => wordsOf(name).some((w) => lists.some((l) => l.has(w) || (w.endsWith("s") && l.has(w.slice(0, -1)))));
+const PERSONS = new Set(PERSON_WORDS);
+/** The types of field that say whose a row is, or hold rows that do. */
+const WHOSE_TYPES = new Set(["seat", "role", "mandate", "rows"]);
 
 /** An identifier's words: `deviationCount` → deviation, count; `work-opened` → work, opened. */
 export function wordsOf(identifier: string): string[] {
@@ -361,6 +375,8 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
   const look = lookups(m, others);
   const { objectOf, actOf, roleOf, viewOf, aboutOf } = look;
   const combined: Words = { ...(input.othersWords ?? {}), ...input.words };
+  /** Whether this manifest is in the second format (OS-M1): its own rules ask it, so a `/2` manifest's verdict never moves. */
+  const next = m.format === MANIFEST_FORMAT_3;
   const wordOf = (key: string) => (Object.prototype.hasOwnProperty.call(combined, key) ? combined[key] : undefined);
   const seatFieldsOf = (o: ObjectDecl): string[] => Object.entries(o.fields).filter(([, f]) => f.type === "seat").map(([f]) => f);
   /** The types that may order rows, be computed, or fill a slot as plain words. */
@@ -417,7 +433,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     }
   }
   for (const [t, d] of Object.entries(m.totals)) {
-    for (const g of d.by) if (!groupable(g) || g === "nothing") add(`totals.${t}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`a total groups by procedure, place, thing, period or an object's kind — never "${g}"`) : "");
+    for (const g of d.by) if (!(next && g === MONTH) && (!groupable(g) || g === "nothing")) add(`totals.${t}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`a total groups by procedure, place, thing, period or an object's kind — never "${g}"`) : "");
   }
 
   /* ── 4. no helper does an act that binds; none touches one about a person ── */
@@ -675,8 +691,10 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       const lat = `${at}.look.${name}`;
       if (reserved.has(name)) add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${name}" is a name the row already has`) : "");
       // `on: "id"`, the row itself (OS-13, for OS-7's stock): the rows whose `by` names this row.
-      const on: FieldDecl | undefined = l.on === "id" ? { type: "ref", kind: srcKind } : own(src.fields, l.on);
-      if (on === undefined || on.type !== "ref") add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`on "${l.on}" is not a ref field of ${srcKind}, nor id`) : "");
+      // The second format may match further references (OS-M1), each held as the first is.
+      const matches = [{ by: l.by, on: l.on }, ...(l.also ?? [])].map((x) => ({ ...x, decl: (x.on === "id" ? { type: "ref", kind: srcKind } : own(src.fields, x.on)) as FieldDecl | undefined }));
+      for (const x of matches) if (x.decl === undefined || x.decl.type !== "ref") add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`on "${x.on}" is not a ref field of ${srcKind}, nor id`) : "");
+      if (new Set(matches.map((x) => x.by)).size !== matches.length) add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a field is matched once") : "");
       let take: FieldDecl | undefined;
       for (const k of l.in) {
         const ko = objectOf(k);
@@ -684,8 +702,10 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
           add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`no object "${k}"`) : "");
           continue;
         }
-        const by = own(ko.fields, l.by);
-        if (by === undefined || by.type !== "ref" || (on?.kind !== undefined && by.kind !== on.kind)) add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`by "${l.by}" is not a ref of ${k} to what "${l.on}" names`) : "");
+        for (const x of matches) {
+          const by = own(ko.fields, x.by);
+          if (by === undefined || by.type !== "ref" || (x.decl?.kind !== undefined && by.kind !== x.decl.kind)) add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`by "${x.by}" is not a ref of ${k} to what "${x.on}" names`) : "");
+        }
         const t = own(ko.fields, l.take);
         if (t === undefined || t.type === "rows") add(lat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`take "${l.take}" is not a field of ${k}`) : "");
         else if (take === undefined) take = t;
@@ -797,6 +817,10 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       const oat = `${at}.offers[${i}]`;
       if (!view.acts.includes(o.act)) add(oat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`offers "${o.act}", which the view does not declare`) : "");
       if (o.to !== undefined && own(src.fields, o.to)?.type !== "seat") add(oat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`to "${o.to}" is not a seat field of ${srcKind}`) : "");
+      // Whom a row waits on is told to nobody, and a host knows it waits by an act on its own kind (OS-M1): an offer to a seat
+      // by an act on another kind would leave that seat's name in every answer. A module's host holds it by code of its own.
+      const offered = next && m.kind === "cartridge" && o.to !== undefined ? actOf(o.act) : undefined;
+      if (offered !== undefined && offered.on !== srcKind) add(oat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${o.act}" acts on ${offered.on}: an offer to a seat is by an act on the row's own kind, or a page would name who has not signed`) : "");
       // A named act is offered to the seat its row names, or to nobody: no mandate makes one anybody's (d84, P3).
       if (actOf(o.act)?.who === "named" && o.to === undefined) add(oat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${o.act}" is a named act: it is offered to the seat a field names (to)`) : "");
       if (actOf(o.act)?.who === "host") add(oat, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${o.act}" is the host's own act, and no row offers it`) : "");
@@ -858,6 +882,18 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       const c = id.choose;
       if (c === undefined) continue;
       const at = `acts.${a}.inputs.${i}.choose`;
+      // From a list another service brings in (the second format's): an id alone, held to a shape, and never somebody's.
+      if (c.exchange !== undefined) {
+        const from = look.all.find((x) => (x.exchanges ?? []).includes(c.exchange!));
+        if (from === undefined) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`no exchange "${c.exchange}"`) : "");
+        else if (own(from.exports, c.exchange) !== undefined) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${c.exchange}" writes a file: it gives out, and brings no list in`) : "");
+        if (id.type !== "label") add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("another service's id is a label alone: what this house holds is chosen from a view") : "");
+        if (id.oneOf !== undefined) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("it is still typed where no list comes, so it stands beside no closed choice") : "");
+        if (!(d.does?.checks ?? []).some((k) => "shape" in k && k.input === i && ID_SHAPES.includes(k.shape))) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`what is signed is held to a shape: this input has no check of one of ${ID_SHAPES.join(", ")}`) : "");
+        const sets = [d.does?.sets, ...(d.does?.also ?? []).map((x) => x.sets)].flatMap((s) => Object.entries(s ?? {})).filter(([, v]) => v !== null && "input" in v && v.input === i).map(([f]) => f);
+        if (d.consequence === "about-a-person" || objectOf(d.on)?.about === "seat" || [i, c.list ?? "", d.on, ...sets].some((n) => names(n, OTHER_PERSON, PERSONS, SOMEBODYS_STAY))) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("it would choose a person or a counterparty from another service's list: none is chosen so") : "");
+        continue;
+      }
       let chosenKind: string | undefined;
       if (c.view !== undefined) {
         const view = viewOf(c.view);
@@ -945,6 +981,11 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     if (d.readers !== undefined && d.readers !== "every-seat" && actOf(d.readers.holding) === undefined) add(`objects.${o}.readers`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`no act "${d.readers.holding}"`) : "");
     for (const [f, fd] of Object.entries(d.fields)) if (fd.readers !== undefined && fd.readers !== "every-seat" && actOf(fd.readers.holding) === undefined) add(`objects.${o}.fields.${f}.readers`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`no act "${fd.readers.holding}"`) : "");
   }
+  // A role's usual groups (OS-M1): roles in force, and never itself. They give nothing, so nothing else is asked of them.
+  for (const [r, d] of Object.entries(m.roles)) for (const u of d.usually ?? []) {
+    if (u === r) add(`roles.${r}.usually`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a role is not given with itself") : "");
+    else if (roleOf(u) === undefined) add(`roles.${r}.usually`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`no role "${u}"`) : "");
+  }
   const prefixes = new Map<string, string>();
   for (const x of look.all) for (const [o, d] of Object.entries(x.objects)) if (d.id !== undefined) {
     const seen = prefixes.get(d.id);
@@ -983,6 +1024,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       if (id.fills?.from !== "choice") continue;
       const source = id.fills.input === undefined ? undefined : d.inputs[id.fills.input];
       if (source === undefined || id.fills.input === i || source.choose === undefined) add(`acts.${a}.inputs.${i}.fills`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a value read from a choice names another input of this act that declares its choices") : "");
+      if (source?.choose?.exchange !== undefined) add(`acts.${a}.inputs.${i}.fills`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("the other side's word for what was chosen is shown and never written: only its id is signed") : "");
       if (id.fills.field === undefined) add(`acts.${a}.inputs.${i}.fills`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a value read from a choice names the chosen row's field") : "");
     }
   }
@@ -1365,7 +1407,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
           ...Object.values(r.compute ?? {}).flatMap((c) => (typeof c === "string" ? [c] : c.flatMap((k) => [k.when, k.value]))),
           ...Object.values(r.present ?? {}),
           ...Object.values(r.days ?? {}).map((x) => x.of),
-          ...Object.values(r.look ?? {}).map((l) => l.on),
+          ...Object.values(r.look ?? {}).flatMap((l) => [l.on, ...(l.also ?? []).map((x) => x.on)]),
           ...(r.offers ?? []).flatMap((o) => [o.when, o.role, o.to]),
         ].filter((e): e is string => typeof e === "string");
       const walk = (r: RowsDecl, kind: string, at: string): void => {
@@ -1375,7 +1417,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
         if (on !== undefined) reads(exprsOf(r), srcKind, on, at);
         for (const [n, l] of Object.entries(r.look ?? {})) for (const k of l.in) {
           const ko = objectOf(k);
-          if (ko !== undefined) reads([l.by, l.take], k, ko, `${at}.look.${n}`);
+          if (ko !== undefined) reads([l.by, l.take, ...(l.also ?? []).map((x) => x.by)], k, ko, `${at}.look.${n}`);
         }
         for (const [nf, nd] of Object.entries(r.nest ?? {})) walk(nd, nd.kind, `${at}.nest.${nf}`);
       };
@@ -1386,6 +1428,74 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     if (d.slots !== undefined && obj !== undefined) {
       for (const [slot, f] of Object.entries(d.slots)) if (!Object.prototype.hasOwnProperty.call(obj.fields, f)) add(`views.${v}.slots.${slot}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${f}" is not a field of ${d.object}`) : "");
     }
+  }
+
+  /* ── a total of the second format says nothing of one seat, in a house of two (OS-M1; §13.3) ── */
+  // The seats put in each other's place, its answer is the same; and no line is what one seat owes, or one seat's own time.
+  const nextTotal = (t: string, d: TotalDecl, obj: ObjectDecl, exprs: readonly string[]): void => {
+    const at = `totals.${t}`;
+    // 1. Nothing it reads is a seat's: the row's fields, and those of every kind its refs reach, two hops, are looked for by
+    //    name in all it reads, with what stands between quotation marks left out. A name that could be one is taken for one.
+    const near = new Map<string, ObjectDecl>([[d.counts, obj]]);
+    for (let hop = 0; hop < REF_HOPS; hop++) for (const o of [...near.values()]) for (const f of Object.values(o.fields)) {
+      for (const k of f.type === "rule" ? ["rule"] : f.type === "ref" ? (f.kinds ?? [f.kind ?? ""]) : []) {
+        const x = objectOf(k);
+        if (x !== undefined) near.set(k, x);
+      }
+    }
+    const read = new Set(exprs.flatMap((e) => e.replace(/"(?:[^"\\]|\\.)*"/g, " ").match(/[A-Za-z]+/g) ?? []));
+    const whose = (f: string, fd: FieldDecl): boolean => WHOSE_TYPES.has(fd.type) || (fd.type === "bool" && names(f, WHOSE)) || (["bool", "label", "text"].includes(fd.type) && names(f, PERSONS));
+    for (const [k, o] of near) for (const [f, fd] of Object.entries(o.fields)) if (read.has(f) && whose(f, fd)) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`reads ${k}.${f}, which says whose it is: in a house of two seats the answer would be about one of them`) : "");
+    // 2. People's time is neither counted nor summed.
+    const judged = look.all.some((x) => Object.values(x.acts).some((a) => a.on === d.counts && a.consequence === "about-a-person"));
+    if (judged || [d.counts, ...Object.keys(obj.fields)].some((n) => names(n, PEOPLES_TIME))) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`${d.counts} is people's time, or judged about a person: no total is made of it`) : "");
+    // 3. What waits on one seat's signature is not counted.
+    const named = look.all.flatMap((x) => Object.entries(x.acts)).filter(([a, x]) => x.on === d.counts && statesOfEffect(x.effect)?.from === d.at && (x.who === "named" || offeredTo.has(a)));
+    if (named.length > 0) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${d.at}" waits on one seat (${named.map(([a]) => a).join(", ")}): in a house of two a count of it names the other`) : "");
+    // The same said elsewhere. Of a row worked out from others (no act is on it): it holds the seat, its role, or what a seat
+    // holds. Of a state no act on this kind begins or ends (a task *in review*), where a signature that waits on one seat is on a kind that names this one.
+    const kindsOf = (f: FieldDecl): readonly string[] => (f.type === "ref" ? (f.kinds ?? [f.kind ?? ""]) : []);
+    const ofOne = ([f, fd]: [string, FieldDecl]): boolean => fd.type === "seat" && !/[a-z]By$/.test(f);
+    const heldByOne = (k: string): boolean => Object.entries(objectOf(k)?.fields ?? {}).some(ofOne);
+    const acts = look.all.flatMap((x) => Object.entries(x.acts));
+    const turns = acts.filter(([, x]) => x.on === d.counts).map(([, x]) => statesOfEffect(x.effect));
+    if (turns.length === 0) {
+      for (const [f, fd] of Object.entries(obj.fields)) if (ofOne([f, fd]) || fd.type === "role" || kindsOf(fd).some(heldByOne)) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`${d.counts} is worked out from other rows, and its ${f} says whom one waits on: in a house of two a count of it names the other`) : "");
+    } else if (obj.moves.some((mv) => statesOfEffect(mv)?.from === d.at) && !turns.some((e) => e?.from === d.at || e?.to === d.at)) {
+      const by = acts.filter(([a, x]) => (x.who === "named" || offeredTo.has(a)) && typeof statesOfEffect(x.effect)?.from === "string" && Object.values(objectOf(x.on)?.fields ?? {}).some((fd) => kindsOf(fd).includes(d.counts)));
+      if (by.length > 0) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${d.at}" begins and ends by what is signed on ${by[0]![1].on} (${by.map(([a]) => a).join(", ")}), and that waits on one seat: in a house of two a count of it names the other`) : "");
+    }
+    // 4. No line stands for a person.
+    for (const g of d.by) {
+      if (g === MONTH || (GROUPINGS as readonly string[]).includes(g)) continue;
+      if (heldByOne(g) || names(g, OTHER_PERSON, PEOPLES_TIME, PERSONS)) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${g}" is a person, or held by one: no line of a total stands for somebody`) : "");
+    }
+    // 5. Two at once: the month, and one that is neither a day nor a procedure.
+    const pairs = d.together ?? [];
+    for (const pair of pairs) {
+      for (const g of pair) if (!d.by.includes(g)) add(`${at}.together`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${g}" is not a grouping the total declares`) : "");
+      const other = pair.find((g) => g !== MONTH);
+      if (!pair.includes(MONTH)) add(`${at}.together`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("one of the two is the month: anything finer is one act, and so one seat's") : "");
+      else if (other === "period") add(`${at}.together`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a day is in one month: the two at once say nothing more") : "");
+      else if (other === "procedure") add(`${at}.together`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a procedure is often one role's, and in a house of two one seat holds it") : "");
+    }
+    if (new Set(pairs.map((x) => [...x].sort().join())).size !== pairs.length) add(`${at}.together`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("each pair is named once") : "");
+    // 6. A sum is of whole units of an item, or of an amount with its currency.
+    if (d.sum === undefined) return;
+    const of = own(obj.fields, d.sum.of)?.type;
+    if (of === "quantity") {
+      if (d.sum.in !== undefined) add(`${at}.sum`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a quantity has its own unit: nothing else says what it is in") : "");
+    } else if (of !== "label") add(`${at}.sum`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`a sum is of a quantity, or of an amount held as a label: "${d.sum.of}" is neither`) : "");
+    else if (d.sum.in === undefined || d.sum.in === d.sum.of || own(obj.fields, d.sum.in)?.type !== "label") add(`${at}.sum`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`an amount is summed with its currency: in names the label of ${d.counts} that holds it`) : "");
+  };
+  /** The acts offered to a seat a row names, anywhere in force. */
+  const offeredTo = new Set<string>();
+  if (next) {
+    const walk = (r: RowsDecl): void => {
+      for (const o of r.offers ?? []) if (o.to !== undefined) offeredTo.add(o.act);
+      for (const x of [...(r.of ?? []), ...Object.values(r.nest ?? {})]) walk(x);
+    };
+    for (const x of look.all) for (const v of Object.values(x.views)) if (v.rows !== undefined) walk(v.rows);
   }
 
   /* ── the format: totals are counts of what is not a person's ───────── */
@@ -1402,10 +1512,11 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     if (tf === undefined || tf.type !== "time") add(`totals.${t}.time`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${d.time}" is not a time field of ${d.counts}`) : "");
     for (const g of Object.keys(d.keys ?? {})) {
       if (g === "period") add(`totals.${t}.keys.period`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a period is the day of the total's time: it has no path of its own") : "");
+      else if (next && g === MONTH) add(`totals.${t}.keys.month`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("a month is the month of the total's time: it has no path of its own") : "");
       else if (!(d.by as readonly string[]).includes(g)) add(`totals.${t}.keys.${g}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${g}" is not a grouping the total declares`) : "");
     }
     for (const g of d.by) {
-      if (g === "period" || g === "nothing") continue;
+      if (g === "period" || g === "nothing" || (next && g === MONTH)) continue;
       const path = own(d.keys, g) ?? g;
       const given = pathType(obj, d.counts, path);
       if (given === undefined || given.type !== "ref" || given.kind !== g) add(`totals.${t}.by`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`"${path}" is not a ref of ${d.counts} to a ${g}: nothing says which ${g} a row is counted at`) : "");
@@ -1415,7 +1526,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
     // counted. A field fewer seats may read could otherwise be learnt from the counts.
     const stricter = (r: Readers | undefined): boolean => r !== undefined && r !== "every-seat" && (obj.readers === undefined || obj.readers === "every-seat" || obj.readers.holding !== r.holding);
     const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const exprs = [d.time, d.when, ...Object.values(d.keys ?? {})].filter((e): e is string => typeof e === "string");
+    const exprs = [d.time, d.when, ...Object.values(d.keys ?? {}), d.sum?.of, d.sum?.in].filter((e): e is string => typeof e === "string");
     for (const [f, fd] of Object.entries(obj.fields)) {
       if (stricter(fd.readers) && exprs.some((e) => new RegExp(`(^|[^A-Za-z0-9_.])${esc(f)}([^A-Za-z0-9_]|$)`).test(e))) add(`totals.${t}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`reads ${d.counts}.${f}, which fewer seats may read than ${d.counts}`) : "");
     }
@@ -1423,6 +1534,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       if (stricter(o.readers) && Object.entries(obj.fields).some(([f, fd]) => fd.type === "ref" && fd.kind === k && exprs.some((e) => new RegExp(`(^|[^A-Za-z0-9_.])${esc(f)}\\.`).test(e)))) add(`totals.${t}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`reads ${k} through a ref, which fewer seats may read than ${d.counts}`) : "");
       for (const [f, fd] of Object.entries(o.fields)) if (stricter(fd.readers) && exprs.some((e) => new RegExp(`\\.${esc(f)}([^A-Za-z0-9_]|$)`).test(e))) add(`totals.${t}`, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`reads ${k}.${f} through a ref, which fewer seats may read than ${d.counts}`) : "");
     }
+    if (next) nextTotal(t, d, obj, exprs);
   }
 
   /* ── refusals: a code is one manifest's in force (WS-10, 3 of 3) ── */

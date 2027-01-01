@@ -25,13 +25,13 @@ function bundleOf(entry: string, mode?: "release"): { readonly inputs: readonly 
   return JSON.parse(r.stdout) as { inputs: string[]; text: string };
 }
 
-/** Every valid manifest in the format's conformance cases (specs/tck/module-manifest@2): read, signed and required ones. */
+/** Every valid manifest in the format's conformance cases (specs/tck/module-manifest@2 and @3): read, signed and required ones. */
 function manifestsOfTheCases(): Array<{ readonly acts?: Readonly<Record<string, unknown>> }> {
   type Held = { readonly acts?: Readonly<Record<string, unknown>> };
-  const file = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "specs", "tck", "module-manifest@2", "cases.json"), "utf8")) as {
+  const file = (folder: string) => JSON.parse(readFileSync(join(HERE, "..", "..", "..", "specs", "tck", folder, "cases.json"), "utf8")) as {
     readonly cases: ReadonlyArray<{ readonly valid: boolean; readonly input: { readonly manifest?: Held; readonly envelope?: { readonly payload: string }; readonly others?: ReadonlyArray<{ readonly manifest: Held }> } }>;
   };
-  return file.cases
+  return ["module-manifest@2", "module-manifest@3"].flatMap((folder) => file(folder).cases)
     .filter((c) => c.valid)
     .flatMap((c) => [
       ...(c.input.others ?? []).map((o) => o.manifest),

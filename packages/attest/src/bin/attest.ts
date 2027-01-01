@@ -29,7 +29,7 @@ import { opensslAvailable, opensslRfc3161Check, type OpensslCheck } from "./open
 import { hexToBytes } from "../chain";
 import { TamperError } from "../errors";
 import { verifyAuditBundle, type AuditBundleVerifyReport } from "../bundle";
-import type { DsseEnvelope } from "../dsse";
+import { DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE, DSSE_PAYLOAD_TYPES_MODEL_RECEIPT, type DsseEnvelope } from "../dsse";
 import {
   verifyDuedaleReport,
   type DuedaleReportVerifyReport,
@@ -192,7 +192,8 @@ Auto-detected, verified offline:
   - Log checkpoint      (the trust log's signed head)
   - Inclusion proof     (one entry in a signed head, its witnesses, its time)
   - Consistency proof   (a later head keeps every entry of an earlier one)
-  - DSSE audit bundle   (Oreoasis: { payloadType, payload, signatures })
+  - DSSE audit bundle   (Oreoasis: { payloadType, payload, signatures }), and
+                        Indorania's receipts of a session in its model (visa, day)
   - Every-Rupee report  (Duedale:  { report, signature, operatorPublicKeyHex })
   - Indus token         (IPOE1/IVFC1/IBPS1/IGEO1 - requires --key)
 
@@ -792,6 +793,7 @@ function printAsk(key: unknown, violations: readonly AskViolation[]): void {
 
 function printBundle(r: AuditBundleVerifyReport): void {
   out(`DSSE audit bundle`);
+  out(`  signed as          : ${r.payloadType}`);
   out(`  dsse signature     : ${r.dsseOk ? "ok" : "FAIL"} (signers: ${r.dsseVerifiedKeyids.join(", ") || "none"})`);
   out(`  required signer    : ${r.requiredSignerVerified ? "ok" : "FAIL"}`);
   out(`  hash-chain         : ok (${r.forensic.rowCount} row(s))`);
@@ -1174,6 +1176,8 @@ async function main(): Promise<void> {
       const report = await verifyAuditBundle(env, {
         ...(trustedKeysByDid !== undefined ? { trustedKeysByDid } : {}),
         ...(requireSignerDid !== undefined ? { requireSignerDid } : {}),
+        // This command reads any registered record, and prints which one it was.
+        payloadTypes: [DSSE_PAYLOAD_TYPE_AUDIT_BUNDLE, ...DSSE_PAYLOAD_TYPES_MODEL_RECEIPT],
       });
       printBundle(report);
       process.exit(exitFor(report.ok, report.selfAsserted));

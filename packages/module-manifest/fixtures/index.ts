@@ -4,3 +4,4 @@ export { STOCK_SAMPLE } from "./stock.ts";
 export { UPKEEP_SAMPLE } from "./upkeep.ts";
 export { PEOPLE_SAMPLE } from "./people.ts";
 export { MONEY_SAMPLE } from "./money.ts";
+export { HOUSE_SAMPLE } from "./house.ts";
