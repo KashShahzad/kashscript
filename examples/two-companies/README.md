@@ -14,18 +14,18 @@ bun run.mjs
 It makes four new folders (company A, company B, a third person, a desk), installs the packages from npm, and does the
 eight steps below. It stops at the first step that does not do what it says.
 
-**Use Bun for the scripts.** Plain Node cannot yet load these packages as libraries (`ERR_MODULE_NOT_FOUND`). The two
-command lines, `attest` and `kash`, run under Node.
+**Use Bun or Node for the steps.** From these versions on plain Node loads the packages too, so each `bun company-a.mjs …`
+below is also `node company-a.mjs …`. `run.mjs` itself needs Bun, and runs the verifier under Node.
 
 ## Do it by hand
 
 Make two empty folders, one for each company. Copy this folder's files into each, and in each run:
 
 ```bash
-bun add --exact @kashscript/identity-core@0.5.0-alpha.1 @kashscript/attest@0.3.0-alpha.15 @kashscript/identity-server@0.3.0-alpha.2 @kashscript/predicate@0.3.0-alpha.16 @kashscript/module-manifest@0.1.0-alpha.7
+bun add --exact @kashscript/identity-core@0.5.0-alpha.2 @kashscript/attest@0.3.0-alpha.16 @kashscript/identity-server@0.3.0-alpha.3 @kashscript/predicate@0.3.0-alpha.17 @kashscript/module-manifest@0.1.0-alpha.8
 ```
 
-Give the numbers as written. `npm i @kashscript/identity-server` without one installs 0.2.0, an older line.
+Give the numbers as written. `npm i @kashscript/identity-server` without one takes npm's `latest`, which has been 0.2.0, an older line.
 
 1. **Each company makes a key.** `bun company-a.mjs name` in A's folder, `bun company-b.mjs name` in B's. The key is
    made the first time and kept in `keys.json`, **not encrypted**. The name printed, `did:kash:…`, is the public key

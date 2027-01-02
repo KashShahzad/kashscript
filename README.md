@@ -22,8 +22,8 @@ Two companies sign one piece of work, and a third person checks it. The same eig
 7. A rule over such records answers yes or not yet.
 8. A module's manifest is read, and a mistake in it is named.
 
-You need Bun 1.2.5 or later. Plain Node cannot yet load these packages as libraries; the `attest` and `kash`
-command lines run under Node.
+You need Bun 1.2.5 or later for `run.mjs`, and Node 20 or later. The packages themselves load in Bun, in plain Node and in
+what a bundler builds.
 
 ## The packages
 

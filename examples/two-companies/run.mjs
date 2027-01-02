@@ -8,11 +8,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const PACKAGES = [
-  "@kashscript/identity-core@0.5.0-alpha.1",
-  "@kashscript/attest@0.3.0-alpha.15",
-  "@kashscript/identity-server@0.3.0-alpha.2", // by number: npm's `latest` is still 0.2.0
-  "@kashscript/predicate@0.3.0-alpha.16",
-  "@kashscript/module-manifest@0.1.0-alpha.7",
+  "@kashscript/identity-core@0.5.0-alpha.2",
+  "@kashscript/attest@0.3.0-alpha.16",
+  "@kashscript/identity-server@0.3.0-alpha.3", // by number: npm's `latest` has been 0.2.0
+  "@kashscript/predicate@0.3.0-alpha.17",
+  "@kashscript/module-manifest@0.1.0-alpha.8",
 ];
 const here = import.meta.dir;
 const STEPS = ["company-a.mjs", "company-b.mjs", "desk.mjs", "keys.mjs", "manifest.mjs", "reader.mjs", "net-off.cjs", "tool-room.json", "words.ndjson"];
