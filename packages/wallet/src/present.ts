@@ -85,7 +85,9 @@ import type { CarriedCopy, WalletCore } from "./core";
 import { partBytes, utf8, utf8Decode } from "./crypto/bytes";
 import { asVerifierEncKey, encryptEcdhEs, type JweEnc, type VerifierEncKey } from "./crypto/jwe-ecdh";
 import { readLeaf, verifyEs256WithSpki } from "./crypto/x509";
+import { copyGroupOf } from "./doors";
 import { isWalletError, WalletError, type WalletErrorCode } from "./errors";
+import { fittingRecord, type Choice, type Fitting, type FittingRecord } from "./fitting";
 import type { HeldEntry } from "./records";
 import { isAlgorithmUnsupported, rethrowIfOutOfRoom } from "./runtimes-own";
 import { said } from "./said";
@@ -138,6 +140,11 @@ export interface AskView {
   readonly answerable: boolean;
   /** The copy chosen for each need. Internal to the wallet. */
   readonly chosen: Readonly<Record<string, string>>;
+  /**
+   * Where more than one of the person's own records would answer a need, each of them, for the person alone (RW-46).
+   * `choose` takes one. The asker is never told that there are others.
+   */
+  readonly fitting: Fitting;
 }
 
 export type InvalidRequestError = "invalid_request" | "invalid_transaction_data";
@@ -286,7 +293,7 @@ export class Present {
    * what is stored here, and only for a view unchanged since: a view an app built, copied or changed sends nothing.
    * Only a checked one sends a copy kept as its verifier's (TM-29w, ADR-0047 §7, and its fresh read).
    */
-  private readonly made = new WeakMap<AskView, { readonly said: string; readonly checked: boolean }>();
+  private readonly made = new WeakMap<AskView, { readonly said: string; readonly checked: boolean; readonly choice: Choice }>();
 
   constructor(private readonly core: WalletCore) {}
 
@@ -394,15 +401,32 @@ export class Present {
     return { status: "sent", verifier: reading.verifier };
   }
 
+  /** What a view was made from: only for one this wallet made, unchanged since. */
+  private madeOf(view: AskView) {
+    const made = this.made.get(view);
+    const shown = saidOf(view);
+    if (made === undefined || shown === null || shown !== made.said) throw new WalletError("REQUEST_INVALID", "this is not the view the wallet made of the request: open the request again");
+    return made;
+  }
+
+  /**
+   * The person says which of their records a need is answered with, by its slot in `fitting` (RW-46). A new view, which
+   * `yes` sends; the one given still stands, and so do its earlier choices. Nothing is signed, sent or written. A choice
+   * that does not answer is `NOT_ANSWERABLE`.
+   */
+  async choose(view: AskView, choice: Choice): Promise<AskView> {
+    const made = this.madeOf(view);
+    const [req, reply] = JSON.parse(made.said) as [PresentationRequest, Reply];
+    return this.askView(req, reply, made.checked, { ...made.choice, ...choice });
+  }
+
   /** One yes, for the whole ask. */
   async yes(view: AskView): Promise<PresentResult> {
     if (!view.answerable) throw new WalletError("NOT_ANSWERABLE");
     // Only a view this wallet made, unchanged since: the request, the reply and the copies are read back from what it
     // stored, never from the view. Otherwise a copy sent to another address would be marked as the named verifier's,
     // or a door's, and offered to it again while that address holds its key (d62(d)3; TM-29w's fresh read).
-    const made = this.made.get(view);
-    const shown = saidOf(view);
-    if (made === undefined || shown === null || shown !== made.said) throw new WalletError("REQUEST_INVALID", "this is not the view the wallet made of the request: open the request again");
+    const made = this.madeOf(view);
     const [req, reply, chosen] = JSON.parse(made.said) as [PresentationRequest, Reply, Record<string, string>];
     const now = this.core.now();
     if (req.kash_ask.expiresAtUnix <= now) throw new WalletError("ASK_REFUSED", "the ask has expired");
@@ -539,8 +563,8 @@ export class Present {
     if (res.status < 200 || res.status >= 300) throw new WalletError(failed, `the verifier answered ${res.status}`);
   }
 
-  /** `checked`: the request was signed, and its signature checked here under its own client identifier. */
-  private async askView(req: PresentationRequest, reply: Reply, checked: boolean): Promise<AskView> {
+  /** `checked`: the request was signed, and its signature checked here under its own client identifier. `choice`: what the person chose. */
+  private async askView(req: PresentationRequest, reply: Reply, checked: boolean, choice: Choice = {}): Promise<AskView> {
     const ask = req.kash_ask;
     const now = this.core.now();
     const valid = validateAsk(ask);
@@ -553,15 +577,36 @@ export class Present {
     const library = await this.core.trust.libraryState(ask, sha);
     if (library === "mismatch") throw new WalletError("ASK_REFUSED", "the ask differs from the one in the public list");
 
+    const choices = new Map(Object.entries(choice));
+    for (const id of choices.keys()) if (!ask.needs.some((n) => n.id === id)) throw new WalletError("NOT_ANSWERABLE", `this ask has no need ${said(id)}`);
+
     const candidates = await this.candidates();
     const chosen: Record<string, string> = {};
     const needs: NeedView[] = [];
+    const fits: [string, readonly FittingRecord[]][] = [];
     for (const need of ask.needs) {
-      const fitting = candidates.filter((c) => this.answers(c, need, now));
       // This verifier's own copy only to its checked request; to any other ask, fresh copies alone (ADR-0047 §7).
-      const mine = checked ? fitting.find((c) => c.entry.local.assignedVerifier === req.client_id) : undefined;
-      const fresh = fitting.find((c) => c.entry.local.assignedVerifier === null && !Object.values(chosen).includes(c.entry.slot));
-      const pick = mine ?? fresh;
+      const pickOf = (copies: readonly CandidateCopy[]): CandidateCopy | undefined => {
+        const mine = checked ? copies.find((c) => c.entry.local.assignedVerifier === req.client_id) : undefined;
+        const fresh = copies.find((c) => c.entry.local.assignedVerifier === null && !Object.values(chosen).includes(c.entry.slot));
+        return mine ?? fresh;
+      };
+      const fitting = candidates.filter((c) => this.answers(c, need, now));
+      // The copies of one record are one choice (RW-46): which of them goes is the wallet's own pick among them.
+      const records = new Map<string, CandidateCopy[]>();
+      for (const c of fitting) {
+        const group = await copyGroupOf(c.entry);
+        records.set(group, [...(records.get(group) ?? []), c]);
+      }
+      const may = [...records.values()].flatMap((copies) => {
+        const pick = pickOf(copies);
+        return pick === undefined ? [] : [{ copies, pick }];
+      });
+      const asked = choices.get(need.id);
+      const named = may.find((r) => r.copies.some((c) => c.entry.slot === asked && (c.entry.local.assignedVerifier === null || c === r.pick)));
+      if (asked !== undefined && named === undefined) throw new WalletError("NOT_ANSWERABLE", `${need.id}: the record chosen does not answer this`);
+      const pick = named === undefined ? pickOf(fitting) : named.pick;
+      if (may.length > 1) fits.push([need.id, await Promise.all(may.map((r) => fittingRecord(this.core, r.pick.entry, r.pick === pick)))]);
       if (pick !== undefined) chosen[need.id] = pick.entry.slot;
       needs.push({ id: need.id, answerable: pick !== undefined, missing: pick === undefined ? this.core.copy.askMissing : null });
     }
@@ -580,9 +625,10 @@ export class Present {
       needs,
       answerable: needs.every((n) => n.answerable),
       chosen,
+      fitting: Object.fromEntries(fits),
     };
     const made = saidOf(view);
-    if (made !== null) this.made.set(view, { said: made, checked });
+    if (made !== null) this.made.set(view, { said: made, checked, choice });
     return view;
   }
 

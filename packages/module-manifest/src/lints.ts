@@ -367,6 +367,9 @@ export interface LintInput {
 declare const KASH_DIAG: boolean | undefined;
 
 export function lintManifest(m: Manifest, input: LintInput): string[] {
+  if (typeof input?.words !== "object" || input.words === null) {
+    throw new TypeError((typeof KASH_DIAG === "undefined" || KASH_DIAG) ? ("lintManifest reads the manifest's own words: pass { words: wordsTableOf(docs).words, inForce }.") : "");
+  }
   // The acts in force held to their shape before anything is read (OS-11t; §7.3): one TypeError for a missing table or a malformed one.
   heldInForce(input.inForce);
   const p: string[] = [];
@@ -1444,7 +1447,7 @@ export function lintManifest(m: Manifest, input: LintInput): string[] {
       }
     }
     const read = new Set(exprs.flatMap((e) => e.replace(/"(?:[^"\\]|\\.)*"/g, " ").match(/[A-Za-z]+/g) ?? []));
-    const whose = (f: string, fd: FieldDecl): boolean => WHOSE_TYPES.has(fd.type) || (fd.type === "bool" && names(f, WHOSE)) || (["bool", "label", "text"].includes(fd.type) && names(f, PERSONS));
+    const whose = (f: string, fd: FieldDecl): boolean => WHOSE_TYPES.has(fd.type) || (fd.type === "bool" && names(f, WHOSE)) || (["bool", "label", "text", "measure"].includes(fd.type) && names(f, PERSONS));
     for (const [k, o] of near) for (const [f, fd] of Object.entries(o.fields)) if (read.has(f) && whose(f, fd)) add(at, (typeof KASH_DIAG === "undefined" || KASH_DIAG) ? (`reads ${k}.${f}, which says whose it is: in a house of two seats the answer would be about one of them`) : "");
     // 2. People's time is neither counted nor summed.
     const judged = look.all.some((x) => Object.values(x.acts).some((a) => a.on === d.counts && a.consequence === "about-a-person"));

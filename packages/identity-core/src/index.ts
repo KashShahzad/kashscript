@@ -24,4 +24,4 @@ export * from "./signer";
 export * from "./ed25519-strict";
 
 /** The package's own version, held to its `package.json` by a test. */
-export const IDENTITY_CORE_VERSION = "0.5.0-alpha.1" as const;
+export const IDENTITY_CORE_VERSION = "0.5.0-alpha.2" as const;

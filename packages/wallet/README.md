@@ -8,6 +8,13 @@ The wallet component: records held on the holder's own device, with **keys first
 > - A door's request is signed (TM-29r, `0.1.0-alpha.13`). So `doors` offers a door's copy only to a request that door signed, and sends it only to the `response_uri` its signature covers. An unsigned request is answered with no copy kept as a door's.
 > - **The ask path holds too** (TM-29w, `0.1.0-alpha.14`). A request object must be typed and name nothing in `crit`, and an ask under `decentralized_identifier:` is refused. A verifier's kept copies go only to a request whose signature was checked under its own identifier. Every other ask gets fresh copies. The yes sends only a view the wallet made, unchanged since. A copy is the door's, or the verifier's, once the send has begun (`SEND_UNCONFIRMED` if no 2xx comes back). A door's decision is waited for 30 days from the yes, the founder's number. A copy's key is named before it is made, and its proof names the key by `jwk`. **In `0.1.0-alpha.14`, two yeses at once can still show one copy to two parties, a keep choice is kept as the app hands it back, two tabs over one store can end each other's waiting decisions, and two wallets made over one phone's store are two runs.** `0.1.0-alpha.16` closes all four.
 >
+> **`0.1.0-alpha.20`** (RW-46) needs `@kashscript/attest` `0.3.0-alpha.16` and `@kashscript/predicate` `0.3.0-alpha.17`, and plain Node loads all three. What a caller does differently from `0.1.0-alpha.19`:
+>
+> - **Let the person say which record, where more than one fits.** `view.fitting`, on an ask's view and on a door's, names them by need or criterion. Show them beside `copy.chooseRecord`, hand the slot they press to `present.choose` or `doors.choose`, and send the view that comes back. An app that does not ask changes nothing: the wallet picks as it did.
+> - **Never pass the list on.** It is for the person alone, and the one who asks is not to learn that there is another (d41, d49).
+> - **An app that writes the whole copy itself** adds one line: `chooseRecord`.
+> - **On an older wallet the calls are not there.** An app that may meet one asks `typeof wallet.doors.choose === "function"`.
+>
 > **`0.1.0-alpha.19`** (KS-B2, KS-B3 and KS-W4) needs `@kashscript/attest` `0.3.0-alpha.14` and `@kashscript/predicate` `0.3.0-alpha.16`. What a caller does differently from `0.1.0-alpha.18`:
 >
 > - **An offer may be a host's, and the answer then names the host** (KS-W4). This is how a wallet collects a booking it accepted: where the issuer's signed metadata shows that its address is a host's, the key for that host proves, not the one for the address. What it hands over then stands under the host: a record's `local.counterparty` is the host's identifier, not the address. No issuer signs its metadata yet. The person's choice about that host counts too. So `receive.accept` may answer `needs-choice` or `off` with a `counterparty` that is not the view's. Ask about that one, set it (`proof.set(result.counterparty, …)`) and call `accept` with the same view: the offer is not spent. An app that asks about `view.counterparty` instead would ask for ever.
@@ -74,7 +81,9 @@ const ask = await wallet.present.open(scannedRequest);   // built on OpenID4VP 1
 await wallet.present.yes(ask);                           // or: wallet.present.no(ask) — sends nothing
 
 const door = await wallet.doors.open(scannedDoorRequest); // a door's rule, checked first: the checklist
-const sent = await wallet.doors.send(door);              // on the person's yes; or wallet.doors.no(door)
+const fits = door.fitting[criterion];                    // there only where more than one of their records would answer
+const meant = fits === undefined ? door : await wallet.doors.choose(door, { [criterion]: await theyPress(fits) });
+const sent = await wallet.doors.send(meant);             // on the person's yes; or wallet.doors.no(door)
 sent.decision;                                           // the door's decision, kept as that door's one copy — or waiting
 await wallet.receive.resume();                           // collects a decision a person made later; never by push
 

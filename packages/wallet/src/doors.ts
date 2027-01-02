@@ -14,6 +14,9 @@
  *   author's or the anchor's. Its door is the full client identifier. Then the
  *   checklist, over this wallet's records. Nothing is written and nothing is
  *   sent, and no one is asked who the door is (d28).
+ * - **choose** — where more than one record would answer a criterion by itself,
+ *   the person says which (RW-46). It sends nothing and writes nothing, and the
+ *   door is never told that there was a choice (d41, d49).
  * - **send** — on the person's yes only, after reading the request object the
  *   view came from again, so the answer goes only to the `response_uri` the door
  *   signed and a changed view is refused: copies this viewer has seen or no one
@@ -38,8 +41,10 @@ import {
   buildPacket,
   checklist,
   criterionQueries,
+  evaluateCriterion,
   matchCriterion,
   openRuleRequest,
+  publicThresholds,
   readReceipts,
   PacketError,
   KASH_ARTIFACT_FORMAT,
@@ -56,9 +61,11 @@ import { base64UrlToBytes, buf, utf8 } from "./crypto/bytes";
 import type { CarriedCopy, JsonResponse, WalletCore } from "./core";
 import { couldNotRead, redeemDoorDecision, type DoorDecision } from "./door-decision";
 import { isWalletError, WalletError } from "./errors";
+import { fittingRecord, type Choice, type Fitting, type FittingRecord } from "./fitting";
 import { beginHandoff, leaveHandoff, stopHandoff, type BegunHandoff } from "./handoff";
 import type { HeldEntry } from "./records";
 import { rethrowIfOutOfRoom } from "./runtimes-own";
+import { said } from "./said";
 
 export interface DoorView {
   readonly request: RuleRequest;
@@ -77,6 +84,13 @@ export interface DoorView {
   readonly anotherWay: string;
   readonly contest: string;
   readonly checklist: Checklist;
+  /**
+   * Where more than one of the person's records would each answer a criterion by itself, every one of them, for the
+   * person alone (RW-46). `choose` takes one. The door is never told that there are others.
+   */
+  readonly fitting: Fitting;
+  /** What the person chose, by criterion. Empty until they choose: the wallet's own pick then stands. */
+  readonly chosen: Choice;
   /** What the rule takes on the person's own word, to ask before sending. */
   readonly ownWord: readonly { readonly criterion: string; readonly statement: string; readonly fields: Readonly<Record<string, string>> }[];
   /** Rows that would show a record two viewers could recognise — said before the person sends. */
@@ -123,7 +137,7 @@ const ARTIFACT_KINDS = new Set(["countersign-bundle", "dsse", "kash-event"]);
  * import, which keeps no groups — the same issuer, type, times and claims,
  * leaving out what differs per copy (its key, its status entry, its salts).
  */
-async function copyGroupOf(e: HeldEntry): Promise<string> {
+export async function copyGroupOf(e: HeldEntry): Promise<string> {
   if (e.local.copyGroup !== null) return e.local.copyGroup;
   const p = parseSdJwt(e.artifact.value as string);
   const payload = p === null ? null : decodeJws(p.issuerJwt)?.payload ?? null;
@@ -149,6 +163,9 @@ async function sha256HexOf(s: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", buf(utf8(s)));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** A door's request as `openRuleRequest` read it. */
+type Opened = Awaited<ReturnType<typeof openRuleRequest>>;
 
 export class Doors {
   constructor(private readonly core: WalletCore) {}
@@ -196,15 +213,89 @@ export class Doors {
     });
   }
 
+  /** What a door reads of the records it is offered, as `checklist` reads them. */
+  private async readOf(held: readonly HeldReceipt[], now: number) {
+    const ctx = await this.core.trust.context();
+    return { now, ctx, views: await readReceipts(held, { ...ctx, nowSec: now }) };
+  }
+
+  /**
+   * The list as the person's choice leaves it, and what there is to choose between (RW-46). A record is a choice where it
+   * meets the criterion alone and this wallet can show it as theirs. Where the wallet's own pick is several records, or
+   * the desk's to read, it stands. A criterion nobody chose for rests on a chosen record where it can, so a choice of one
+   * record never sends a second.
+   */
+  private async settled(
+    { rule, adoption }: { readonly rule: ReadRule; readonly adoption: ReadAdoption | null },
+    { held, bySlot }: { readonly held: readonly HeldReceipt[]; readonly bySlot: ReadonlyMap<string, HeldEntry> },
+    list: Checklist,
+    choice: Choice,
+    read?: Awaited<ReturnType<Doors["readOf"]>>,
+  ): Promise<{ readonly list: Checklist; readonly fitting: Fitting }> {
+    const choices = new Map(Object.entries(choice));
+    const open = list.rows.filter((r) => r.state === "answered" && r.receipts.length === 1 && (choices.has(r.criterion) || r.more.length > 0 || r.via === "predicate"));
+    for (const id of choices.keys()) if (!open.some((r) => r.criterion === id)) throw new WalletError("NOT_ANSWERABLE", `${said(id)}: there is no record to choose for this`);
+    if (open.length === 0) return { list, fitting: {} };
+
+    const { now: nowSec, ctx, views } = read ?? (await this.readOf(held, this.core.now()));
+    const thresholds = publicThresholds(rule.body, adoption?.body.parameters);
+    const may = new Map<string, readonly string[]>();
+    for (const row of open) {
+      const c = rule.body.criteria.find((x) => x.id === row.criterion)!;
+      const { queries } = criterionQueries(rule.body, rule.hash, c);
+      const matched = matchCriterion(rule.body, rule.hash, c, views, { trustLists: ctx.trustLists, nowSec });
+      const yes = row.via === "predicate";
+      const fits: string[] = [];
+      for (const m of yes ? matched.predicates : matched.receipts) {
+        const { ref } = m.view;
+        if (fits.includes(ref) || (!yes && !row.receipts.includes(ref) && !row.more.includes(ref))) continue;
+        const alone = evaluateCriterion(rule.body, c, { receipts: yes ? [] : [m], predicates: yes ? [m] : [], word: null }, { asOf: nowSec, thresholds });
+        if (alone.met !== true || alone.chosen.length !== 1) continue;
+        const query = queries.find((q) => q.id === m.queryId);
+        if (m.view.format === KASH_ARTIFACT_FORMAT && (query === undefined || (await this.artifactKey(query, m.view, bySlot.get(ref)!)) === null)) continue;
+        fits.push(ref);
+      }
+      may.set(row.criterion, fits);
+      const asked = choices.get(row.criterion);
+      if (asked !== undefined && !fits.includes(asked)) throw new WalletError("NOT_ANSWERABLE", `${row.criterion}: the record chosen does not answer this`);
+    }
+
+    const named = new Set(choices.values());
+    const rows = list.rows.map((row) => {
+      const fits = may.get(row.criterion) ?? [];
+      const pick = choices.get(row.criterion) ?? (row.receipts.some((r) => named.has(r)) ? undefined : fits.find((r) => named.has(r)));
+      return pick === undefined || row.receipts.includes(pick) ? row : { ...row, receipts: [pick], more: row.via === "predicate" ? row.more : [...row.receipts, ...row.more].filter((r) => r !== pick) };
+    });
+    const fitting: [string, readonly FittingRecord[]][] = [];
+    for (const row of rows) {
+      const fits = may.get(row.criterion) ?? [];
+      if (fits.length > 1) fitting.push([row.criterion, await Promise.all(fits.map((ref) => fittingRecord(this.core, bySlot.get(ref)!, row.receipts.includes(ref))))]);
+    }
+    return { list: { ...list, rows }, fitting: Object.fromEntries(fitting) };
+  }
+
   /** Check a door's request and its rule against what this wallet holds. Sends nothing; writes nothing. */
   async open(input: string | object, opts: { readonly ownWord?: Readonly<Record<string, Readonly<Record<string, unknown>>>> } = {}): Promise<DoorView> {
     // A request, never a promise of one: a forgotten await would otherwise read as a refusal. Anything else is read, and refused there.
     if (typeof input === "object" && input !== null && typeof (input as { then?: unknown }).then === "function") throw new TypeError("doors.open takes a request, not a promise of one");
-    const opened = await this.read(input);
+    return this.viewOf(await this.read(input), {}, opts.ownWord);
+  }
+
+  /**
+   * The person says which of their records a criterion is answered with, by its slot in `fitting` (RW-46). A new view,
+   * which `send` sends; the one given still stands, and so do its earlier choices. Nothing is signed, sent or written. A
+   * choice that does not answer is `NOT_ANSWERABLE`. `ownWord` is as for `open`.
+   */
+  async choose(view: DoorView, choice: Choice, opts: { readonly ownWord?: Readonly<Record<string, Readonly<Record<string, unknown>>>> } = {}): Promise<DoorView> {
+    return this.viewOf((await this.reread(view)).again, { ...view.chosen, ...choice }, opts.ownWord);
+  }
+
+  private async viewOf(opened: Opened, choice: Choice, ownWord: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined): Promise<DoorView> {
     const { request, rule, signed } = opened;
     const adoption = opened.adoption ?? null;
-    const { held } = await this.held(request.client_id, signed !== null);
-    const list = await this.list(rule, held, opts.ownWord, adoption);
+    const offered = await this.held(request.client_id, signed !== null);
+    const { held } = offered;
+    const { list, fitting } = await this.settled({ rule, adoption }, offered, await this.list(rule, held, ownWord, adoption), choice);
     const body = rule.body;
     const links = list.rows.filter((r) => r.receipts.some((ref) => held.find((h) => h.ref === ref && typeof h.value !== "string"))).map((r) => r.criterion);
     return {
@@ -219,6 +310,8 @@ export class Doors {
       anotherWay: body.anotherWay,
       contest: body.contest.how,
       checklist: list,
+      fitting,
+      chosen: choice,
       ownWord: body.criteria.flatMap((c) => (c.answer.by === "own-word" ? [{ criterion: c.id, statement: c.answer.statement, fields: { ...c.answer.fields } }] : [])),
       links,
       declineCosts: `Saying no costs only this: ${body.outcome.grants}`,
@@ -233,7 +326,7 @@ export class Doors {
    * A door's request, read by predicate's `openRuleRequest`; any refusal is the person's `DOOR_REFUSED`, its reason in
    * `detail`. What this device could not do is no refusal (KS-B3): out of memory for a moment, its own error is thrown.
    */
-  private async read(input: unknown): Promise<Awaited<ReturnType<typeof openRuleRequest>>> {
+  private async read(input: unknown): Promise<Opened> {
     try {
       return await openRuleRequest(input, this.core.now());
     } catch (e) {
@@ -251,7 +344,7 @@ export class Doors {
    * trusted; an unsigned one from its fields, as before. A view that is not that request is refused, and so is one
    * whose kind is not the request's: a view that says it is signed is never sent as an unsigned request, nor the reverse.
    */
-  private async reread(view: DoorView): Promise<{ request: RuleRequest; rule: ReadRule; adoption: ReadAdoption | null; door: string; signed: boolean }> {
+  private async reread(view: DoorView): Promise<{ again: Opened; request: RuleRequest; rule: ReadRule; adoption: ReadAdoption | null; door: string; signed: boolean }> {
     const again = await this.read(view.requestObject !== null ? { client_id: view.door, request: view.requestObject } : view.request);
     const adoption = again.adoption ?? null;
     const same =
@@ -261,7 +354,7 @@ export class Doors {
       again.rule.hash === view.rule.hash &&
       (adoption?.hash ?? null) === (view.adoption?.hash ?? null);
     if (!same) throw new WalletError("DOOR_REFUSED", "the view is not the request it was opened from");
-    return { request: again.request, rule: again.rule, adoption, door: again.request.client_id, signed: again.signed !== null };
+    return { again, request: again.request, rule: again.rule, adoption, door: again.request.client_id, signed: again.signed !== null };
   }
 
   /** Yes: send the packet. Only what the checklist chose, and the person's own word as they state it. */
@@ -269,12 +362,16 @@ export class Doors {
     // Only what the door signed: its response_uri, nonce and state, its rule, and the door it is (TM-29r).
     const { request, rule, adoption, door, signed } = await this.reread(view);
     const now = this.core.now();
-    const { held, bySlot } = await this.held(door, signed);
-    const list = await this.list(rule, held, opts.ownWord, adoption);
-    if (!list.ready) throw new WalletError("NOT_ANSWERABLE", list.rows.filter((r) => !(r.state === "answered" || r.state === "sealed" || (r.state === "own-word" && r.holds === true))).map((r) => r.criterion).join(", "));
+    const offered = await this.held(door, signed);
+    const { held, bySlot } = offered;
+    const picked = await this.list(rule, held, opts.ownWord, adoption);
+    if (!picked.ready) throw new WalletError("NOT_ANSWERABLE", picked.rows.filter((r) => !(r.state === "answered" || r.state === "sealed" || (r.state === "own-word" && r.holds === true))).map((r) => r.criterion).join(", "));
 
-    const ctx = await this.core.trust.context();
-    const views = await readReceipts(held, { ...ctx, nowSec: now });
+    const read = await this.readOf(held, now);
+    const { ctx, views } = read;
+    // The person's choice is read again: one that no longer answers is refused, and nothing goes in its place (RW-46).
+    const choice = view.chosen ?? {};
+    const list = Object.keys(choice).length === 0 ? picked : (await this.settled({ rule, adoption }, offered, picked, choice, read)).list;
     /**
      * The own-word keys this send makes (TM-29y, ADR-0049 §5 A), their slots named in an entry before any is made
      * (KS-W1). A send refused before it leaves removes them: until its copies are claimed, nothing has the request, and

@@ -10,12 +10,14 @@ RW-2 (2026-11-09), carrying out P6 (ECOSYSTEM d84(f)): *revoke the old npm token
 |---|---|---|
 | **gates** | Typecheck, boundary check (ADR-0007), the publish-script tests, and every open package's own test suite, one package after another (`scripts/test-packages.ts`; AU-3, A10-03) — the script runs each package's tests again before it builds | any gate fails; a real run off `master` |
 | **Refuse npm tokens** | Looks for any npm credential in the environment or `~/.npmrc` before anything is checked out; the script looks again, project `.npmrc` included | `NODE_AUTH_TOKEN`, `NPM_TOKEN`, an `npm_config_…_authToken`/`_auth`/`_password`, or an `.npmrc` that sets one — dry runs too |
-| **Build and pack** | Cold rebuild, the `dist/` rewrite, `workspace:*` resolved from the sibling's `package.json` | a leak, a stale dependency, a missing `dist` file |
+| **Build and pack** | Cold rebuild (each package's `build` is `tsc`, then `scripts/node-names.ts`, which writes every relative import in `dist/` by its file's full name, so that plain Node loads it; RW-46), the `dist/` rewrite, `workspace:*` resolved from the sibling's `package.json` | a leak, a stale dependency, a missing `dist` file |
 | **SBOM** | A CycloneDX 1.6 document per package (`scripts/sbom.ts`): the package and its tarball's SHA-512, the runtime closure (dependencies, optional and peer, never dev), each external's SHA-512 from `bun.lock`, the dependency graph | a required dependency is not installed |
 | **Publish** (real run) | `npm publish --provenance` through OIDC: npm exchanges the job's GitHub identity for a short-lived credential and signs a SLSA provenance statement through Sigstore | the run is not on `master`; **the repository is private** (§5); a slug is not in `scripts/trusted-publishing.json` |
 | **Rehearse** (dry run) | Makes npm's own OIDC token exchange for each package — the request `npm publish` makes — and discards the token unread | npmjs.com has no trusted publisher for the package; the repository is private |
 | **Landing** (real run) | Waits for each version and its dist-tag on the registry, then reads `dist.attestations` | a version landed without a provenance attestation |
 | **release** (real run) | `SHA256SUMS`, then `cosign sign-blob` (keyless, this workflow's identity) for every tarball, SBOM and `SHA256SUMS`; a GitHub release `npm-publish-<run number>` at the published commit, carrying the files, their `.sigstore.json` bundles and `published.json` | — |
+
+**Before a publish, `bun run check:node`** (RW-46): it packs every open package, installs the packs by npm in an empty folder, and loads each export there in plain Node. The public repository's CI runs it on every push.
 
 Every run, dry or real, uploads `release/` (tarballs, SBOMs, `published.json`) as the workflow artifact `npm-release-<run id>`, kept 30 days.
 

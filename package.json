@@ -10,7 +10,8 @@
     "typecheck": "turbo run typecheck",
     "test": "bun scripts/test-packages.ts",
     "check": "bun scripts/check-boundary.ts && bun scripts/check-public-tree.ts .",
-    "check:kash-floor": "bun packages/floor/src/bin/floor.ts check"
+    "check:kash-floor": "bun packages/floor/src/bin/floor.ts check",
+    "check:node": "bun scripts/check-node.ts"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

@@ -174,6 +174,15 @@ const brought = (more = () => {}) => (m) => {
   m.acts["room.define"].does = { checks: [{ input: "listing", shape: "foreign-uuid", refuse: "LISTING_SHAPE", says: "a listing is named by its id" }], sets: { name: { input: "name" }, listing: { input: "listing" } } };
   more(m);
 };
+/** How warm a place is: a reading, beside the limit it is held to. Both are measures, which may be in degrees. */
+const measured = (more = () => {}) => (m) => {
+  m.objects.limit = kind("organisation", "lmt", { title: { type: "label" }, room: ref("room"), most: { type: "measure" } }, ["in-force"], ["-> in-force"], "title");
+  m.objects.reading = kind("thing", "rdg", { title: { type: "label" }, room: ref("room"), limit: ref("limit"), value: { type: "measure" }, readAt: { type: "time" } }, ["taken"], ["-> taken"], "title");
+  m.acts["reading.take"] = act("reading", { reading: { type: "new-id", kind: "reading" }, limit: ref("limit"), value: { type: "measure" } }, "-> taken", ["keeper"]);
+  m.roles.keeper.acts.push("reading.take");
+  m.views.over = list("reading", ["title", "limit", "value"], { when: "value.unit = limit.most.unit and value.value > limit.most.value" });
+  more(m);
+};
 const LISTING = "acts.room.define.inputs.listing.choose";
 const listing = (edit) => brought((m) => edit(m.acts["room.define"].inputs.listing, m));
 /** The same house in the first format, with none of this one's parts. */
@@ -313,6 +322,25 @@ const CASES = [
   })],
   ["choice-brought-in-whose-word-fills-a-field", "refs", "acts.room.define.inputs.name.fills", listing((_i, m) => void (m.acts["room.define"].inputs.name.fills = { from: "choice", input: "listing", field: "title" }))],
   ["first-format-choice-brought-in", "reader", LISTING, firstWith((m) => void (m.acts["room.define"].inputs.listing = { type: "label", choose: { exchange: "days-and-listings", list: "listings" } }))],
+  ["measure", true, null, measured()],
+  ["measure-below-nought-and-in-tenths-in-a-condition", true, null, measured((m) => void (m.views.over.rows.when = 'value.unit = "C" and value.value > -18.5'))],
+  ["measure-read-past-its-two-members", "lint-14", "views.over.rows.when", measured((m) => void (m.views.over.rows.when = "value.degrees > 5"))],
+  ["measure-with-its-units-listed", "reader", "acts.reading.take.inputs.value", measured((m) => void (m.acts["reading.take"].inputs.value.units = ["C"]))],
+  ["measure-orders-rows", "rows", "views.over.rows.order", measured((m) => void (m.views.over.rows.order = ["value", "id"]))],
+  ["measure-sent-as-a-quantity", "rows", "views.over.rows.compute.amount", measured((m) => {
+    m.objects.reading.fields.amount = { type: "quantity" };
+    m.views.over.fields.push("amount");
+    m.views.over.rows.compute = { amount: "value" };
+  })],
+  ["measure-summed-by-a-total", "totals", `${T}warmth.sum`, measured((m) => void (m.totals.warmth = { counts: "reading", at: "taken", time: "readAt", by: ["month"], sum: { of: "value" } }))],
+  ["measure-counted-and-not-summed", true, null, measured((m) => void (m.totals.warmth = { counts: "reading", at: "taken", time: "readAt", when: 'value.unit = "C" and value.value > 8', by: ["month"] }))],
+  ["measure-summed-by-a-look-up", "rows", "views.over.rows.look.before", measured((m) => void (m.views.over.rows.look = { before: { in: ["reading"], by: "limit", on: "limit", take: "value", sum: true } }))],
+  ["measure-of-a-seat-read-by-a-total", "totals", `${T}warmth`, measured((m) => {
+    m.objects.reading.fields.seatWarmth = { type: "measure" };
+    m.totals.warmth = { counts: "reading", at: "taken", time: "readAt", when: "seatWarmth.value > 38", by: ["month"] };
+  })],
+  ["first-format-measure-input", "reader", "acts.room.define.inputs.warmth", firstWith((m) => void (m.acts["room.define"].inputs.warmth = { type: "measure", optional: true }))],
+  ["first-format-measure-field", "reader", "objects.room.fields.warmth", firstWith((m) => void (m.objects.room.fields.warmth = { type: "measure" }))],
   ["first-format-shape-foreign-uuid", "reader", "acts.room.define.does.checks[0]", firstWith((m) => void (m.acts["room.define"].does = { checks: [{ input: "name", shape: "foreign-uuid", refuse: "NOT_YOURS", says: "an id" }] }))],
 ];
 

@@ -46,6 +46,7 @@ export function staticTypeOf(type: FieldType, rowsOf?: () => StaticType): Static
     case "mandate":
       return T.context({ id: T.string, hash: T.string, acts: T.list(T.string), until: T.string });
     case "quantity":
+    case "measure":
       return T.context({ value: T.number, unit: T.string });
     case "acts":
       return T.list(T.string);
@@ -313,7 +314,8 @@ export function toFeel(decl: FieldDecl | { readonly type: FieldType }, value: un
         const v = value as { id?: unknown; hash?: unknown; acts?: unknown; until?: unknown };
         return typeof v === "object" ? FeelContext.from({ id: typeof v.id === "string" ? v.id : null, hash: typeof v.hash === "string" ? v.hash : null, acts: Array.isArray(v.acts) ? v.acts.filter((a): a is string => typeof a === "string") : null, until: typeof v.until === "string" ? v.until : null }) : null;
       }
-      case "quantity": {
+      case "quantity":
+      case "measure": {
         const v = value as { value?: unknown; unit?: unknown };
         return typeof v === "object" ? FeelContext.from({ value: typeof v.value === "number" ? fromJson(v.value, "number") : null, unit: typeof v.unit === "string" ? v.unit : null }) : null;
       }

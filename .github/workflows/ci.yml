@@ -102,6 +102,11 @@ jobs:
         # floor.manifest.json: no route is served here, and every lexicon and source file is read, each finding
         # fixed or waived with its decision (docs/adr/0037). The package checks itself in its own suite.
 
+      - name: Every export loads in plain Node (RW-46)
+        run: bun run check:node
+        # Builds and packs every open package, installs the packs by npm in an empty folder, and imports each
+        # export there with node.
+
       - name: Publish-script tests
         run: bun test scripts/publish-checks.test.ts scripts/sbom.test.ts scripts/confirm-landing.test.ts scripts/check-public-tree.test.ts
         # The token refusal, the OIDC and provenance checks, the SBOM generator and the

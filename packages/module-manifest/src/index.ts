@@ -3,6 +3,7 @@
 // words by language, and its publisher's signature. What a host computes from a manifest (its rows, readers, offers and
 // the objects an act's data names) is the host's own, and is not here (ADR-0043). Its rules are Oreoasis's to write (d102).
 export * from "./format.ts";
+export * from "./measure.ts";
 export * from "./read.ts";
 export * from "./hash.ts";
 export * from "./lints.ts";

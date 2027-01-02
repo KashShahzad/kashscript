@@ -11,9 +11,11 @@ import {
   CONSEQUENCES,
   EXPORT_FORMATS,
   FIELD_TYPES,
+  FIELD_TYPES_3,
   GROUPINGS,
   HELPER_MODES,
   INPUT_TYPES,
+  INPUT_TYPES_3,
   LANGUAGES,
   ACT_WORDS,
   MANIFEST_FORMAT_3,
@@ -51,6 +53,9 @@ const CONDITION_MAX = 2048;
  * sentence folds away at its own site; unbundled, the sentences ride whole.
  */
 declare const KASH_DIAG: boolean | undefined;
+
+/** Said of the one type the second format adds, where a document is not in it. */
+const NEXT_ALONE = (typeof KASH_DIAG === "undefined") || KASH_DIAG ? `a measure is in ${MANIFEST_FORMAT_3} alone, and this document says it is ${MANIFEST_FORMAT}` : "";
 
 class Problems {
   readonly list: string[] = [];
@@ -280,7 +285,8 @@ function readActs(p: Problems, acts: unknown): void {
           continue;
         }
         p.closed(ip, i, ["type"], ["kind", "kinds", "optional", "nullable", "choose", "oneOf", "starts", "fills"]);
-        if (!oneOf(INPUT_TYPES, i.type)) p.add(ip, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`an input's type is one of ${INPUT_TYPES.join(", ")}`) : "");
+        const types = p.next ? INPUT_TYPES_3 : INPUT_TYPES;
+        if (!oneOf(types, i.type)) p.add(ip, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (oneOf(INPUT_TYPES_3, i.type) ? NEXT_ALONE : `an input's type is one of ${types.join(", ")}`) : "");
         if (i.kind !== undefined && !isStr(i.kind)) p.add(ip, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a kind is an object's name") : "");
         if (i.kinds !== undefined && (!isStrList(i.kinds) || i.kinds.length < 2)) p.add(ip, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("kinds lists two or more objects") : "");
         if ((i.type === "new-id" || i.type === "id") && !isStr(i.kind)) p.add(ip, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("an id names its kind") : "");
@@ -535,7 +541,8 @@ function readObjects(p: Problems, objects: unknown): void {
           continue;
         }
         p.closed(fp, f, ["type"], ["kind", "kinds", "readers"]);
-        if (!oneOf(FIELD_TYPES, f.type)) p.add(fp, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (`a field's type is one of ${FIELD_TYPES.join(", ")}`) : "");
+        const types = p.next ? FIELD_TYPES_3 : FIELD_TYPES;
+        if (!oneOf(types, f.type)) p.add(fp, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? (oneOf(FIELD_TYPES_3, f.type) ? NEXT_ALONE : `a field's type is one of ${types.join(", ")}`) : "");
         if ((f.type === "ref" || f.type === "rows") && !isStr(f.kind) && f.kinds === undefined) p.add(fp, (typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("a ref or rows names its kind") : "");
         if (f.readers !== undefined) readReaders(p, `${fp}.readers`, f.readers);
       }

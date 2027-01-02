@@ -1,9 +1,9 @@
 # The module manifest — module-manifest/2, and module-manifest/3 beside it
 
-**`specs/module-manifest.md` — module-manifest/2, text v2.3 (2026-12-27), and module-manifest/3, text v1 (2027-01-01; §13) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
+**`specs/module-manifest.md` — module-manifest/2, text v2.3 (2026-12-27), and module-manifest/3, text v1.1 (2027-01-02; §13) · BUILT 2026-12-06 · `@kashscript/module-manifest` (Apache-2.0; this text CC BY 4.0). Decision records: [ADR-0041](../docs/adr/0041-the-module-manifest-and-the-seat-in-the-open-protocol.md), [ADR-0043](../docs/adr/0043-one-implementation-of-the-manifest-and-the-seat.md).**
 Code: [`packages/module-manifest/`](../packages/module-manifest/) · conditions in the [FEEL subset](feel-subset.md) · keys named as in [did-kash.md](did-kash.md) · registered names in attest ([attest.md](attest.md)) · conformance cases in `specs/tck/module-manifest@2/` and `specs/tck/module-manifest@3/`.
 
-> **Its reference is `@kashscript/module-manifest`, from 0.1.0-alpha.4 on** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3). What §4.6 and §6.2 say of a runtime that has no memory or no algorithm is so from 0.1.0-alpha.6. **`module-manifest/3` is read from 0.1.0-alpha.7 on.** npm has 0.1.0-alpha.6 `[v 01-01, npm view]`; the package's own changelog says what each version changed, and the founder publishes. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
+> **Its reference is `@kashscript/module-manifest`, from 0.1.0-alpha.4 on** (alpha.3 refuses the shape `foreign-ulid`, §1.9; alpha.2, packed and never published, took a table of the wrong shape quietly, §7.3). What §4.6 and §6.2 say of a runtime that has no memory or no algorithm is so from 0.1.0-alpha.6. **`module-manifest/3` is read from 0.1.0-alpha.7 on, and its type `measure` (§13.2) from 0.1.0-alpha.8 on.** npm has 0.1.0-alpha.7 `[v 2027-01-02, npm view]`; the package's own changelog says what each version changed, and the founder publishes. **0.1.0-alpha.0 must not be used.** 0.1.0-alpha.1 reads text v1: it accepts a total without `time` and refuses `does` (§12).
 
 A module manifest is one strict JSON document. In it, a module or a cartridge declares its objects, acts, roles, views and totals, its settings and set-up steps, and the hashes of its words in three languages. Its publisher signs it. A part that draws or runs a module reads the manifest, checks it, and refuses it whole if one rule fails.
 
@@ -24,7 +24,7 @@ In this text, **the host** or **a part** is whoever runs the checker, and **the 
 
 A host's own data changes with no release. That data is the acts in force for it (§7) and the publishers it trusts (§6.3).
 
-A new shape of the document takes a new format id, appended to attest's registry. `module-manifest/2` is never edited and never given to another shape. **A value added to a closed list of a member the format already has is not a new shape of the document** (text v2 added the closed lists' members and text v2.2 adds the check shape `foreign-ulid`, each with the id unchanged); a reader of an earlier text refuses a document that uses it, so a host pins the version that names it before it publishes one.
+A new shape of the document takes a new format id, appended to attest's registry. `module-manifest/2` is never edited and never given to another shape. **A value added to a closed list of a member the format already has is not a new shape of the document** (text v2 added the closed lists' members, text v2.2 adds the check shape `foreign-ulid`, and `module-manifest/3`'s text v1.1 adds the type `measure`, each with the id unchanged); a reader of an earlier text refuses a document that uses it, so a host pins the version that names it before it publishes one.
 
 ---
 
@@ -1884,6 +1884,7 @@ These are what the reference does today. A case is never edited to make code pas
 
 | Version | Date | Change |
 |---|---|---|
+| **module-manifest/3, text v1.1** | 2027-01-02 | **RW-46.** One more field type and input type, `measure`: a reading in one of the eight units of a quantity or in degrees Celsius or Fahrenheit, with tenths and below nought in degrees (§13.2, §13.8). It is not added up, orders no rows, and is no `quantity` (§13.4). A total may not read one whose name is a person's (§13.3, rule 1). The format id is unchanged, and so are `quantity` and its units. `module-manifest/2` is unchanged but for one refusal's words: the type `measure` in it is refused with the name of the format that has it. Twelve cases added, 109 in all, and none of the 97 before them changed. The reference is 0.1.0-alpha.8. **Not published.** |
 | **module-manifest/3, text v1** | 2027-01-01 | **OS-M1 (2/2).** A second format, in §13: a total that sums, by the month, by a kind with a hyphen in its name, and by two groupings at once; a look-up by two references; a role's usual groups; the check shape `host`. A floor under every total of the format, and one refusal for a cartridge's offers. `module-manifest/2` is unchanged, with its text, its cases and every verdict. The reference is 0.1.0-alpha.7. **Not published.** |
 | **module-manifest/2, text v2.3** | 2026-12-27 | **KS-B3.** No name and no case changes, and the format id is unchanged. **One verdict does:** a number written in a condition has at most 34 significant digits, in at most 64 characters, and a longer one is refused by lint 14, as outside the subset ([feel-subset.md](feel-subset.md) v1.1). §4.6 and §6.2 say what a reader does where the runtime has no memory or no algorithm: it throws, and names no problem of the manifest's. A check said *the envelope does not hold JSON* there, a condition was null, and a table of the acts in force was called of the wrong shape. The reference's line names no version that falls behind. The reference is 0.1.0-alpha.6. **Not published.** |
 | **module-manifest/2, text v2.2** | 2026-12-16 | **OS-7id (1/2).** §1.9: one more member of `SHAPES`, `foreign-ulid` (an id the engine minted, exactly a ULID, no `prefix`; a `prefix` beside it is refused by the reader at the check, as `foreign-id` without one is). `foreign-id` and every other name, case and verdict are unchanged; **the format id is unchanged** (a value added to a closed list is not a new shape of the document, see the opening rule). Oreoasis's rule is its ADR-0051. Five cases added (300 to 304: the shape valid, a prefix beside it refused, `foreign-id` with its prefix valid, without it refused, and the shape on a `ref` input refused at `does`); three of the five held on alpha.3 already (301 to 303); 300 and 304 were red there. `cases.json` grows from 4,023,274 to 4,126,004 bytes. The reference is 0.1.0-alpha.4. **Not published.** |
@@ -1931,13 +1932,18 @@ A document says so in `format`, and is read, linted and held by that format's ru
 
 A telephone number is none of these, unless it is written as four groups that each pass for a number up to 255.
 
+**In the field types and the input types (§1.9), one more: `measure`** (text v1.1). It is a reading taken off a thing or a place: how warm a fridge is, how full a tank is. Its value is held as §13.8 says.
+- **A `quantity` is how much of an item there is, and a `measure` is what an instrument reads.** So a `quantity` is added up, and a `measure` never is.
+- **It takes no member of its own.** Its units are §13.8's, and a manifest names none.
+- **In a `module-manifest/2` document** it is refused at the field's or the input's path: `a measure is in module-manifest/3 alone, and this document says it is module-manifest/2`. A reader before 0.1.0-alpha.8 refuses it in a `/3` document as a type it does not know, with the list of those it does.
+
 ### 13.3 What a total of this format may not say
 
 Each rule is `[totals]`, at `totals.<t>` unless another path is given, and holds for every total of a `/3` document, new members or none. They ask one thing: **in a house of two seats, does the answer say something of one of them?** Put each seat in the other's place in every row, and no answer may change. No line may stand for what one seat owes, or for one seat's own time.
 
 Words of a name are matched as in §3.2, and a word with an `s` after it is matched too.
 
-1. **Nothing it reads is a seat's.** What a total reads is its `time`, `when`, every path of `keys`, and `sum`'s two fields. Leave out what stands between quotation marks, and take every run of letters as a name. None may be the name of such a field, on the object counted or on any object its references reach in two steps: a field of type `seat`, `role`, `mandate` or `rows`; a `bool` whose name has a word of the whose list; or a `bool`, `label` or `text` whose name has one of PERSON_WORDS (§5.5). A name that could be one is taken for one.
+1. **Nothing it reads is a seat's.** What a total reads is its `time`, `when`, every path of `keys`, and `sum`'s two fields. Leave out what stands between quotation marks, and take every run of letters as a name. None may be the name of such a field, on the object counted or on any object its references reach in two steps: a field of type `seat`, `role`, `mandate` or `rows`; a `bool` whose name has a word of the whose list; or a `bool`, `label`, `text` or `measure` whose name has one of PERSON_WORDS (§5.5). A name that could be one is taken for one.
 2. **People's time is not counted.** The object counted, and each of its fields, has no word of the time list. And no act in the manifest or the others that acts on it is `about-a-person`.
 3. **What waits on one seat is not counted.** No act on the object counted starts from the state `at` and is a named seat's: its `who` is `named`, or a row of some view offers it `to` a seat. The same said elsewhere is refused too:
    - **A row worked out from others.** No act in the manifest or the others acts on the object counted, and one of its fields is a `seat` that is not a signature's (rule 4), a `role`, or a `ref` to a kind that holds such a seat.
@@ -1960,6 +1966,8 @@ Words of a name are matched as in §3.2, and a word with an `s` after it is matc
 
 ### 13.4 The other lints
 
+- **A `measure` in a condition** is typed as a `quantity` is (§4.3): the context `{ value: number, unit: string }`. Two readings say something of each other in one unit alone, so a condition that holds one against a limit asks for the same unit too: `value.value > maxLevel.value and value.unit = maxLevel.unit`. The reference converts none.
+- **A `measure` is not added up and orders nothing.** The rules that name the types they take do not name it: a total's `sum` (§13.3, rule 6) and a look-up's (§3.4) take a `quantity`, and a view's rows are not put in order by a `measure`. Nor does it stand for a `quantity` in an amount worked out, or the reverse.
 - **A look-up** is `[rows]`: each entry of `also` is refused at the look-up's path as `by` and `on` are, and so is a `by` named twice. The readers' rule reads both of its fields.
 - **A role's `usually`** is `[refs]`, at `roles.<r>.usually`: each is a role of the manifest or the others, and not the role itself.
 - **A choice another service brings in** is `[lint-14]`, at `acts.<a>.inputs.<i>.choose`, when any of these holds:
@@ -1993,4 +2001,20 @@ A declaration cannot hold this, and no case tests it (§8).
 
 ### 13.7 The cases
 
-`specs/tck/module-manifest@3/cases.json`, written by `make-cases.mjs` beside it, in the form of §10.1 with `"format": "module-manifest/3"`. Its stages, labels and comparison are §10.2 to §10.4's. Its kinds are `manifest` and `signed`, and its runner takes both formats. Every case is one base, a small house in this format, with one change. The generator imports none of this repository's code. Its one key comes from a fixed public label, as §10.5's do.
+`specs/tck/module-manifest@3/cases.json`, written by `make-cases.mjs` beside it, in the form of §10.1 with `"format": "module-manifest/3"`. Its stages, labels and comparison are §10.2 to §10.4's. Its kinds are `manifest` and `signed`, and its runner takes both formats. Every case is one base, a small house in this format, with one change. The twelve of text v1.1 first give that house a reading of its fridge, and then change one thing. The generator imports none of this repository's code. Its one key comes from a fixed public label, as §10.5's do.
+
+### 13.8 What a measure's value is
+
+A manifest carries no value, so no case tests this. A host reads the value where it takes one, and every host reads the same. The reference exports the reader: `measureProblem(value)` gives one sentence, or null.
+
+It is a JSON object with exactly `value` and `unit`.
+
+| `unit` | `value` |
+|---|---|
+| `C`, `F`: degrees Celsius, degrees Fahrenheit | a number with tenths at the most, which may be below nought. Not below −273.15 in `C`, nor −459.67 in `F` |
+| `piece`, `box`, `pack`, `kg`, `g`, `litre`, `ml`, `metre`: a quantity's (§1.9) | a whole number, not below nought |
+
+- **At the most 1,000,000,000,** in any unit. Negative zero is refused, since JCS writes it as `0`.
+- **Nothing is rounded.** 3.55 in `C` is refused and never made 3.6. A number has tenths when it is the nearest double to some number of tenths, as `3.5` and `-18.1` are when they are parsed. A sum of two of them may not be.
+- **Nothing is read as a number that is not one.** `"3.5"` is refused, and so is `3.5` with no unit. A page that lets a person type a text turns it into the two members before anything is signed.
+- **A host says what it refuses before the person signs,** and on the page where they typed it.

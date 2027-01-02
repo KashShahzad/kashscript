@@ -14,12 +14,12 @@ profile is derived from the MCP authorization spec + its RFC stack — never inv
 ## Install
 
 ```bash
-bun add --exact @kashscript/identity-server@0.3.0-alpha.2
+bun add --exact @kashscript/identity-server@alpha
 ```
 
-Name the version: npm's `latest` is still 0.2.0, an older line with older dependencies. Use Bun or a bundler:
-plain Node cannot yet load this package (`ERR_MODULE_NOT_FOUND`). Two organisations signing one piece of work,
-start to finish: [`examples/two-companies/`](../../examples/two-companies).
+Say `@alpha`, or a version: npm's `latest` has been 0.2.0, an older line with older dependencies. It runs under Bun,
+in what a bundler builds and, from `0.3.0-alpha.3` on, in plain Node. Two organisations signing one piece of work, start
+to finish: [`examples/two-companies/`](../../examples/two-companies).
 
 ## Three layers
 
@@ -125,5 +125,6 @@ Licensed Apache-2.0 — see `LICENSE`.
 
 | Version | Date | Change |
 |---|---|---|
+| **0.3.0-alpha.3** | 2027-01-02 | **Plain Node loads it (RW-46).** The built files named each other `./x`, which Bun and a bundler read and Node does not (`ERR_MODULE_NOT_FOUND`); they now say `./x.js`. Of the open packages' 141 exports 18 loaded in plain Node, three of them here (`./errors`, `./types`, `./countersign-page`), and not `./countersign`. A check packs every open package and loads each export in Node ([`scripts/check-node.ts`](../../scripts/check-node.ts)). Takes `@kashscript/attest` `0.3.0-alpha.16` (from `0.3.0-alpha.14`) and `@kashscript/identity-core` `0.5.0-alpha.2`. No source changed but the version. |
 | **0.3.0-alpha.2** | 2026-12-26, and 2026-12-27 | **A key signs only for a request that would be taken (KS-B3; [`specs/countersign.md`](../../specs/countersign.md) v1.7).** `acceptCountersignRequest` answers `REQUEST_SIGNATURE_INVALID` where the requester named did not sign the request as it stands, and `REQUEST_WINDOW_TOO_LONG` where it is open for longer than ninety days; it signed for both, and every reader refused what came of it. A `did` that names another key than the public key beside it throws `KashscriptIdentityMalformedPayloadError`, on `signingKey`: the record would have carried another's name. So does a seed that is not that public key's, whose signature nobody could have checked. A key's earlier signature is known under a name that names no key too (`ALREADY_COUNTERSIGNED`). A caller with a sentence for each `reason` needs two more. **What this runtime could not judge is no verdict (KS-B3):** with no Ed25519 (or no P-256, for a handshake) `verifyAgentToken` (`SIGNATURE_INVALID` until then) and `verifyHandshakeSignature` (`INVALID_SIGNATURE_FORMAT`) throw an error whose code is `ALG_UNAVAILABLE`. **One key signs one record once (KS-B2; [`specs/countersign.md`](../../specs/countersign.md) v1.6).** `acceptCountersignRequest` compares names by the key they name: a key that signed under its `did:kash` is `ALREADY_COUNTERSIGNED` under its `did:key`, and the requester's own key too. It reads the clock again after each signature and hands nothing back once the window has ended; leave `nowSec` out, unless a test needs it. A window that is not two numbers is `REQUEST_EXPIRED` or `REQUEST_NOT_YET_VALID` before the key is asked. A record with no list of signatures is the malformed-payload error, where it was a `TypeError`. **`sha256HexOfUtf8` and every other function here that takes a caller's text** give one that ends in half a character the Encoding standard's bytes, where a runtime's own encoder may end the process. **Where the runtime has no memory its own error is thrown,** and is no verdict. Takes `@kashscript/attest` `0.3.0-alpha.14` (from `0.3.0-alpha.13`) and `@kashscript/identity-core` `0.5.0-alpha.1` (from `0.5.0-alpha.0`). No format changed. |
 | **0.3.0-alpha.1** | 2026-12-24 | Takes `@kashscript/attest` `0.3.0-alpha.13` (from `0.3.0-alpha.0`), and with it `@kashscript/identity-core` `0.5.0-alpha.0` (from `0.4.0-alpha.3`: `did:key` and `did:web` helpers added, nothing removed). One change of its own: `IDENTITY_SERVER_VERSION`, which `probeAvailability()` reports, is the package's version (it said `0.2.0`). This package takes its signing, its hashing and its base64 from attest, and those give what they gave: nothing attest's readers now refuse reaches a caller through it. A caller who also reads tokens or bundles with attest meets that in attest. |

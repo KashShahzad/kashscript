@@ -55,6 +55,7 @@ bun install --frozen-lockfile
 bun run typecheck
 bun scripts/test-packages.ts            # every package's own suite, one after another
 bun scripts/test-packages.ts --only attest
+bun run check:node                      # every export, packed and loaded in plain Node
 ```
 
 The packages need Bun 1.2.5 or later. Every package's suite runs in CI on every push.

@@ -253,7 +253,8 @@ function preflightVersionAvailable(name: string, ver: string): void {
   }
 }
 
-function mutateAndPack(pkgDir: string): {
+/** The package as npm is handed it. `scripts/check-node.ts` packs by it too, so what that loads is what a publish sends. */
+export function mutateAndPack(pkgDir: string): {
   ver: string;
   tarball: string;
   packedMain: string;
@@ -744,4 +745,4 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+if (import.meta.main) void main();

@@ -28,6 +28,8 @@ export interface Copy {
   readonly askInLibrary: string;
   readonly askNotInLibrary: string;
   readonly askMissing: string;
+  /** Beside the records a view's `fitting` names, where more than one would answer (RW-46). Never said where one would. */
+  readonly chooseRecord: string;
   /** At a door, before sending: what happens to its decision if it hands one back (TM-29i). */
   readonly doorDecisionComesBack: string;
   /** At a door whose request is not signed, said first: nothing kept for a door is offered to it (TM-29r, ADR-0046 §5). */
@@ -124,6 +126,7 @@ export const DEFAULT_COPY: Copy = {
   askInLibrary: "This request matches the public list of requests.",
   askNotInLibrary: "This request isn't in your copy of the public list of requests.",
   askMissing: "You don't hold what this request needs.",
+  chooseRecord: "More than one of your records fits. Which one do you mean?",
   doorDecisionComesBack: "If they send their decision back, it is kept with your records, and shown only to them.",
   doorNotSigned: "This request isn't signed, so the wallet can't check who sent it. Nothing kept for someone or already shown to someone is offered here, except records that can't be made into a fresh copy, and the list says which of those link.",
   doorDecisionNoAnswer: "The decision from {name} didn't arrive within {days} days, so the app stopped waiting for it. Nothing of it was kept.",

@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/identity-core",
-  "version": "0.5.0-alpha.1",
+  "version": "0.5.0-alpha.2",
   "description": "Zero-dependency cryptographic primitives + did:kash DID Document formatter + Kash-Event sign/verify. Pure deterministic logic — no network, no storage.",
   "type": "module",
   "main": "./src/index.ts",
@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build":          "tsc -p tsconfig.json",
+    "build":          "tsc -p tsconfig.json && bun ../../scripts/node-names.ts",
     "typecheck":      "tsc --noEmit",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "test":           "bun run typecheck:test && bun test src/",

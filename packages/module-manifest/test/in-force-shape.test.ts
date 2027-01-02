@@ -71,3 +71,12 @@ describe("every check that takes the acts in force holds them to readInForce's s
     expect(lintManifest(STOCK_SAMPLE, { words: fixtureWords(STOCK_SAMPLE), inForce: NONE_IN_FORCE })).toEqual([]);
   });
 });
+
+/* RW-46: an outside developer's first call, without the words. */
+test("lintManifest without its words says what to pass", () => {
+  const WORDS = "lintManifest reads the manifest's own words: pass { words: wordsTableOf(docs).words, inForce }.";
+  for (const input of [undefined, null, {}, { inForce: NONE_IN_FORCE }, { inForce: NONE_IN_FORCE, words: null }]) {
+    expect(() => lintManifest(STOCK_SAMPLE, input as never)).toThrow(new TypeError(WORDS));
+  }
+  expect(lintManifest(STOCK_SAMPLE, { words: fixtureWords(STOCK_SAMPLE), inForce: NONE_IN_FORCE })).toEqual([]);
+});

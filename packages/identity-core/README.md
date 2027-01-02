@@ -3,8 +3,8 @@
 > **Zero-dependency cryptographic primitives + `did:kash` DID Document formatter + Kash-Event sign/verify.**
 
 Pure deterministic logic — no network calls, no storage, no platform APIs.
-Runs under Bun and in what a bundler builds (browsers, workers). **Plain Node cannot yet load it:** its built
-files import each other without `.js`, so Node answers `ERR_MODULE_NOT_FOUND`.
+Runs under Bun, in what a bundler builds (browsers, workers) and, from `0.5.0-alpha.2` on, in plain Node (tried on
+Node 22). Node answers an earlier version with `ERR_MODULE_NOT_FOUND`.
 
 ```bash
 bun add @kashscript/identity-core
@@ -80,6 +80,7 @@ storage, ZK primitives.
 
 | Version | Date | Change |
 |---|---|---|
+| **0.5.0-alpha.2** | 2027-01-02 | **Plain Node loads it (RW-46).** The built files named each other `./x`, which Bun and a bundler read and Node does not (`ERR_MODULE_NOT_FOUND`); they now say `./x.js`. Of the open packages' 141 exports 18 loaded in plain Node, one of them here, `./errors`. A check packs every open package and loads each export in Node ([`scripts/check-node.ts`](../../scripts/check-node.ts)). No source changed but the version. |
 | **0.5.0-alpha.1** | 2026-12-26, and 2026-12-27 | **What a stranger's text can do to a reader here (KS-B2).** **One too long to be what it stands for is refused by its length,** before any of it is decoded: a `did:kash` of more than 48 digits (`INVALID_KEY_BYTES`, as before), an event's signature of more than 88 (it matches nothing, as before), a multikey of more than 1,024 (`INVALID_KEY_FORMAT`; one that opened as a key of a type read here said `INVALID_KEY_BYTES`). `decodeBase58UpTo` is the decoder that asks how long a text may be. **One that ends in half a character has bytes on every runtime:** `encodeUtf8`, now the encoder of a caller's text here and in the packages that stand on this one, gives it the Encoding standard's, where a runtime's own encoder may end the process or drop the half. Every other text has the bytes it had. **What the runtime cannot do is never taken for a no.** Where it has no memory, every reader throws its error as it is: `isOutOfRoom` tells it from a fault in the input by the runtime's own words and codes, zlib's among them, and never by a caller's text that an error repeats; `rethrowIfOutOfRoom` lets it through a `catch`. WebCrypto may hide a shortage of its own, and nothing outside it can tell. Where it lacks an algorithm, `verifyBatch` throws `ALG_UNAVAILABLE`, as `verifyEvent` does; it answered `false`. **So do six more (KS-B3).** They called the key a bad one: `importKey`, `p256PublicKeyFromScalar` and `signP256` said `KEY_IMPORT_FAILED`, `verifyLicense` said `REGISTRY_PUBKEY_INVALID`, and `verifyP256`, and `verifyEvent` of an ES256 event, said `INVALID_KEY_BYTES` (`verifyBatch` of one answered `false`). A key that is none is still said to be none. `isOutOfRoom` knows the operating system's own code for a shortage too (`ENOMEM`). No format, tag or key changed. |
 | **0.5.0-alpha.0** | 2026-11-26 | `did:key` and `did:web` helpers, from the package's root (RW-19 B). Nothing removed. |
 | **0.4.0-alpha.3** | 2026-11-18 | **A key service signs Kash-Events (KS-Q4; Indorania ADR-0003's first finding).** `EventSigner` gains an Ed25519 variant with `publicKey` and `sign(bytes)` beside the seed; `signEventWith` signs through it and verifies the answer under the public key before returning, so a service answering with another key is refused before anything is made. The bytes equal the seed path's. Test: `src/external-signer.test.ts`. **81 tests green.** **Not published.** |

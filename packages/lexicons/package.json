@@ -1,6 +1,6 @@
 {
   "name": "@kashscript/lexicons",
-  "version": "0.10.0-alpha.0",
+  "version": "0.10.0-alpha.1",
   "description": "Zero-dependency lexicon framework — envelope, schema DSL, registry, validator — and the public, organisation-authored records of the open protocol (a door's rule and adoption; places, listings and guides; trust and status lists), as opt-in extensions.",
   "type": "module",
   "main": "./src/index.ts",
@@ -32,7 +32,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build":          "tsc -p tsconfig.json",
+    "build":          "tsc -p tsconfig.json && bun ../../scripts/node-names.ts",
     "typecheck":      "tsc --noEmit",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "test":           "bun run typecheck:test && bun test",

@@ -112,6 +112,22 @@ Same path, same script. What RW-2 adds (`docs/publishing.md` holds the steps):
   signs every tarball, SBOM and the sums with cosign (keyless Sigstore, the workflow's identity),
   and attaches them to a GitHub release at the published commit.
 
+## Addendum 2027-01-02 — the published files load in plain Node (RW-46)
+
+An outside developer could not load most of these packages in Node: of 141 exports, 18 loaded. The sources import each
+other as `./x`, `tsc` writes an import as it stands, and Node asks for the file's full name.
+
+- **The built files are changed, and no source.** Each package's `build` is `tsc`, then `scripts/node-names.ts`, which
+  writes `./x.js` or `./x/index.js` in the built `.js` and `.d.ts`, touches nothing else, and fails the build where an
+  import leads to no built file. Writing the full names in the sources would change some 250 files for the same
+  result; bundling each package would give a folder more than one copy of what its exports share.
+- **A check holds it.** `scripts/check-node.ts` (`bun run check:node`) packs every open package as the publish does,
+  installs the packs by npm in an empty folder, and loads each export there with Node, a process each. Two exports are
+  no libraries and are named in it with what Node says of each: `identity-zkp/worker`, a browser's worker, and `kash`,
+  the command line.
+- **Seven packages take a version for it,** those an outside developer starts from and the wallet. The others carry it at
+  their own next version. Until then `terms`, `muffler`, `seat`, `whiffin`, `floor` and the rest are on npm as they were.
+
 ## Alternatives considered
 
 - **semantic-release / conventional-commit automation** (`scripts/release.ts`) — built, then

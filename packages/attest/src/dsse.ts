@@ -230,6 +230,9 @@ export async function verifyEnvelope(
       // throwing away every valid signature alongside it.
       continue;
     }
+    if (typeof resolvePublicKey !== "function") {
+      throw new TypeError((typeof KASH_DIAG === "undefined") || KASH_DIAG ? ("verifyEnvelope takes the function that gives a signer's key as its second argument: resolveVerificationKey, for a did:kash or a did:key") : "");
+    }
     const pub = resolvePublicKey(s.keyid);
     if (pub === null) continue;
     let sigBytes: Uint8Array;

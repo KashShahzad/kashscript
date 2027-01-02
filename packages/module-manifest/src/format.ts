@@ -98,6 +98,12 @@ export type SettingTopic = (typeof SETTING_TOPICS)[number];
 /** The closed units a quantity may carry (OS-11; the plan's §3.4: quantities in an item's own unit, whole numbers). */
 export const QUANTITY_UNITS = ["piece", "box", "pack", "kg", "g", "litre", "ml", "metre"] as const;
 export type QuantityUnit = (typeof QUANTITY_UNITS)[number];
+/**
+ * The units of a `measure` *(/3)*: a quantity's, and degrees Celsius and Fahrenheit. They are no quantity's: stock is not
+ * counted in degrees, and a sum of them says nothing. `measureProblem` reads a value.
+ */
+export const MEASURE_UNITS = [...QUANTITY_UNITS, "C", "F"] as const;
+export type MeasureUnit = (typeof MEASURE_UNITS)[number];
 
 /**
  * The types of an object's fields. `seat` is who signed (shown by the name the person chose); `rows` nests another
@@ -132,7 +138,9 @@ export const FIELD_TYPES = [
   "standards",
   "quantity",
 ] as const;
-export type FieldType = (typeof FIELD_TYPES)[number];
+/** The second format's: the same, and a `measure` *(/3)*, a reading taken off a thing or a place, which may be in degrees. */
+export const FIELD_TYPES_3 = [...FIELD_TYPES, "measure"] as const;
+export type FieldType = (typeof FIELD_TYPES_3)[number];
 
 /**
  * The types of an act's inputs. The first group is checked by one generic reader against the ledger's state;
@@ -171,7 +179,9 @@ export const INPUT_TYPES = [
   "helper-key",
   "allowance",
 ] as const;
-export type InputType = (typeof INPUT_TYPES)[number];
+/** The second format's: the same, and a `measure` *(/3)*. */
+export const INPUT_TYPES_3 = [...INPUT_TYPES, "measure"] as const;
+export type InputType = (typeof INPUT_TYPES_3)[number];
 /** The input types the ledger's own code checks (OS-3's, and OS-6's helper): the generic reader leaves them alone. */
 export const KEPT_INPUT_TYPES: readonly InputType[] = ["invitation", "mandate", "mandate-citation", "passkey", "basis", "engine", "helper-key", "allowance"];
 

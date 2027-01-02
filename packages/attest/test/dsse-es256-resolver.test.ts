@@ -154,3 +154,14 @@ describe("the Oreoasis gap, pinned", () => {
     expect(typed.ok).toBe(true);
   });
 });
+
+describe("a call without the resolver (RW-46)", () => {
+  it("says what to pass", async () => {
+    const { pair, did } = await p256();
+    const envelope = await signEnvelope(record, WORK_RECORD, { alg: "ES256", keyid: did, privateKey: pair.privateKey, publicKey: pair.publicKey });
+    const call = (verifyEnvelope as (e: DsseEnvelope) => Promise<unknown>)(envelope);
+    await expect(call).rejects.toThrow(TypeError);
+    await expect(call).rejects.toThrow("verifyEnvelope takes the function that gives a signer's key as its second argument: resolveVerificationKey, for a did:kash or a did:key");
+    expect((await verifyEnvelope(envelope, resolveVerificationKey)).ok).toBe(true);
+  });
+});

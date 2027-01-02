@@ -72,6 +72,16 @@ if (eventResult.ok) console.log("valid:", eventResult.value.header.lexicon);
 
 ---
 
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| **0.10.0-alpha.1** | 2027-01-02 | **Plain Node loads it (RW-46).** The built files named each other `./x`, which Bun and a bundler read and Node does not (`ERR_MODULE_NOT_FOUND`); they now say `./x.js`. Of the open packages' 141 exports 18 loaded in plain Node, two of them here, `./schema` and `./semver`. A check packs every open package and loads each export in Node ([`scripts/check-node.ts`](../../scripts/check-node.ts)). No lexicon and no source changed. |
+
+Earlier versions are told where each record is specified, in [`specs/public-records.md`](../../specs/public-records.md) and [`specs/rule.md`](../../specs/rule.md).
+
+---
+
 ## License
 
 Apache-2.0. See [LICENSE](./LICENSE).

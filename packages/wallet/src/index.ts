@@ -50,7 +50,7 @@ import type { Ask } from "@kashscript/attest/exchange";
 import type { FetchLike, StatusListReport, TrustListReport } from "@kashscript/attest/holder";
 
 /** The package's own version, held to `package.json` by `test/version.test.ts` (it had drifted to alpha.5 by alpha.11). */
-export const WALLET_VERSION = "0.1.0-alpha.19" as const;
+export const WALLET_VERSION = "0.1.0-alpha.20" as const;
 
 export class Wallet {
   readonly receive: Receive;
@@ -270,6 +270,7 @@ export type { HeldEntry, RecordLocal } from "./records";
 export type { CheckResult, CheckState } from "./check";
 export type { AskView, InvalidRequestError, NeedView, PresentResult, PresentationRequest, Reply, RequestReading, ResponseMode } from "./present";
 export type { DoorView, DoorSendResult } from "./doors";
+export type { Choice, Fitting, FittingRecord } from "./fitting";
 export type { DoorDecision, EndReason, ResumeResult } from "./door-decision";
 export type { AcceptOptions, OfferGrant, OfferView, PendingRecords, ReceiveResult, CredentialOffer } from "./receive";
 export type { ThankYouNote, RedeemRequest } from "./thank-you";
