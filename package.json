@@ -14,9 +14,9 @@
     "check:node": "bun scripts/check-node.ts"
   },
   "devDependencies": {
-    "turbo": "^2.3.0",
+    "turbo": "^2.11.18",
     "typescript": "^5.6.3",
-    "@types/bun": "^1.2.5"
+    "@types/bun": "^1.5.0"
   },
   "engines": {
     "bun": ">=1.2.5"

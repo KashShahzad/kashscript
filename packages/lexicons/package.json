@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "typescript": "^5.6.3",
-    "@types/bun": "^1.2.5",
+    "@types/bun": "^1.5.0",
     "@kashscript/identity-core": "workspace:*"
   },
   "license": "Apache-2.0",
