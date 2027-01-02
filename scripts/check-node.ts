@@ -69,8 +69,10 @@ try {
   console.log(`${slugs.length} packages packed, ${since()}`);
 
   writeFileSync(join(folder, "package.json"), JSON.stringify({ private: true, dependencies }, null, 2));
-  // One fixed command line, no input in it: npm is a shell script on Windows.
-  const install = spawnSync("npm install --no-audit --no-fund --ignore-scripts", { cwd: folder, encoding: "utf8", shell: true });
+  // On Windows npm is a script that only cmd runs. Its words are fixed, and no shell reads them anywhere else.
+  const words = ["npm", "install", "--no-audit", "--no-fund", "--ignore-scripts"];
+  const [program, ...rest] = process.platform === "win32" ? ["cmd.exe", "/d", "/c", ...words] : words;
+  const install = spawnSync(program!, rest, { cwd: folder, encoding: "utf8" });
   if (install.status !== 0) throw new Error(`npm install:\n${install.stdout}${install.stderr}`);
   console.log(`installed in an empty folder, ${since()}`);
 
