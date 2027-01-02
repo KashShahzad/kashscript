@@ -22,6 +22,8 @@ code that seeds it (Oreoasis, Duedale, Indusland), never invented.
   ignored, as DSSE says it must be, and never kept, shown, exported or hashed: `bareEnvelope` gives an
   envelope without it. `parseEnvelope` reads one from its text, and refuses a member DSSE defines when it
   is named twice there, which a parsed value cannot show (KS-A1b).
+  `verifyEnvelope(envelope, resolvePublicKey)` takes the function that gives a signer's key. For `did:kash` and
+  `did:key` names, which hold their own key: `makeKeyResolver(new Map(), new Map())` from `./holder`.
 - **`dst`** — the canonical Domain-Separation-Tag registry (new DSTs are registered here first).
 - **`chain`** — RFC-8785 canonicalization + `chainBlockHash` + `sha256Hex` hash-chain helpers.
 - **`witness`** — the public witnesses, read offline: OpenTimestamps proofs byte for byte, every operation recomputed (RIPEMD-160 included), and a supplied Bitcoin header's proof of work checked; RFC 3161 tokens read from their DER. Whoever hands an OpenTimestamps proof over chose its bytes, a calendar included, so what they can make the reader compute, the merge keep and the upgrade ask is limited ([`specs/trust-log.md`](../../specs/trust-log.md) §8); how long a calendar may take, how much it may send and where it may send you on to are your `fetch`'s to say. The two networked clients, `stampOpenTimestamps` / `upgradeOpenTimestamps` and `rfc3161Stamp`, each take `fetch` explicitly. RFC 6962 trees, with inclusion and consistency proofs (`rfc6962Tree`, `rfc6962VerifyInclusion`, `rfc6962ConsistencyProof`, `rfc6962VerifyConsistency`). The older anchor client (Rekor → OpenTimestamps → offline `none`, a flat anchor root, a receipt store) stays for Oreoasis's audit anchor and verifies nothing.

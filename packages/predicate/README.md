@@ -1,6 +1,6 @@
 # @kashscript/predicate — the rule engine for doors
 
-**Apache-2.0. Pure and deterministic: no clock, no network, no model.** `0.1.0-alpha.0` — on npm under `alpha` (`bun add @kashscript/predicate@alpha`).
+**Apache-2.0. Pure and deterministic: no clock, no network, no model.** On npm under `alpha` (`bun add @kashscript/predicate@alpha`). A rule written, asked and decided, start to finish: [`examples/two-companies/`](../../examples/two-companies) (`desk.mjs`).
 
 A door is anywhere someone decides on evidence (ECOSYSTEM d84). It publishes a **rule**; the person's side checks it first, **as a checklist and never a score**; the person sends a **packet** by choice, a copy per viewer; the desk checks it free and **routes** it; the **decision** comes back as a receipt the person keeps.
 

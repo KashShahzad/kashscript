@@ -3,7 +3,8 @@
 > **Zero-dependency cryptographic primitives + `did:kash` DID Document formatter + Kash-Event sign/verify.**
 
 Pure deterministic logic — no network calls, no storage, no platform APIs.
-Runs in Node 20+, Bun, Deno, browsers, edge runtimes, and Web Workers.
+Runs under Bun and in what a bundler builds (browsers, workers). **Plain Node cannot yet load it:** its built
+files import each other without `.js`, so Node answers `ERR_MODULE_NOT_FOUND`.
 
 ```bash
 bun add @kashscript/identity-core

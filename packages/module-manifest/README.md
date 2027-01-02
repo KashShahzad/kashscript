@@ -34,7 +34,7 @@ const result = await checkSignedManifest(envelope, {
 if (!result.ok) console.log(result.problems);
 ```
 
-`readManifest` checks a document's shape alone. `lintManifest` runs the lints on a manifest you have already read. `signManifest` signs it as its publisher, with the key whose `did:kash` or `did:key` the `publisher` field names.
+`readManifest` checks a document's shape alone. `lintManifest` runs the lints on a manifest you have already read; it needs the merged words (`wordsTableOf(docs).words`, from the words document of each language) and `inForce`, as [`examples/two-companies/manifest.mjs`](../../examples/two-companies/manifest.mjs) does. `signManifest` signs it as its publisher, with the key whose `did:kash` or `did:key` the `publisher` field names.
 
 ## What it never holds
 

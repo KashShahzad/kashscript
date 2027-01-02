@@ -11,6 +11,16 @@ Every server-identity API is derived from the `@duedale/identity-kernel` seed; t
 profile is derived from the MCP authorization spec + its RFC stack — never invented. Full contract:
 [`specs/identity-server.md`](../../specs/identity-server.md).
 
+## Install
+
+```bash
+bun add --exact @kashscript/identity-server@0.3.0-alpha.2
+```
+
+Name the version: npm's `latest` is still 0.2.0, an older line with older dependencies. Use Bun or a bundler:
+plain Node cannot yet load this package (`ERR_MODULE_NOT_FOUND`). Two organisations signing one piece of work,
+start to finish: [`examples/two-companies/`](../../examples/two-companies).
+
 ## Three layers
 
 **1 · The countersign ceremony** — *a link, one click, signed. No install, no account, no password.*

@@ -4,6 +4,10 @@
 Apache-2.0) and `@kashscript/identity-server` (ceremony, Apache-2.0). Decision record:
 [ADR-0018](../docs/adr/0018-countersign-primitive.md).**
 
+> **Update `[v 01-02, npm view, and run from empty folders]`:** the mechanic is on npm and runs:
+> `attest@0.3.0-alpha.15` with `identity-server@0.3.0-alpha.2` (name that version: `latest` is still 0.2.0).
+> The way through is [`examples/two-companies/`](../examples/two-companies). The two paragraphs below are history.
+>
 > **Not available to anyone yet.** `@kashscript/attest@0.1.5` is `latest` on npm and declares
 > `"@kashscript/identity-core": "workspace:*"`, so `npm i @kashscript/attest` fails for everyone
 > `[v 09-22]`. This repository is at `attest@0.1.6` / `identity-server@0.2.0` and **nothing has been

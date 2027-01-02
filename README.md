@@ -7,6 +7,24 @@ Each is published to npm under `@kashscript/*` and licensed under Apache-2.0.
 **Checking never needs us.** A record carries its signatures, and the verifier runs offline on your own
 machine. Nothing here searches for people, scores them or moves money.
 
+## From an empty folder
+
+Two companies sign one piece of work, and a third person checks it. The same eight steps are on
+[indorania.org/developers](https://indorania.org/developers); the files and commands are in
+[`examples/two-companies/`](examples/two-companies), and `bun run.mjs` there does them all on what npm serves.
+
+1. Each company makes its own key.
+2. Company A signs the work and asks company B to sign it.
+3. B reads it. If a detail is wrong, B does not sign, and nothing is written.
+4. If it is right, B signs. Both keep the file.
+5. Anyone checks the file on their own machine, with the network off.
+6. One changed byte fails the check.
+7. A rule over such records answers yes or not yet.
+8. A module's manifest is read, and a mistake in it is named.
+
+You need Bun 1.2.5 or later. Plain Node cannot yet load these packages as libraries; the `attest` and `kash`
+command lines run under Node.
+
 ## The packages
 
 | Package | What it does |

@@ -1,0 +1,4 @@
+# made by running a step here by hand; a key is never committed
+keys.json
+node_modules/
+bun.lock

@@ -1,0 +1,58 @@
+{
+  "format": "module-manifest/2",
+  "id": "tool-room",
+  "version": 1,
+  "kind": "module",
+  "publisher": "did:key:z6MksmZ58BtC5nDC2PJubZpL5sc7ze1FLf3C88mL6KDuRBJQ",
+  "requires": [],
+  "objects": {
+    "tool": {
+      "about": "thing",
+      "id": "tool",
+      "fields": { "name": { "type": "label" }, "dueBack": { "type": "day" }, "lentBy": { "type": "seat" }, "lentAt": { "type": "time" } },
+      "states": ["in", "lent"],
+      "moves": ["-> in", "in -> lent", "lent -> in"],
+      "term": "Kept while the tool room keeps the tool.",
+      "subject": "name"
+    }
+  },
+  "acts": {
+    "tool.add": {
+      "version": 1, "on": "tool",
+      "inputs": { "tool": { "type": "new-id", "kind": "tool" }, "name": { "type": "label" } },
+      "effect": "-> in", "consequence": "routine", "boundary": "inside", "who": ["keeper"],
+      "helper": "prepares", "signs": ["actor"], "rule": null, "entry": "ledger-entry/2"
+    },
+    "tool.lend": {
+      "version": 1, "on": "tool",
+      "inputs": { "tool": { "type": "ref", "kind": "tool", "fills": { "from": "row" } }, "dueBack": { "type": "day", "starts": 7 } },
+      "effect": "in -> lent", "consequence": "routine", "boundary": "inside", "who": ["keeper"],
+      "helper": "no", "signs": ["giver", "receiver"], "rule": null, "entry": "ledger-entry/2"
+    },
+    "tool.return": {
+      "version": 1, "on": "tool",
+      "inputs": { "tool": { "type": "ref", "kind": "tool", "fills": { "from": "row" } } },
+      "effect": "lent -> in", "consequence": "routine", "boundary": "inside", "who": ["keeper"],
+      "helper": "no", "signs": ["actor"], "rule": null, "entry": "ledger-entry/2"
+    }
+  },
+  "roles": { "keeper": { "acts": ["tool.add", "tool.lend", "tool.return"] } },
+  "views": {
+    "tools": {
+      "kind": "list", "object": "tool", "fields": ["name", "dueBack", "lentBy"], "groupBy": "nothing",
+      "acts": ["tool.add", "tool.lend", "tool.return"], "params": [], "readers": "every-seat",
+      "whenEmpty": ["tool.add"], "offer": ["tool.add"], "rows": { "order": ["dueBack", "id"] }
+    },
+    "tools.due": {
+      "kind": "list", "object": "tool", "fields": ["name", "dueBack", "lentBy"], "groupBy": "nothing",
+      "acts": ["tool.return"], "params": [], "readers": "every-seat",
+      "rows": { "when": "state = \"lent\" and dueBack != null and dueBack <= asOf", "order": ["dueBack", "id"] }
+    }
+  },
+  "totals": { "tools-lent": { "counts": "tool", "at": "lent", "time": "lentAt", "by": ["period"] } },
+  "words": {
+    "en": "feef833b7f841d6684340ac1ee2420df8055824ea2c301e77d52f21cfcbf15a1",
+    "ur": "568811f58acd78866b0de5f44912616990c4e96503d2c1e47d6d0c909a48924d",
+    "ur-Latn": "e3d69d689e10aeb1bbbca613d6a7aef51df6949ca7f1f05753e46d777a78f490"
+  }
+}
