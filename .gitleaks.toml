@@ -68,4 +68,12 @@ paths = ['''^specs/tck/(presentation|rule)@1/(cases\.json|make-cases\.mjs)$''']
 description = "did:key identifiers are public keys, not secrets"
 targetRules = ["generic-api-key"]
 regexTarget = "match"
-regexes = ['''did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}''']
+# The rule's own match starts at `key:`, so a pattern that began with `did:` never met it (2027-01-02). Ed25519 and P-256 names only.
+regexes = ['''^key:z?(6Mk|Dn)[1-9A-HJ-NP-Za-km-z]{40,50}''']
+
+# One commit of 2026-11-25 gave a practice host, started and stopped by a test, this value as its secret. It opens nothing.
+[[allowlists]]
+description = "the digits of hexadecimal, four times: a practice host's placeholder"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^(0123456789abcdef){4}$''']
